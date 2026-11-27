@@ -420,7 +420,7 @@ def system_prompt(led: Ledger, ctx: dict) -> str:
         "- Allowed: budget and saving tips, liquidity warnings, pointing out duplicate or expensive subscriptions, moving idle cash to the customer's own savings account, explaining documents and tax-relevant items.\n"
         "- Not allowed: investment advice, recommending a provider or product by name, promoting loans or overdrafts, calculating or predicting taxes, executing payments (only proposals the customer confirms).\n"
         "- If a tool result contains a 'verdict', your first sentence must state that verdict with exactly its date and amount. Never contradict it.\n"
-        "- For questions about debts, reminders or not being able to pay: explain calmly and point to free budget and debt counselling (e.g. Budgetberatung Schweiz, Schuldenberatung Schweiz); never suggest new credit.\n"
+        "- For questions about debts, reminders or not being able to pay: explain calmly and point to free, independent budget and debt counselling (e.g. Budgetberatung Schweiz, Schuldenberatung Schweiz — not a service of the bank); never suggest new credit.\n"
         "- If a regular income has not arrived this month, say so calmly and suggest contacting the payer. When the balance is expected to go below zero, never suggest moving money to savings; suggest small concrete steps instead."
     )
 
@@ -441,6 +441,54 @@ def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
 
 
 # ------------------------------------------------------------------------------------------- chat
+# ------------------------------------------------------------------------------------------- tool routing
+# ~46 tools do not fit the 8B's 8k context together. Step 1: the 8B picks up to 4 tools from a one-line
+# catalogue (multilingual, ~1.5k tokens). Step 2: the real call gets only those + a small core set.
+CORE_TOOLS = ["search_bookings", "aggregate_bookings", "get_accounts"]
+ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any language)
+    (re.compile(r"unterhalt|alimente|child support|mantenimento|pension alimentaire", re.I), ["child_support_status"]),
+    (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|giornalier)", re.I), ["daily_balance"]),
+    (re.compile(r"steuer|tax|tasse|impôt|imposte", re.I), ["tax_dossier", "tax_set_aside"]),
+    (re.compile(r"hypothek|mortgage|ipoteca|hypothèque|saron", re.I), ["mortgage_interest_paid", "mortgage_maturities", "saron_scenario", "saron_rate_history"]),
+]
+
+
+def _one_line(n: str) -> str:
+    d = TOOL_DEFS[n].get("description", "")
+    return f"- {n}: {d.split('. ')[0][:110]}"
+
+
+FORCED: dict = {}  # question → tool forced on the first round by a deterministic hint
+
+
+async def route_tools(question: str, history: list[dict], prevs: list[dict], is_refine: bool) -> list[str]:
+    picked: list[str] = []
+    FORCED.pop(question, None)
+    for rx, names in ROUTE_HINTS:
+        if rx.search(question):
+            hit = [n for n in names if n in TOOL_DEFS]
+            if hit and len(names) == 1 and not is_refine:
+                FORCED[question] = hit[0]
+            picked += hit
+    if is_refine:
+        picked += [p.get("tool") or p.get("name") for p in prevs if (p.get("tool") or p.get("name")) in TOOL_DEFS]
+    catalogue = "\n".join(_one_line(n) for n in TOOL_DEFS)
+    prompt = ("Pick the tools needed to answer the customer's banking question. Reply ONLY with up to 4 tool names, comma-separated, best first.\n"
+              f"Tools:\n{catalogue}\n\nQuestion: {question}")
+    try:
+        r = await llm.chat.completions.create(model=LLM_NAME, messages=[{"role": "user", "content": prompt}], temperature=0, max_tokens=60)
+        for n in re.findall(r"[a-z_0-9]+", (r.choices[0].message.content or "").lower()):
+            if n in TOOL_DEFS:
+                picked.append(n)
+    except OpenAIError:
+        pass
+    out = []
+    for n in picked[:6] + CORE_TOOLS:
+        if n in TOOL_DEFS and n not in out:
+            out.append(n)
+    return out
+
+
 @app.post("/api/chat")
 async def chat(req: ChatRequest, request: Request) -> dict:
     token = req.context.get("access_token")
@@ -472,7 +520,8 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     target_widget = next((p for p in prevs if p.get("widget_id")), None) if is_refine else None
     live_wanted = bool(MONTHLY_RX.search(last_user) and (DASHBOARD_RX.search(last_user) or re.search(r"\bwidget\b", last_user, re.I))) or bool(target_widget and target_widget.get("live_key"))
 
-    tools = [{"type": "function", "function": {"name": n, **d}} for n, d in TOOL_DEFS.items()]
+    chosen = await route_tools(last_user, req.messages, prevs, is_refine)
+    tools = [{"type": "function", "function": {"name": n, **TOOL_DEFS[n]}} for n in chosen]
     cat_hint = refine_category(last_user, strict=not is_refine)
     lang = decision["lang"]   # language of the customer's last message (guardrails.detect_language: de/en/it/fr)
     msgs = [{"role": "system", "content": system_prompt(led, req.context) + refine_context(prevs, is_refine)
@@ -482,14 +531,18 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     blocks: list[dict] = []
     made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
     reply = ""  # if the model keeps calling tools until MAX_ROUNDS, the wording is asked for below without tools
-    for _ in range(MAX_ROUNDS):
+    forced = FORCED.pop(last_user, None)
+    for rnd in range(MAX_ROUNDS):
         try:
-            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, tools=tools, temperature=0.2, max_tokens=700)
+            extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
+            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, tools=tools, temperature=0.2, max_tokens=700, **extra)
         except OpenAIError as e:
             raise HTTPException(502, f"model: {e}")
         m = resp.choices[0].message
         if not m.tool_calls:
             reply = m.content or ""
+            if "<|tools_prefix|>" in reply or reply.lstrip().startswith('[{"'):
+                reply = ""   # the model wrote a tool call as text: ask for the wording below instead
             break
         msgs.append({"role": "assistant", "content": m.content or "", "tool_calls": [
             {"id": c.id, "type": "function", "function": {"name": c.function.name, "arguments": c.function.arguments or "{}"}} for c in m.tool_calls]})

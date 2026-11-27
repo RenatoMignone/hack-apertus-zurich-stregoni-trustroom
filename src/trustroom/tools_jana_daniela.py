@@ -723,7 +723,8 @@ SUPPORT_RE = re.compile(r"unterhalt|alimente|kinderalimente|child support|pensio
 
 def child_support_status(led: Ledger, a: dict):
     who = (a.get("payer") or "").strip().lower()
-    es = [e for e in _past(led) if e.amount > 0 and SUPPORT_RE.search(e.text) and (not who or who in f"{e.counterparty} {e.text}".lower())]
+    all_es = [e for e in _past(led) if e.amount > 0 and SUPPORT_RE.search(e.text)]
+    es = [e for e in all_es if who and who in f"{e.counterparty} {e.text}".lower()] or all_es  # a payer guess like «Ehemann» must not hide the payments
     if not es:
         return {"verdict": "I found no incoming child support payments (no «Unterhalt»/«Alimente» in the booking texts)."}, []
     payer = statistics.mode(e.counterparty for e in es)
