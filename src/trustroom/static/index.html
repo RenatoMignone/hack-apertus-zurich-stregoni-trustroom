@@ -663,6 +663,28 @@ function drawProposal(spec) {
     h("div", { class: "safe", text: "Nothing is executed here. The form opens prefilled in your e-banking; you check and confirm it yourself." }));
 }
 
+function drawDownload(spec) {
+  const wrap = h("div", { class: "proposal" }, h("p", { text: plain(spec.text || "") }));
+  for (const f of spec.files || []) {
+    const status = h("div", { class: "safe", text: "" });
+    const btn = h("button", { class: "primary", type: "button", text: f.label, onclick: async () => {
+      btn.disabled = true; status.textContent = "Preparing the file…";
+      try {
+        const ctx = currentContext();
+        const r = await fetch(f.endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: ctx, ...(f.body || {}), format: "json" }) });
+        const b = await r.json().catch(() => ({}));
+        if (!r.ok || !b.download_url) throw new Error(typeof b.detail === "string" ? b.detail : "The file could not be created.");
+        window.open(b.download_url + (b.download_url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(ctx.access_token || ""), "_blank", "noopener");
+        status.textContent = b.stored_in_ebanking === false ? "Downloaded." : "Downloaded and stored in your e-banking documents.";
+      } catch (e) { status.textContent = e.message; }
+      btn.disabled = false;
+    } });
+    wrap.append(btn, status);
+  }
+  if (spec.note) wrap.append(h("div", { class: "safe", text: spec.note }));
+  return wrap;
+}
+
 // ---------------------------------------------------------------- 6. block card (with traceability + pin)
 function blockIds(block) {
   const spec = block.spec || {};
@@ -712,6 +734,8 @@ function renderBlock(block, container) {
       body.append(drawKpi(spec));
     } else if (kind === "proposal") {
       body.append(drawProposal(spec));
+    } else if (kind === "download") {
+      body.append(drawDownload(spec));
     } else {
       body.append(h("div", { class: "sub", text: "This result type cannot be shown here." }));
     }
@@ -724,7 +748,7 @@ function renderBlock(block, container) {
 
   const ids = blockIds(block);
   const trace = h("div", { class: "trace" });
-  if (kind !== "proposal" || ids.length) {
+  if ((kind !== "proposal" && kind !== "download") || ids.length) {
     trace.append(ids.length
       ? h("span", { class: "src" }, ICON_LIST(), `Based on ${ids.length} transaction${ids.length === 1 ? "" : "s"} · `,
           h("button", { class: "link", type: "button", text: "Show transactions", onclick: () => showBookings(ids) }))

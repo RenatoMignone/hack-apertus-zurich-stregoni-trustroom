@@ -43,6 +43,8 @@ MAX_ROUNDS = 5
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="TrustRoom Stregoni")
+from trustroom import tax_export  # noqa: E402
+app.include_router(tax_export.router)
 llm = AsyncOpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY, timeout=90)
 
 
@@ -70,7 +72,7 @@ def _p(desc: str, props: dict, required: list[str] | None = None) -> dict:
 DATE = {"type": "string", "description": "YYYY-MM-DD"}
 TOOL_DEFS = {
     **{t["function"]["name"]: {"description": t["function"]["description"], "parameters": t["function"]["parameters"]}
-       for t in L.TOOLS if t["function"]["name"] in ("search_bookings", "aggregate_bookings", "get_accounts", "get_upcoming_payments", "get_standing_orders", "get_loans")},
+       for t in L.TOOLS if t["function"]["name"] in ("search_bookings", "aggregate_bookings", "get_accounts", "get_upcoming_payments", "get_standing_orders", "get_loans", "create_widget")},
     "cashflow_overview": _p("Income, spending and what was left over per month for the last N full months (own transfers excluded). Use for «am I saving?», «how much did I save», monthly overview. Shows a bar chart.",
                             {"months": {"type": "integer", "description": "number of full months, default 6"}}),
     "spending_by_category": _p("Spending per category in a period, as a donut chart. Use for «where does my money go», «what did I spend on».",
@@ -108,11 +110,103 @@ def _legacy(led: Ledger) -> dict:
             "loans": led.loans, "docs": {}, "raw_bookings": []}
 
 
+TAX_LABEL = {"commute_public_transport": "Public transport to work", "childcare_third_party": "Childcare by third parties",
+             "pillar_3a": "Pillar 3a", "medical_costs": "Medical and dental costs", "insurance_premiums": "Health insurance premiums",
+             "donations": "Donations", "debt_interest": "Mortgage / debt interest", "child_support_received": "Child support received",
+             "child_support_paid": "Child support paid", "further_education": "Further education"}
+
+
+def short_line(item: dict) -> str:
+    """Compact form reference, e.g. «Form 300 · Ziffer 14.1 / 14.2»; the full text stays in the PDF."""
+    text = f"{item.get('form', '')} {item.get('line', '')}"
+    form = re.search(r"Form(?:ular)?\.?\s*(\d+(?:\.\d+)?)", text)
+    zif = re.search(r"Ziffer\s*([\d.]+(?:\s*/\s*[\d.]+)?)", text)
+    parts = [f"Form {form.group(1)}" if form else "", f"Ziffer {zif.group(1).strip()}" if zif else ""]
+    out = " · ".join(p for p in parts if p)
+    return out or (item.get("line") or "")[:40]
+
+
+def _links(led: Ledger) -> dict:
+    return {e.id: e.link_ids for e in led.entries}
+
+
+def aggregate_with_ids(led: Ledger, a: dict) -> dict:
+    """aggregate_bookings, plus the booking IDs behind every group (for clickable charts)."""
+    P = _legacy(led)
+    hits = L._filter(P, led.today, a)
+    if a.get("direction") == "debit" and not a.get("category"):
+        hits = [b for b in hits if b["category"] != "Sparen & Übertrag"]
+    links = _links(led)
+    g = a.get("group_by") or "none"
+    k = {"category": "category", "counterparty": "counterparty_name", "account": "account_id"}.get(g)
+    grp: dict = {}
+    for b in hits:
+        kk = b["booking_date"][:7] if g == "month" else (b[k] if k else "Total")
+        s_ = grp.setdefault(kk, [0, 0, []]); s_[0] += A._c(float(b["amount"])); s_[1] += 1; s_[2] += links.get(b["booking_id"], [])
+    items = [{"key": kk, "total": A._chf(abs(v[0]) if a.get("direction") else v[0]), "count": v[1], "ids": list(dict.fromkeys(v[2]))} for kk, v in grp.items()]
+    items.sort(key=(lambda x: x["key"]) if g == "month" else (lambda x: -abs(x["total"])))
+    tot = sum(A._c(float(b["amount"])) for b in hits)
+    ranked = sorted(items, key=lambda x: x["total"])
+    extra = {"highest_group": {"key": ranked[-1]["key"], "total": ranked[-1]["total"]}, "lowest_group": {"key": ranked[0]["key"], "total": ranked[0]["total"]}} if len(items) > 1 else {}
+    return {**extra, "total": A._chf(abs(tot) if a.get("direction") else tot), "count": len(hits), "groups": items[:12],
+            "ids": list(dict.fromkeys(i for b in hits for i in links.get(b["booking_id"], [])))}
+
+
+def widget_block(led: Ledger, a: dict) -> dict:
+    """create_widget: run the data tool in code and turn its result into a declarative widget spec."""
+    wtype, title = a.get("type", "table"), a.get("title") or "My widget"
+    tool, args = a.get("data_tool"), dict(a.get("data_args") or {})
+    chart = {"pie_chart": "donut", "bar_chart": "bar", "line_chart": "line"}.get(wtype)
+    if tool == "aggregate_bookings":
+        args.setdefault("direction", "debit")  # a widget about «spending» shows positive amounts spent
+        if chart and (args.get("group_by") in (None, "none")):
+            args["group_by"] = "month" if chart != "donut" else "category"
+        r = aggregate_with_ids(led, args)
+        if wtype == "kpi" or not r["groups"]:
+            spec = {"type": "kpi", "title": title, "value": r["total"], "currency": "CHF", "subtitle": f"{r['count']} transactions"}
+        elif chart:
+            spec = {"type": chart, "title": title, "currency": "CHF",
+                    "data": [{"label": x["key"], "value": x["total"], "booking_ids": x["ids"][:200]} for x in r["groups"]]}
+        else:
+            spec = {"type": "table", "title": title, "currency": "CHF",
+                    "columns": [{"key": "key", "label": ""}, {"key": "total", "label": "Amount", "format": "currency"}, {"key": "count", "label": "Count"}],
+                    "rows": [{"key": x["key"], "total": x["total"], "count": x["count"], "_booking_ids": x["ids"][:100]} for x in r["groups"]]}
+        return {"kind": "kpi" if spec["type"] == "kpi" else ("chart" if chart else "table"), "title": title, "spec": spec,
+                "booking_ids": r["ids"][:400], "pinnable": True, "auto_pin": True, "_result": {"total": r["total"], "count": r["count"], **{k: r[k] for k in ("highest_group", "lowest_group") if k in r}, "groups": [{k: x[k] for k in ("key", "total", "count")} for x in r["groups"]]}}
+    res, bl = run_tool(led, tool, args)
+    if tool == "search_bookings":
+        links = _links(led)
+        rows = [{"date": b["date"], "text": b["text"], "amount": b["amount"], "_booking_ids": links.get(b.get("id") or "", [])} for b in res.get("bookings", [])]
+        spec = {"type": "table", "title": title, "currency": "CHF", "columns": [{"key": "date", "label": "Date", "format": "date"},
+                {"key": "text", "label": ""}, {"key": "amount", "label": "Amount", "format": "currency"}], "rows": rows}
+        return {"kind": "table", "title": title, "spec": spec, "booking_ids": [i for r_ in rows for i in r_["_booking_ids"]], "pinnable": True, "auto_pin": True, "_result": {"count": res.get("count")}}
+    if tool == "get_upcoming_payments":
+        spec = {"type": "table", "title": title, "currency": "CHF", "columns": [{"key": "due_date", "label": "Due", "format": "date"},
+                {"key": "payee", "label": "To"}, {"key": "amount", "label": "Amount", "format": "currency"}], "rows": res.get("payments", [])}
+        return {"kind": "table", "title": title, "spec": spec, "booking_ids": [], "pinnable": True, "auto_pin": True, "_result": {"count": res.get("count"), "total": res.get("total")}}
+    if bl:
+        b = dict(bl[0]); b["title"] = title; b["spec"] = {**b["spec"], "title": title}; b["auto_pin"] = True; b["pinnable"] = True; b["_result"] = _brief_ids(res)
+        return b
+    return {"kind": "table", "title": title, "spec": {"type": "table", "title": title, "columns": [{"key": "k", "label": ""}], "rows": []}, "booking_ids": [], "pinnable": False, "_result": {"error": "no data"}}
+
+
 def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     """Run a tool in code. Returns (result for the model, UI blocks)."""
     a = a or {}
     today = led.today
     blocks: list[dict] = []
+    if name == "create_widget":
+        b = widget_block(led, a)
+        r = b.pop("_result", {})
+        return {"status": "created" if b.get("pinnable") else "failed", "type": a.get("type"), "title": b["title"], "data": r}, [b]
+    if name == "aggregate_bookings" and (a.get("group_by") or "none") != "none":
+        r = aggregate_with_ids(led, a)
+        b = {"kind": "chart", "title": "Totals", "pinnable": True, "booking_ids": r["ids"][:400],
+             "spec": {"type": "bar", "title": f"{a.get('q') or a.get('category') or 'Bookings'} by {a['group_by']}", "currency": "CHF",
+                      "data": [{"label": x["key"], "value": x["total"], "booking_ids": x["ids"][:200]} for x in r["groups"]]}}
+        b["title"] = b["spec"]["title"]
+        return {"total": r["total"], "count": r["count"], **{k: r[k] for k in ("highest_group", "lowest_group") if k in r}, "date_from": a.get("date_from"), "date_to": a.get("date_to"),
+                "groups": [{k: x[k] for k in ("key", "total", "count")} for x in r["groups"]]}, [b]
     if name in ("search_bookings", "aggregate_bookings"):
         res = L.run_tool(_legacy(led), today, name, a)
         if name == "search_bookings":
@@ -247,14 +341,24 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
             return {"error": "tax dossier not available yet"}, blocks
         r = tax.tax_dossier(led, a.get("year"))
         items = [i for i in r.get("items", []) if i.get("count")]
-        blocks.append({"kind": "table", "title": f"Tax dossier {r.get('year')} ({r.get('canton')})", "pinnable": True,
+        blocks.append({"kind": "table", "title": f"Tax dossier {r.get('year')} · canton {r.get('canton')}", "pinnable": True,
                        "booking_ids": [x for i in items for x in i.get("ids", [])][:400],
-                       "spec": {"type": "table", "title": f"Tax dossier {r.get('year')} ({r.get('canton')})", "currency": "CHF",
-                                "columns": [{"key": "item", "label": "Item"}, {"key": "line", "label": "Form / line"},
-                                            {"key": "total", "label": "From your transactions", "format": "currency"}, {"key": "status", "label": "Status"}],
-                                "rows": [{"item": i["item_key"].replace("_", " "), "line": f"{i.get('form', '')} {i.get('line', '')}".strip(),
-                                          "total": i["total"], "status": i["status"], "_booking_ids": i.get("ids", [])[:100]} for i in items],
-                                "footnote": r.get("note", "No tax is calculated.")}})
+                       "spec": {"type": "table", "title": f"Tax dossier {r.get('year')} · canton {r.get('canton')}", "currency": "CHF",
+                                "subtitle": "Items from your bookings for your tax return. Please check them.",
+                                "columns": [{"key": "item", "label": "Item"}, {"key": "line", "label": "Where in the form"},
+                                            {"key": "total", "label": "Found", "format": "currency"},
+                                            {"key": "to_confirm", "label": "To check", "format": "currency"},
+                                            {"key": "status", "label": ""}],
+                                "rows": [{"item": TAX_LABEL.get(i["item_key"], i["item_key"].replace("_", " ")), "line": short_line(i),
+                                          "total": i.get("total") or 0, "to_confirm": i.get("total_to_confirm") or 0,
+                                          "status": "✓ found" if i["status"] == "found" else "please check",
+                                          "_booking_ids": i.get("ids", [])[:100]} for i in items],
+                                "footnote": "No tax is calculated. «To check»: bookings that may be private (e.g. single tickets, pharmacy purchases)."}})
+        blocks.append({"kind": "download", "title": "Export", "pinnable": False, "booking_ids": [],
+                       "spec": {"text": "Readable dossier for your tax return, with every booking as evidence. It is also saved in your e-banking documents.",
+                                "files": [{"label": "Download PDF dossier", "endpoint": "/api/tax/pdf", "body": {"year": r.get("year")}},
+                                          {"label": "Download account statement (eCH-0196 preview)", "endpoint": "/api/tax/ech0196", "body": {"year": r.get("year")}}],
+                                "note": "Working aid from your bookings – no tax advice, no tax calculation. The eCH-0196 file is a preview, not the bank's official tax statement."}})
         # compact view for the model (8k context): totals per item, no entry lists
         brief = {"year": r.get("year"), "canton": r.get("canton"), "note": r.get("note"),
                  "items": [{k: i.get(k) for k in ("item_key", "form", "line", "total", "total_to_confirm", "count", "count_to_confirm", "status")} for i in items],
@@ -355,6 +459,14 @@ async def chat(req: ChatRequest) -> dict:
     if not reply.strip():
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
     text, bad = guard(reply, sources)
+    for b in blocks:
+        if b.pop("auto_pin", False):
+            try:
+                pinned = await pin_block(req.context, b)
+                b["pinned_widget_id"] = pinned.get("widget_id")
+                b["pinnable"] = False
+            except Exception as e:
+                b["pin_error"] = str(e)[:120]
     store.add_message(conv, "assistant", text, blocks=blocks, guard={"ok": not bad, "blocked_numbers": bad}, model=LLM_NAME, cid=cid)
     for b in blocks:
         if b["kind"] in ("chart", "forecast", "table", "kpi"):
@@ -366,8 +478,12 @@ async def chat(req: ChatRequest) -> dict:
 # ------------------------------------------------------------------------------------------- pin
 @app.post("/api/pin")
 async def pin(req: PinRequest) -> dict:
-    token = req.context.get("access_token")
-    b = req.block
+    return await pin_block(req.context, req.block)
+
+
+async def pin_block(context: dict, b: dict) -> dict:
+    token = context.get("access_token")
+    req = PinRequest(context=context, block=b)
     spec = dict(b.get("spec") or {})
     if b.get("kind") == "forecast":
         spec = {k: spec[k] for k in ("type", "title", "currency", "data", "footnote") if k in spec}
@@ -406,7 +522,24 @@ async def conversations(req: CtxRequest) -> dict:
 
 @app.post("/api/transcribe")
 async def transcribe(request: Request):
-    return JSONResponse({"error": "voice not available yet"}, status_code=501)
+    """Proxy the recorded clip to the self-hosted Whisper service (src/voice/stt_server.py)."""
+    stt_url = os.environ.get("STT_URL", "http://127.0.0.1:18030/transcribe")
+    form = await request.form()
+    up = form.get("audio")
+    if up is None or not hasattr(up, "read"):
+        raise HTTPException(400, "missing multipart field 'audio'")
+    data = await up.read()
+    files = {"audio": (up.filename or "audio.webm", data, up.content_type or "application/octet-stream")}
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            r = await client.post(stt_url, files=files)
+    except httpx.TimeoutException:
+        raise HTTPException(503, "speech-to-text service timed out")
+    except httpx.HTTPError:
+        raise HTTPException(503, f"speech-to-text service unreachable at {stt_url} (is the SSH tunnel up?)")
+    if r.status_code != 200:
+        raise HTTPException(r.status_code if r.status_code < 500 else 502, f"speech-to-text error: {r.text[:300]}")
+    return r.json()
 
 
 @app.get("/api/health")
