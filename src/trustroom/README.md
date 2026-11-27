@@ -13,7 +13,7 @@ browser ── banking-frontend (ti&m, :8090) ──iframe──► trustroom (t
 
 ## Run
 ```bash
-bash src/start-demo.sh        # from the repo root: our TrustRoom, not ti&m's example
+bash src/start-demo.sh        # from the repo root (or double-click src/start-demo.command on macOS, src/start-demo.cmd on Windows)
 # same as: cd starter && docker compose -f docker-compose.yml -f ../src/compose.trustroom.yml up -d --build
 # e-banking: http://localhost:8090  (lukas/lukas2026, jana/jana2026, daniela/daniela2026, marco/marco2026)
 ```
