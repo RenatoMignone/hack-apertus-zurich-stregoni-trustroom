@@ -17,6 +17,8 @@ docker compose -f docker-compose.yml -f ..\src\compose.trustroom.yml up -d --bui
 echo Waiting for the TrustRoom...
 for /l %%i in (1,1,30) do (curl -fs http://localhost:3001/api/health >nul 2>&1 && goto ready || timeout /t 2 >nul)
 :ready
+REM permanent dashboard widgets (bills calendar, subscription tracker) for the demo customers
+python "%~dp0scripts\setup_dashboards.py"
 start http://localhost:8090
 echo Open http://localhost:8090 (lukas/lukas2026, jana/jana2026, daniela/daniela2026, marco/marco2026) - TrustRoom - reload with Ctrl+Shift+R
 pause

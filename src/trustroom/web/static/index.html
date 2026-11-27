@@ -261,6 +261,32 @@
   .kpi .val { font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -.015em; color: var(--navy); font-variant-numeric: tabular-nums; }
   .kpi .delta { font-size: 13px; margin-top: var(--s1); }
   .kpi .up { color: var(--teal); } .kpi .down { color: var(--red); }
+  /* bills calendar and subscription tracker (tools/widget_cards.py) */
+  .cal-top, .trk-top { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s2); margin-bottom: var(--s3); }
+  .cal-top .big, .trk-top .big { font-size: 24px; line-height: 30px; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+  .trk-pill { border-radius: var(--r-pill); padding: 2px 10px; font-size: 12.5px; font-weight: 600; background: var(--teal-soft); color: var(--teal); white-space: nowrap; }
+  .trk-pill.bad { background: var(--red-soft); color: var(--red); }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; max-width: 460px; }
+  .cal-grid .wd { font-size: 11px; color: var(--muted); text-align: center; font-weight: 600; }
+  .cal-day { min-height: 44px; border-radius: var(--r-ctl); background: var(--bg); padding: 3px 5px; display: flex; flex-direction: column; justify-content: space-between; font-size: 11.5px; color: var(--muted); border: 0; text-align: left; font: inherit; }
+  .cal-day.out { background: transparent; opacity: .45; }
+  .cal-day.has { background: var(--teal-soft); color: var(--navy); font-weight: 600; cursor: pointer; }
+  .cal-day.has:hover { outline: 1px solid var(--teal-line); }
+  .cal-day.today { box-shadow: inset 0 0 0 2px var(--teal); }
+  .cal-day .dots { display: flex; gap: 3px; flex-wrap: wrap; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; }
+  .cal-legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: var(--s3) 0 var(--s2); font-size: 12.5px; }
+  .cal-legend span { display: inline-flex; align-items: center; gap: 6px; } .cal-legend em { font-style: normal; color: var(--muted); }
+  .cal-list, .trk-list { list-style: none; margin: 0; padding: 0; }
+  .cal-list li { display: flex; align-items: center; gap: var(--s2); padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .cal-list .d { color: var(--muted); width: 48px; font-variant-numeric: tabular-nums; }
+  .cal-list .p, .trk-list .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cal-list .a, .trk-list .a { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+  .trk-list li { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+  .trk-list li.clickable { cursor: pointer; } .trk-list li.clickable:hover { background: var(--teal-soft); }
+  .trk-list .n { font-weight: 600; } .trk-list .rh { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .trk-chip { display: inline-block; margin-top: 3px; border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 600; background: var(--bg); color: var(--muted-2); white-space: normal; }
+  .trk-chip.up { background: var(--red-soft); color: var(--red); } .trk-chip.announced { background: var(--amber-soft); color: #8a5a00; }
   .proposal p { margin: 0 0 var(--s3); white-space: pre-wrap; line-height: 1.55; max-width: 64ch; }
   .primary {
     background: var(--teal); color: #fff; border: 0; border-radius: var(--r-ctl); padding: 0 var(--s4); height: 40px; cursor: pointer; font-weight: 600;
@@ -582,10 +608,24 @@ window.addEventListener("message", (event) => {
     if (payload.mode) setMode(payload.mode);
     updateWhere();
     if (context.customer?.first_name !== firstNameBefore) { renderWelcome(); loadAlerts(); }
+    setupDashboard();
   } else if (type === "visibility" && payload?.visible) {
     if (window.matchMedia("(pointer: fine)").matches) $("question").focus();
   }
 });
+
+// Permanent dashboard widgets (bills calendar, subscription tracker): installed or refreshed once per login, then
+// the dashboard is told to reload. They update themselves on every dashboard load afterwards (web/widgets.py).
+let dashboardSetupFor = null;
+async function setupDashboard() {
+  if (!context?.access_token || dashboardSetupFor === context.access_token) return;
+  dashboardSetupFor = context.access_token;
+  try {
+    const r = await fetch("/api/dashboard/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context }) });
+    if (r.ok) send("widgets-changed", { dashboard_id: (await r.json()).dashboard_id });
+    else dashboardSetupFor = null;
+  } catch { dashboardSetupFor = null; }
+}
 
 send("ready");
 setTimeout(() => { if (!context) send("request-context"); }, 500);
@@ -906,6 +946,62 @@ function drawTable(spec) {
   }));
   const tfoot = spec.footer ? h("tfoot", {}, h("tr", {}, cols.map((c) => h("td", { class: align(c), text: fmtCell(spec.footer[c.key], c) })), anyIds ? h("td") : null)) : null;
   return h("div", { class: "tbl-wrap" }, h("table", { class: "tbl" }, thead, tbody, tfoot));
+}
+
+const BILL_COLOUR = { rent: "#2E6B66", tax: "#C0392B", insurance: "#5B7FA6", subscription: "#D68910", card: "#7D5BA6", saving: "#58A55C", other: "#8A979E" };
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+function drawCalendar(spec) {
+  const rows = spec.rows || [];
+  const byDay = {};
+  rows.forEach((r) => (byDay[String(r.due_date).slice(0, 10)] ||= []).push(r));
+  const [sy, sm, sd] = spec.start.split("-").map(Number), [ey, em, ed] = spec.end.split("-").map(Number);
+  const start = new Date(sy, sm - 1, sd), end = new Date(ey, em - 1, ed);
+  const first = new Date(start); first.setDate(first.getDate() - ((first.getDay() + 6) % 7));
+  const last = new Date(end); last.setDate(last.getDate() + (6 - ((last.getDay() + 6) % 7)));
+  const total = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
+  const grid = h("div", { class: "cal-grid" }, ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((w) => h("div", { class: "wd", text: w })));
+  for (const d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
+    const key = isoDay(d), bills = byDay[key] || [], inside = d >= start && d <= end;
+    const label = d.getDate() === 1 ? `${d.getDate()} ${d.toLocaleString("en", { month: "short" })}` : String(d.getDate());
+    const ids = bills.flatMap((b) => b._booking_ids || []);
+    const cell = h(bills.length ? "button" : "div", {
+      class: "cal-day" + (inside ? "" : " out") + (key === spec.start ? " today" : "") + (bills.length ? " has" : ""),
+      type: bills.length ? "button" : null,
+      title: bills.map((b) => `${b.payee} ${fmtMoney(Number(b.amount), spec.currency || "CHF")}`).join("\n") || null,
+    }, h("span", { text: label }), h("span", { class: "dots" }, bills.slice(0, 4).map((b) => h("i", { class: "dot", style: `background:${BILL_COLOUR[b.kind] || BILL_COLOUR.other}` }))));
+    if (ids.length) cell.addEventListener("click", () => showBookings(ids));
+    grid.append(cell);
+  }
+  const legend = h("div", { class: "cal-legend" }, (spec.legend || []).map((x) =>
+    h("span", {}, h("i", { class: "dot", style: `background:${BILL_COLOUR[x.kind] || BILL_COLOUR.other}` }), x.label, " ", h("em", { text: fmtMoney(x.total, spec.currency || "CHF") }))));
+  const list = h("ul", { class: "cal-list" }, rows.map((r) => h("li", {},
+    h("i", { class: "dot", style: `background:${BILL_COLOUR[r.kind] || BILL_COLOUR.other}` }),
+    h("span", { class: "d", text: fmtDate(r.due_date).slice(0, 6) }), h("span", { class: "p", text: r.payee }),
+    h("span", { class: "a", text: fmtMoney(Number(r.amount), spec.currency || "CHF") }))));
+  const top = h("div", { class: "cal-top" },
+    h("div", {}, h("div", { class: "sub", text: `${fmtDate(spec.start)} – ${fmtDate(spec.end)}` }), h("div", { class: "big", text: fmtMoney(total, spec.currency || "CHF") })),
+    h("span", { class: "trk-pill", text: `${rows.length} bill${rows.length === 1 ? "" : "s"}` }));
+  return h("div", { class: "cal" }, top, grid, legend, list);
+}
+
+function drawTracker(spec) {
+  const rows = spec.rows || [];
+  const up = rows.filter((r) => r.flag === "up").length;
+  const total = Number((spec.footer || {}).per_month || 0);
+  const top = h("div", { class: "trk-top" },
+    h("div", {}, h("div", { class: "sub", text: "Subscriptions per month" }), h("div", { class: "big", text: fmtMoney(total, spec.currency || "CHF") })),
+    h("span", { class: "trk-pill" + (up ? " bad" : ""), text: up ? `${up} got more expensive` : "No price changes" }));
+  const list = h("ul", { class: "trk-list" }, rows.map((r) => {
+    const ids = r._booking_ids || [];
+    const li = h("li", { class: ids.length ? "clickable" : null, title: ids.length ? `Show ${ids.length} transaction${ids.length === 1 ? "" : "s"}` : null },
+      h("div", { class: "n" }, r.to, h("div", { class: "rh", text: r.rhythm }),
+        r.change ? h("div", { class: "trk-chip " + (r.flag || ""), text: (r.flag === "up" || r.flag === "announced" ? "▲ " : "") + r.change }) : null),
+      h("div", { class: "a" }, fmtMoney(Number(r.per_month), spec.currency || "CHF"), h("div", { class: "rh", text: "per month" })));
+    if (ids.length) li.addEventListener("click", () => showBookings(ids));
+    return li;
+  }));
+  return h("div", { class: "trk" }, top, list);
 }
 
 function drawKpi(spec) {
@@ -1307,6 +1403,12 @@ function renderBlock(block, container, opts = {}) {
         ? h("span", { class: "bad", text: `Below zero from ${longLabel(spec.first_negative.label)}` })
         : h("span", { class: "ok", text: "Stays above zero" }));
       body.append(sum);
+    } else if (block.view === "calendar" && spec.start && spec.end) {
+      body.append(drawCalendar(spec));
+      if ((spec.rows || []).length) clickHint = "Hover a day for its bills; click it to see them in your movements.";
+    } else if (block.view === "tracker") {
+      body.append(drawTracker(spec));
+      if ((spec.rows || []).some((r) => r._booking_ids?.length)) clickHint = "Click a subscription to see its payments.";
     } else if (kind === "table" || spec.type === "table") {
       body.append(drawTable(spec));
       if ((spec.rows || []).some((r) => r._booking_ids?.length)) clickHint = "Click a row to see its transactions.";
