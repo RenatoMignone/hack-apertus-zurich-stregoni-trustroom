@@ -114,8 +114,27 @@ def widget_block(led: Ledger, a: dict) -> dict:
     return {"kind": "table", "title": title, "spec": {"type": "table", "title": title, "columns": [{"key": "k", "label": ""}], "rows": []}, "booking_ids": [], "pinnable": False, "_result": {"error": "no data"}}
 
 
+ACCOUNT_ARGS = ("account_id", "account", "from_account", "to_account")
+
+
+def resolve_account_args(led: Ledger, a):
+    """The model may pass an account by name or type («Sparkonto Haus», «house savings», «3a»): resolved to this
+    customer's own account ID in code, so nobody has to ask the customer for an internal ID."""
+    if not isinstance(a, dict):
+        return a
+    from .search import resolve_account
+    own = {x["account_id"] for x in led.accounts} | {e.account for e in led.entries if e.type == "credit_card"}
+    out = dict(a)
+    for k in ACCOUNT_ARGS:
+        v = out.get(k)
+        if isinstance(v, str) and v and v not in own and (acc := resolve_account(led, v)):
+            out[k] = acc
+    return out
+
+
 def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     """Run a tool in code. Returns (result for the model, UI blocks)."""
+    a = resolve_account_args(led, a)
     if err := tool_error(led, name, a):
         G.log({"action": "refuse", "rule": "tool-policy"}, layer="tool")
         return {"error": err}, []

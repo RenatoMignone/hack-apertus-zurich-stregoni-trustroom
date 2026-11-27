@@ -42,6 +42,10 @@ DONE_CLAIM = re.compile(r"\b(has|have|was|were) been (removed|deleted|cancell?ed
                         r"\bI (have |'ve )?(removed|deleted|cancell?ed|stopped|executed|paid|transferred|sent)\b|is no longer active|"
                         r"wurde (gelöscht|storniert|ausgeführt|bezahlt|überwiesen)|ist (gelöscht|storniert)|habe .{0,20}(gelöscht|bezahlt|überwiesen)|"
                         r"è stat[oa] (eliminat|cancellat|eseguit|pagat)|ho (eliminato|cancellato|pagato)|a été (supprimé|annulé|exécuté|payé)|j'ai (supprimé|annulé|payé)", re.I)
+EARLIER_DOC = re.compile(r"\b(upload\w*|uploaded|attached earlier|hochgeladen\w*|angehängt\w*|caricat\w*|allegat\w*|téléversé\w*|téléchargé\w*|"
+                         r"(the|my|das|mein\w*|il|mio|mia|le|mon|ma) (document|dokument|documento|pdf|file|datei))\b", re.I)
+BILL_CHOICE = re.compile(r"(instal+ments?|in parts|all at once|in one go|in full|\braten\b|ratenzahlung|auf einmal|in einem mal|"
+                         r"\b(a|in) rate\b|in un(a)? (volta|sola)|tutto subito|acomptes?|en plusieurs fois|en une (seule )?fois|mensualités)", re.I)
 WHAT_IF = re.compile(r"\b(what (would|will) happen|what if|if .{0,30}(went|goes|rose|rises|fell|falls|increase[sd]?|decrease[sd]?) (up|down|by)|"
                      r"was wäre wenn|was passiert,? wenn|wenn .{0,30}(steig|fäll)\w*|cosa succede(rebbe)? se|se .{0,30}(sal|scend)\w*|"
                      r"que se passe(rait)?-il si|si .{0,30}(mont|baiss)\w*)\b.{0,60}(\d|percent|prozent|per ?cent|%)", re.I)
@@ -262,6 +266,11 @@ async def chat_turn(req: ChatRequest) -> dict:
     if any(not (uploads.get(cid, doc_id, exact=True) or {}).get("text") for doc_id in att):
         return guardrail_answer(identity, cid, conv, scope_reply("document", lang), last_user, t0)
 
+    # documents count only when attached in this request, uploaded in this conversation or explicitly referenced
+    # («the contract I uploaded»); an upload from an earlier chat never becomes context of an unrelated question
+    explicit = EARLIER_DOC.search(last_user) and not att
+    uploads.SCOPE.set(None if explicit else uploads.conversation_scope(
+        cid, saved["id"] if saved else None, att, [last_user, *(m["content"] for m in history)]))
     action, chosen, forced = await route_tools(last_user, prevs, is_refine, history, has_attachment=bool(att))
     if FAMILY_ACCOUNT.search(last_user) and not OWN_SAVINGS_FOR_CHILD.search(last_user) and not att:
         action = "private"   # «what is my daughter's account balance»: her own account, banking secrecy (not off-topic)
@@ -279,6 +288,13 @@ async def chat_turn(req: ChatRequest) -> dict:
         action = "allow"   # a question about the customer's own uploaded document (policy, pension, offer) is in scope
     if action == "advisor" and WHAT_IF.search(last_user):
         action = "allow"   # «what would happen to our costs if SARON rose 1 %»: a computed scenario on own data, not advice or a forecast
+    if action in ("advisor", "off_topic", "clarify", "unverified") and not att and BILL_CHOICE.search(last_user) \
+            and (PAY_VERB.search(last_user) or BILL_WORD.search(last_user)):
+        # «should I pay the dentist in instalments or all at once?»: paying one's own bill is not investment advice;
+        # the facts are the bill / reminder (instalment terms), the due date and the current balance
+        action = "allow"
+        chosen = list(dict.fromkeys([n for n in ("open_reminders", "bills_due_soon", "find_bookings", "get_accounts") if n in TOOL_DEFS] + chosen + CORE_TOOLS))
+        forced = None
     if action == "private" and OWN_FAMILY.search(last_user) and not FAMILY_ACCOUNT.search(last_user):
         action = "allow"   # «has my daughter's child support arrived»: money in the customer's own accounts, not the daughter's account
     if action == "private" and _names_own_people(last_user, await authorized_ledger(token, req.context)):
@@ -437,7 +453,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                         per = periods.resolve(last_user, led.today) if c.function.name == "monthly_spending_chart" else None
                         if per and per[0][:7] == per[1][:7]:   # «how much did I spend last month»: that one month (not in the schema)
                             args = {**args, "date_from": per[0], "date_to": per[1]}
-                        if c.function.name == "afford_plan" and not att and args.get("amount") is not None:
+                        if c.function.name in ("afford_plan", "find_bookings") and not att and args.get("amount") is not None:
                             # an amount the customer never said (and no document) is invented: ask for it instead
                             said = {re.sub(r"[’', ]", "", x) for x in re.findall(r"\d[\d’', ]*(?:\.\d+)?", periods.expand_amounts(" ".join(m.get("content", "") for m in history if m.get("role") == "user")) + " " + last_user)}
                             amt = f"{float(args['amount']):.2f}".rstrip("0").rstrip(".")
