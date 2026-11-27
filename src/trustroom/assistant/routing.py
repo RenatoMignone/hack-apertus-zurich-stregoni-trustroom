@@ -123,6 +123,11 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"(abos?|abonnements?|abbonament\w*|subscriptions?)\b", re.I), ["subscriptions_overview", "subscription_price_changes"]),
     (re.compile(r"(how much|what|wie ?viel|wie ?vill?|was|quanto|cosa|combien|qu'?est-ce que|qu'ai-je|que).{0,40}" + _SPENT + "|" + _SPENT + r".{0,30}(last|letzt\w*|letscht\w*|scorso|scorsa|dernier|dernière|im |in |a |en )", re.I),
      ["spending_by_category", "aggregate_bookings"]),
+    # «how much did I spend last month / in October?» without a shop, category or card: total spending of that period,
+    # the same computation as the monthly chart (never the left-over of financial_overview)
+    (re.compile(r"^(?!.*\b(on|at|for|with|via|bei|beim|für|mit|an|auf|per|con|al|alla|allo|pour|chez|avec|sur|à)\b)"
+                r".*(\b(how much|what) (did|have|do) (i|we) (spend|spent)|wie ?viel (habe|hab|hän|han|haben|hei) (ich|i|mir|wir)\b.{0,40}"
+                r"(ausgegeben|usgäh|usgä|usgeh)|quanto (ho|abbiamo) speso|combien (ai-je|j'ai|avons-nous) dépensé)", re.I), ["monthly_spending_chart"]),
 ]
 # hints that are too broad to overrule the router's scope label on their own (a year, «goals», «forecast», the
 # generic spending words): they add tools but never turn an off-topic or private question into a banking one

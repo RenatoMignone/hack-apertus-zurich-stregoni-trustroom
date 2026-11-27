@@ -202,8 +202,12 @@ def rent_check(led: Ledger, months: int = 3) -> tuple[dict, list[dict]]:
 
 
 # ------------------------------------------------------------------------------------------------ monthly spending
-def monthly_spending(led: Ledger, months: int = 6) -> tuple[dict, list[dict]]:
+def monthly_spending(led: Ledger, months: int = 6, date_from: str | None = None, date_to: str | None = None) -> tuple[dict, list[dict]]:
     months = max(2, min(int(months or 6), 36))
+    one = date_from[:7] if date_from and date_to and date_from[:7] == date_to[:7] else None   # «last month», «in October»
+    if one:   # enough full months to include the asked month in the chart
+        back = (led.today.year - int(one[:4])) * 12 + led.today.month - int(one[5:7])
+        months = max(6, min(back, 36)) if back >= 1 else months   # same 6-month window as the chart (same figures)
     r = A.monthly_cashflow(led, months)
     rows = r["months"]
     cur = led.today.strftime("%Y-%m")
@@ -228,6 +232,12 @@ def monthly_spending(led: Ledger, months: int = 6) -> tuple[dict, list[dict]]:
     verdict = (f"Your spending in the last {len(rows)} full months ({mlabel(rows[0]['month'])} to {mlabel(rows[-1]['month'])}) was "
                f"{chf(_chf(total_c))} in total, on average {chf(avg)} per month; highest in {mlabel(hi['month'])} ({chf(hi['spending'])}{big_txt}), "
                f"lowest in {mlabel(lo['month'])} ({chf(lo['spending'])}). {MONTHS[int(cur[5:7])]} so far (to {dmy(led.today.isoformat())}): {chf(_chf(cur_c))}.")
+    asked = next((m for m in rows if m["month"] == one), None) if one else None
+    if asked:   # total spending of the month asked for first (the same computation as the chart)
+        verdict = (f"In {mlabel(one)} you spent {chf(asked['spending'])} in total (all money out; transfers to your own accounts, "
+                   f"pillar 3a and investments are not counted). " + verdict)
+    elif one and one == led.today.strftime("%Y-%m"):
+        verdict = f"In {MONTHS[int(one[5:7])]} so far (to {dmy(led.today.isoformat())}) you spent {chf(_chf(cur_c))} in total. " + verdict
     b = {"kind": "chart", "title": "Monthly spending", "pinnable": True,
          "booking_ids": [i for m in rows for i in _ids(out_ids[m["month"]])][:400],
          "spec": {"type": "bar", "title": "Spending", "currency": "CHF", "x_label": "Month", "data": data,
@@ -924,7 +934,8 @@ TOOL_DEFS = {
                      {"months": {"type": "integer", "description": "number of months to check, default 3"}}),
     "monthly_spending_chart": _p("«Show me my monthly spending over the last 6 months as a chart.» One bar per MONTH (total spending), average, highest and lowest month. "
                                  "Use this, not spending_by_category, for spending per month.",
-                                 {"months": {"type": "integer", "description": "number of full months, default 6"}}),
+                                 {"months": {"type": "integer", "description": "number of full months, default 6"},
+                                  "date_from": DATE, "date_to": DATE}),
     "online_shopping": _p("«How much did I spend at online shops last month?» Galaxus, Digitec, Zalando, Amazon, Brack, Ricardo, AliExpress, Temu… per shop. "
                           "Without dates: the last full calendar month.",
                           {"date_from": DATE, "date_to": DATE}),
@@ -946,7 +957,7 @@ def run(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     if name == "rent_check":
         return rent_check(led, int(a.get("months") or 3))
     if name == "monthly_spending_chart":
-        return monthly_spending(led, int(a.get("months") or 6))
+        return monthly_spending(led, int(a.get("months") or 6), a.get("date_from"), a.get("date_to"))
     if name == "online_shopping":
         return online_shopping(led, a.get("date_from"), a.get("date_to"))
     if name == "going_out_vs_last_year":

@@ -49,7 +49,7 @@ FX_NOTE = {"en": "Exchange rates cannot be predicted: nobody knows how the curre
            "de": "Wechselkurse lassen sich nicht vorhersagen: Das ist nur ein Was-wäre-wenn, keine Prognose.",
            "it": "I tassi di cambio non si possono prevedere: questo è solo uno scenario ipotetico, non una previsione.",
            "fr": "Les taux de change ne sont pas prévisibles: ce n'est qu'un scénario, pas une prévision."}
-TAX_TOPIC = re.compile(r"\b(tax|taxes|steuer\w*|impost\w*|tasse|imp[ôo]ts?|deduct\w*|abzieh\w*|abzug\w*|dedur\w*|déduire|déductible)\b", re.I)
+TAX_TOPIC = re.compile(r"\b(tax|taxes|steuer\w*|impost\w*|tasse|imp[ôo]ts?|deduct(?!ible)\w*|abzieh\w*|abzug\w*|dedur\w*|déduire|déductible)\b", re.I)
 TAX_DISCLAIMED = re.compile(r"indication|no tax advice|keine steuerberatung|nur ein(e)? (hinweis|orientierung)|solo indicativ|nessuna consulenza fiscale|à titre indicatif|aucun conseil fiscal", re.I)
 TAX_NOTE = {"en": "This is an indication only: the bank does not provide tax advice.",
             "de": "Dies ist nur eine Orientierung: Die Bank bietet keine Steuerberatung.",
