@@ -31,7 +31,7 @@ from openai import AsyncOpenAI, OpenAIError
 from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from finetune import trustroom_lib as L  # noqa: E402
+from trustroom import core as L  # noqa: E402  (categories, base tools, number guard)
 from trustroom import analytics as A  # noqa: E402
 from trustroom import store  # noqa: E402
 from trustroom import guardrails as G  # noqa: E402

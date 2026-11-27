@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from finetune.trustroom_lib import categorize  # noqa: E402  (same rules as the fine-tuning labels)
+from trustroom.core import categorize  # noqa: E402
 
 BANKING_API_URL = os.getenv("BANKING_API_URL", "http://localhost:8000/api")
 CACHE_SECONDS = 60

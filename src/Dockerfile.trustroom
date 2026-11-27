@@ -4,9 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils &
 WORKDIR /app
 COPY trustroom/requirements.txt /app/trustroom/requirements.txt
 RUN pip install --no-cache-dir -r /app/trustroom/requirements.txt
-COPY finetune/trustroom_lib.py finetune/tools.json /app/finetune/
 COPY trustroom /app/trustroom
-RUN touch /app/finetune/__init__.py
 ENV TRUSTROOM_DB=/data/trustroom.db PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 3001
