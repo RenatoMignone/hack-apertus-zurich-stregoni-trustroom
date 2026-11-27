@@ -10,18 +10,20 @@ A deeper write-up than the README: what we built, how it works, and what the num
 
 ## 1. Summary
 
-Customers want to ask their own questions about their money («Will my money last until the salary?», «How much mortgage interest did we pay in 2025?») and get a figure, a check, a chart or a dashboard widget they can trust. A language model alone cannot be trusted with sums: ti&m's example TrustRoom returned a wrong total balance for Lukas in 5 of 5 runs and for Marco in 2 of 5 (`src/eval/old_runners/probe_example_total.py`). In our morning test, plain Apertus 8B added Lukas' five balances to CHF 114'699.33 instead of 114'599.33 in 3 of 3 runs (`src/eval/compare_results.json`). **TrustRoom (team Stregoni) splits the work:** Apertus v1.5 8B does the language work (it picks the tools, fills their arguments and writes the answer in the customer's language), and Python computes every figure from the customer's bookings, read only through ti&m's banking API with the customer's own token. Every figure carries the booking IDs behind it («Show transactions» opens them in the e-banking). An output guard removes any sentence that contains a number not found in a tool result or the question. TrustRoom runs as one extra container next to ti&m's five services; nothing in `starter/` is changed. Headline results: a LoRA-tuned Apertus 8B picks the right tool with the right arguments in **94 %** of held-out cases, against 16–17 % for base 8B and 3 % for 70B, at **2.1 s** per answer (§3). Marco's 7/7 mortgage questions are correct (interest 2025 = CHF 8'673.38, matching the bank's interest statement). On all of ti&m's reference questions (final run, 27.11 evening) the tuned 8B answers **43/43** persona questions and **28/28** document, guardrail and follow-up cases correctly; the base 8B on the CSCS gateway 41/43 and 26/28 — the code-side tools and guards carry most of the reliability (§3.4).
+Customers can ask about their own money and get a figure, a comparison, a chart or a dashboard preview. TrustRoom uses Apertus v1.5 8B to classify the request, select tools, explain results and review the wording. Python computes figures from the authenticated customer's banking records. Result blocks retain transaction links where available. The backend checks figures and requires a separate customer action to save a dashboard preview or confirm a payment in e-banking. [Request workflow](README.md#what-happens-when-a-customer-sends-a-prompt)
+
+In earlier reference evaluations, the LoRA-tuned Apertus 8B selected the right tool and arguments in **94%** of held-out cases, compared with 16–17% for the base 8B and 3% for the 70B. The tuned model answered **43/43** persona questions and **28/28** document, guardrail and follow-up cases correctly. The gateway model answered 41/43 and 26/28. Section 3 records the earlier results and the checks on the current guardrail pipeline.
 
 ## 2. Architecture
 
-Diagram and per-turn pipeline: [`docs/architecture.md`](docs/architecture.md) (Mermaid + ASCII).
+[Architecture diagram](docs/architecture.md) · [Request workflow](README.md#what-happens-when-a-customer-sends-a-prompt)
 
 ```
 browser ── ti&m e-banking (:8090) ──iframe──► trustroom (our container, :3001, FastAPI)
                                                ├─► banking-api (:8000, ti&m)  customer data, token-scoped
                                                ├─► ocr (:8002, ti&m)          uploaded documents → Markdown
-                                               ├─► Apertus v1.5 8B            tool choice + wording only
-                                               ├─► Whisper large-v3-turbo     voice (optional, self-hosted)
+                                               ├─► Apertus v1.5 8B           scope, tool choice, wording, review
+                                               ├─► Whisper                   voice (optional, self-hosted)
                                                └─► SQLite volume /data        conversations, goals, widgets, tool calls
 ```
 
@@ -43,7 +45,7 @@ browser ── ti&m e-banking (:8090) ──iframe──► trustroom (our conta
 |---|---|---|
 | **Access and input** | Fresh session check with the bank. Deterministic checks handle size, obvious injection, banking secrecy, known advice cases and explicit payment proposals. The existing Apertus router classifies remaining requests using sanitized text and the tool catalogue before ledger retrieval. | `web/sessions.py`, `assistant/guardrails.py`, `assistant/routing.py` |
 | **Tool policy and retrieval** | The backend validates tool names, argument types and account, card, loan and customer ownership. Documents are read through the customer's local OCR store, selected attachment IDs are matched exactly, and the model sees filtered excerpts and verified tool results. | `tools/registry.py`, `tools/execution.py`, `documents/uploads.py` |
-| **Output** | Code removes unsupported numbers and recognizable identifiers. Apertus reviews free-form language for safety and compliance with no tools or web access. The app uses a local fallback if the review fails. | `assistant/output.py` |
+| **Output** | Code removes unsupported numbers and recognizable identifiers. Apertus reviews free-form language for safety and compliance with no tools or web access. If it rejects the draft or cannot verify it, the app falls back to a banking tool verdict or a local message. OCR and conversation text are excluded from the fallback. | `assistant/output.py`, `assistant/chat.py` |
 | **Customer approval** | Clarification pauses incomplete payment or document requests. Dashboard changes use a separate Save action on the exact server-stored preview. Payment submission remains in the bank UI. | `assistant/refinement.py`, `web/widgets.py`, `assistant/guardrails.py` |
 | **Audit** | The guardrail log records decision codes without prompts, tool arguments or credentials. | `assistant.guardrails.log` |
 
@@ -128,7 +130,7 @@ Graded by hand against the API data (`src/eval/results/2026-11-27_before_ground_
 | Gateway 8B (`final_docs_cscs8b.json`) | 19/21 | 6/6 | 1/1 | **26/28** |
 | 8B + LoRA (`final_docs_tuned8b.json`) | 21/21 | 6/6 | 1/1 | **28/28** |
 
-The local unit suite covers input and output policy, nested tool validation, document and preview ownership, payment drafts, and the existing tax and store behavior.
+The current regression suite includes HTTP checks for invalid sessions, semantic scope, tool arguments, unsupported numbers and output review rejection or outage. It also checks OCR evidence and customer ownership. A live run using CSCS Keera and ti&m's fixtures checked off-topic and cross-customer requests, payment drafts, and saving a chart only after the owner confirms. The supplied mortgage interest PDF matched CHF 8,673.38 in bank debits. The OCR reply used the local fallback when review did not pass, and the verified comparison table remained visible. The scheduled-payments widget prompt did not produce a preview in the live run. [Regression test commands](src/eval/README.md#guardrail-regression-checks)
 
 ## 4. Data
 

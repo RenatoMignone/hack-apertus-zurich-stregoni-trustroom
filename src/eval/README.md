@@ -46,6 +46,16 @@ No `.venv` yet? Create it once with `python -m venv src/trustroom/.venv`, then r
 
 The summary table is written to `src/eval/results/latest.md`.
 
+## Guardrail regression checks
+
+Run this suite from the repository root with the same dependencies. It uses controlled model responses and an isolated SQLite database. Docker and the model gateway are optional for this suite.
+
+```bash
+PYTHONPATH=src python -m pytest src/trustroom/tests -q
+```
+
+The [HTTP regression tests](../trustroom/tests/test_guardrails_http.py) check session validation, policy decisions before data retrieval, unsafe or unavailable model responses, and argument validation. The [pipeline tests](../trustroom/tests/test_pipeline.py) cover OCR evidence, ownership checks and scoped result previews. Use the live evaluation above to measure how Apertus behaves on the reference questions.
+
 ## Add a test case
 
 Add a block to `questions.yaml`. The file header lists every field.
