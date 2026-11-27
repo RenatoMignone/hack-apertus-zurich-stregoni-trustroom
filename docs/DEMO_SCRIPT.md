@@ -1,0 +1,37 @@
+# Demo script — TrustRoom (team Stregoni)
+
+Two formats: the **2-minute video** (submission) and the **7-minute live pitch + 2 min Q&A** (partner judging, Sat 15:00–16:45).
+Every beat proves one judging criterion: customer value & freedom (30 %), reliable & traceable output (30 %),
+sovereign architecture & model choice (20 %), feasibility of integration (20 %).
+
+Before recording: `bash src/start-demo.sh`, «Reset demo data» in the e-banking footer, TrustRoom page in full-page mode,
+browser zoom 110 %, no other tabs. Log in as **daniela / daniela2026** first.
+
+## 2-minute video (shot list)
+
+| Time | Screen | Voice-over (EN) | Proves |
+|---|---|---|---|
+| 0:00–0:12 | e-banking dashboard, open TrustRoom | «Daniela is a single parent on a tight budget. Her bank's AI space is the TrustRoom — Apertus, inside the bank.» | context |
+| 0:12–0:35 | starter chip «How much money do I have left until my next salary, after all fixed costs?» → KPI CHF 60.96 + fixed-costs table | «Every figure is computed from her bookings, not guessed by the model.» Click **Show transactions** → e-banking movements open | traceability |
+| 0:35–0:50 | ask by **voice** «Ist der Unterhalt für Lina diesen Monat angekommen?» → German answer, table per month | «Voice, her language. The child support hasn't arrived — calmly said, with the history behind it.» | value, multilingual |
+| 0:50–1:05 | attach the **dentist reminder** PDF → «Can I pay the dentist and the rent without touching Lina's account?» | «Documents are read by ti&m's OCR inside the bank and checked against her account: CHF 995.16 left, instalments possible, free debt counselling.» | documents, empathy, guardrail |
+| 1:05–1:25 | «Show me my account day by day» → daily chart, click the 28.10 drop → day detail | «She can explore every drop and why it happened.» | freedom |
+| 1:25–1:40 | «Only groceries, as a bar chart» → **Refine** → «Put that chart on my dashboard and update it every month» → dashboard shows the widget | «She shapes her own dashboard in plain language.» | freedom, integration |
+| 1:40–1:52 | split screen: ti&m example answers Lukas' total **114'690.33** (wrong) vs ours **114'599.33** with sources | «A plain chatbot gets the sum wrong. Ours can't: the code computes, an output guard blocks any number not found in the data.» | reliability |
+| 1:52–2:00 | architecture slide (containers, Apertus 8B, no data leaves) | «Apertus 8B, open components, plugs into an existing e-banking without touching it.» | sovereignty, feasibility |
+
+## 7-minute live pitch (flow)
+
+1. **Problem (0:45)** — customers ask ChatGPT about their money because their bank only shows what *it* finds relevant; ti&m's own example TrustRoom sums Lukas' balances wrong (5/5 runs). Slide with the probe.
+2. **Live demo (3:30)** — Daniela beats above (liquidity, child support, reminder upload), then **Marco**: «How much mortgage interest did we pay in 2025, and when does my next tranche mature?» (8'673.38, 31.03.2027, decide by 15.12.2026) and «Should we choose SARON?» → neutral facts + advisor (guardrail), then **Lukas**: «Which of my subscriptions got more expensive?».
+3. **How it works (1:15)** — one slide: input guardrail → 8B picks ≤4 of ~50 calculation tools → Python computes figure + verdict with booking IDs → 8B words it in the customer's language → output guard. «Apertus does the language work; the bank's numbers stay exact.»
+4. **Evidence (0:45)** — reference questions passed (final table), model comparison 8B base / fine-tuned 8B / 70B (tool accuracy 17 % / 94 % / 3 %, latency 2.1 / 2.1 / 6.8 s), why one 8B is enough and cheap to run on-prem.
+5. **Integration & sovereignty (0:45)** — one container next to ti&m's; only ti&m's APIs, iframe, widgets, deep links, documents, OCR; nothing in `starter/` changed; ports localhost-only; no data leaves; known limits stated honestly.
+
+## Q&A — prepared answers
+
+- *Why not 70B?* Measured: it asks back instead of calling tools (3 %), invents more numbers (64 % clean), 3× slower. 8B + code is more reliable and cheaper.
+- *Can the model invent a number?* Not into the answer: every number must appear in a tool result or the question, otherwise the sentence is removed.
+- *Fine-tuning on customer data?* No — only on ti&m's synthetic data; in production the adapter would be trained on synthetic/generated accounts only.
+- *Taxes?* A dossier of items from the customer's bookings with the form line of the canton; never a tax amount or advice.
+- *What would a bank need to deploy it?* Its Apertus endpoint, the existing e-banking API with a scoped token, one container; tailored API queries instead of full history per session as next step.

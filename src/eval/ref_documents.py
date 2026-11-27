@@ -126,7 +126,7 @@ def main() -> None:
                                 "reply": b2.get("reply"), "pinned_block_id": pinned[0].get("id") if pinned else None, "first_block_ids": first_ids,
                                 "live": pinned[0].get("live") if pinned else None, "model": b2.get("model"), "pass": ok})
             print(f"[{'PASS' if ok else 'FAIL'}] follow-up {user}: {follow}\n  → {b2.get('reply')} pinned={pinned[0].get('id') if pinned else None} of {first_ids} model={b2.get('model')}\n")
-    dest = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ref_documents.json")
+    dest = os.environ.get("OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "ref_documents.json")
     allrows = out + guard_rows + follow_rows
     json.dump({"trustroom": TR, "run_at": time.strftime("%Y-%m-%d %H:%M"), "passed": sum(r["pass"] for r in allrows), "total": len(allrows),
                "documents": {"passed": sum(r["pass"] for r in out), "total": len(out)},
