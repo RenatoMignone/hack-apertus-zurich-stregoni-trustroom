@@ -130,6 +130,16 @@ async def chat_turn(req: ChatRequest) -> dict:
     decision = G.check(payment_followup(raw, (saved or {}).get("messages", [])) or raw, identity, semantic_scope=True)
     G.log(decision)
     lang = decision["lang"]
+    advice_part = None
+    if decision["action"] == "advisor" and decision.get("reply_text") == G.T["investment"][lang]:
+        # «How big should my emergency fund be? And should I invest?»: answer the factual part from the customer's own data,
+        # decline only the investment part (with the advisor); a pure investment question stays a plain refusal
+        parts = split_questions(raw)
+        factual = [p for p in parts if G.check(p, identity, semantic_scope=True)["action"] == "allow"]
+        if factual and len(factual) < len(parts):
+            advice_part = decision
+            last_user = periods.expand_amounts(G.redact("? ".join(factual)[:2000] + "?"))
+            decision = {**G.check(last_user, identity, semantic_scope=True), "lang": lang}
     if decision["action"] != "allow":
         advisor_context = await authorized_ledger(token, req.context) if decision["rule"].startswith("advice:mortgage") else identity
         return guardrail_answer(advisor_context, cid, conv, decision, last_user, t0)
@@ -193,6 +203,7 @@ async def chat_turn(req: ChatRequest) -> dict:
              + f"\nAnswer in {LANG_NAME[lang]}."}, *history, {"role": "user", "content": last_user}]
     sources = [last_user, *(m["content"] for m in history)]
     bank_verdicts: list[str] = []
+    bank_notes: list[dict] = []   # «must_mention» of banking tools (e.g. where to get help when child support is late)
     blocks: list[dict] = []
     made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
     reply = ""  # if the model keeps calling tools until MAX_ROUNDS, the wording is asked for below without tools
@@ -262,6 +273,8 @@ async def chat_turn(req: ChatRequest) -> dict:
             made.append((tname, targs, bl))
             if tname != "read_document" and isinstance(verdict := res.get("verdict"), str):
                 bank_verdicts.append(verdict)
+            if tname != "read_document" and isinstance(res.get("must_mention"), str):
+                bank_notes.append(res)
             brief = L.dumps(G.brief_ids(res))
             sources.append(brief)
             cid_ = f"call_pre{i}"
@@ -323,6 +336,8 @@ async def chat_turn(req: ChatRequest) -> dict:
                 made.append((c.function.name, args, bl))
                 if c.function.name != "read_document" and isinstance(verdict := res.get("verdict"), str):
                     bank_verdicts.append(verdict)
+                if c.function.name != "read_document" and isinstance(res.get("must_mention"), str):
+                    bank_notes.append(res)
             brief = analysis.model_evidence(res) if c.function.name == "read_document" else L.dumps(G.brief_ids(res))
             sources.append(brief)
             msgs.append({"role": "tool", "tool_call_id": c.id, "content": brief[:12000]})
@@ -399,6 +414,13 @@ async def chat_turn(req: ChatRequest) -> dict:
         # «do I have enough money to go to Japan?» without a cost: the tool's own question for the amount, never a
         # model sentence about «CHF 0.00 additional»
         reply = asks[0]
+    notes_added = []
+    for r_ in bank_notes:
+        note = r_["must_mention"]
+        if reply.strip() and note not in notes_added and re.search(r_.get("must_mention_when") or ".", last_user, re.I) \
+                and not analysis.mentions(reply, r_.get("must_mention_key") or note):
+            reply = reply.rstrip() + "\n\n" + note
+            notes_added.append(note)
     for acc in led.accounts:   # internal account IDs (ACC-SAV …) are shown to the customer as account names
         if acc.get("account_id") and acc.get("name"):
             reply = re.sub(r"\b" + re.escape(acc["account_id"]) + r"\b", acc["name"], reply)
@@ -420,7 +442,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         if fallback:
             fb_text, fb_bad = guard(apply_answer_conventions(G.redact(await enforce_language(fallback, lang)), last_user, lang, sources), sources)
             if not fb_bad and not DONE_CLAIM.search(fb_text) and not NO_CREDIT.search(fb_text):
-                notes = [document_result.get("must_mention")] if isinstance(document_result, dict) and document_result.get("must_mention") else []
+                notes = ([document_result.get("must_mention")] if isinstance(document_result, dict) and document_result.get("must_mention") else []) + notes_added
                 text = "\n\n".join([fb_text] + [G.redact(n) for n in notes if isinstance(n, str) and n not in fb_text])
                 bad = []   # what is shown is code text that passed the number guard (still marked as not reviewed)
             else:
@@ -441,6 +463,9 @@ async def chat_turn(req: ChatRequest) -> dict:
         if target_widget:
             b["update_from"] = target_widget["block_id"]
             target_widget = None
+    if advice_part:   # the investment part of a mixed question: declined, with the advisor contact
+        text = text.rstrip() + "\n\n" + advice_part["reply_text"]
+        blocks.append({**advisor_block(led, lang, raw), "id": uuid.uuid4().hex[:10]})
     blocks = checked_blocks(blocks)
     store.add_message(conv, "assistant", text, blocks=blocks, guard={"ok": not bad and reviewed, "blocked_numbers": bad}, model=LLM_NAME, cid=cid)
     for b in blocks:

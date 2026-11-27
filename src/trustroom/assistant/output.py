@@ -78,18 +78,16 @@ def apply_answer_conventions(reply: str, question: str, lang: str, sources: list
         yn = None
         for src in sources:
             try:
-                v = json.loads(src).get("verdict") if src.lstrip().startswith("{") else None
+                d = json.loads(src) if src.lstrip().startswith("{") else {}
             except ValueError:
-                v = None
-            if isinstance(v, str) and re.match(r"\s*(yes|no)\b", v, re.I):
-                yn = v.strip()[:3].lower().startswith("yes")
-                break
-            try:   # a tool can also state the yes/no as a field (next_salary: «has my salary arrived?»)
-                f = json.loads(src).get("yes_no") if src.lstrip().startswith("{") else None
-            except ValueError:
-                f = None
-            if f in ("yes", "no"):
+                d = {}
+            f, v = d.get("yes_no"), d.get("verdict")
+            if f in ("yes", "no"):   # a tool can state the yes/no as a field (next_salary: «has my salary arrived?»)
                 yn = f == "yes"
+                break
+            if isinstance(v, str):   # the first computed verdict decides; a later tool's yes/no answers another question
+                if re.match(r"\s*(yes|no)\b", v, re.I):
+                    yn = v.strip()[:3].lower().startswith("yes")
                 break
         if yn is not None:
             reply = YN_WORD[lang if lang in YN_WORD else "en"][0 if yn else 1] + ": " + reply[0].lower() + reply[1:]
@@ -98,7 +96,41 @@ def apply_answer_conventions(reply: str, question: str, lang: str, sources: list
     if TAX_TOPIC.search(question or "") and reply.strip() and not TAX_DISCLAIMED.search(reply):
         # taxes: the «indication only, no tax advice» sentence is added in code, never left to the model
         reply = reply.rstrip() + "\n\n" + TAX_NOTE.get(lang, TAX_NOTE["en"])
-    return reply
+    return drop_repeated_sentences(reply)
+
+
+VERDICT_LABEL = re.compile(r"\*{0,2}\b(?:the )?(?:verdict|urteil|verdetto|verdict)\b\*{0,2}\s*[:–-]\s*", re.I)
+_YN = r"(yes|no|ja|nein|sì|si|oui|non)"
+
+
+def _sentence_key(s: str) -> set[str]:
+    s = re.sub(r"(?<=\d)['’ ](?=\d{3}\b)", "", s.lower())
+    s = re.sub(r"(?<=\d)\.00\b", "", s)
+    s = re.sub(r"^\W*" + _YN + r"\b\W*", "", s)
+    return set(re.findall(r"[\w.%]+", s)) - {"the", "a", "an", "of", "to", "and", "your", "you", "is", "on", "in", "at", "for"}
+
+
+def drop_repeated_sentences(reply: str) -> str:
+    """The computed verdict put first and the model's own wording of it («Yes: you can cancel … Verdict: Yes – you can
+    cancel …») say the same thing twice: drop the «Verdict:» label, a doubled yes/no, and every sentence that repeats an earlier one."""
+    if not reply or not reply.strip():
+        return reply
+    reply = VERDICT_LABEL.sub("", reply)
+    reply = re.sub(r"^(\W*)" + _YN + r"\s*[:,–-]\s*\2\b\s*[:,–-]?\s*", r"\1\2: ", reply, flags=re.I)
+    out_paras, kept = [], []
+    for para in re.split(r"\n{2,}", reply):
+        sents = re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ*\d«(-])", para.strip())
+        keep = []
+        for snt in sents:
+            k = _sentence_key(snt)
+            if len(k) >= 5 and any(len(k & o) >= 0.8 * len(k) for o in kept):
+                continue
+            if len(k) >= 5:
+                kept.append(k)
+            keep.append(snt)
+        if keep:
+            out_paras.append(" ".join(keep))
+    return "\n\n".join(out_paras) if out_paras else reply
 
 
 def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:

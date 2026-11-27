@@ -123,7 +123,21 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"(abos?|abonnements?|abbonament\w*|subscriptions?)\b", re.I), ["subscriptions_overview", "subscription_price_changes"]),
     (re.compile(r"(how much|what|wie ?viel|wie ?vill?|was|quanto|cosa|combien|qu'?est-ce que|qu'ai-je|que).{0,40}" + _SPENT + "|" + _SPENT + r".{0,30}(last|letzt\w*|letscht\w*|scorso|scorsa|dernier|dernière|im |in |a |en )", re.I),
      ["spending_by_category", "aggregate_bookings"]),
+    (re.compile(r"(rent|miete|mietzins|affitto|loyer)\b.{0,40}(salary|income|lohn|gehalt|einkommen|stipendio|reddito|salaire|revenu)|"
+                r"(salary|income|lohn|gehalt|einkommen|stipendio|reddito|salaire|revenu).{0,40}\b(rent|miete|mietzins|affitto|loyer)\b", re.I), ["rent_vs_salary"]),
+    (re.compile(r"\b(reminder|mahnung|sollecito|rappel)\b", re.I), ["open_reminders"]),
+    (re.compile(r"(how (big|large|much)|size of|what size).{0,30}(emergency fund|rainy.day fund)|(emergency fund|rainy.day fund).{0,20}\b(should|must|ought)\b|"
+                r"wie (gross|groß|hoch|viel).{0,30}(notgroschen|notfallreserve|notfallfonds)|(notgroschen|notfallreserve).{0,30}(sollte|soll|muss)|"
+                r"quanto (grande|dovrebbe|deve).{0,30}(fondo (di )?emergenza)|(quelle|quel) (taille|montant).{0,30}(fonds d'urgence|réserve de secours)", re.I), ["emergency_fund_size"]),
+    (re.compile(r"on track (for|with) (my|our|the)\b|auf kurs (für|mit)|in linea con (il|la|i|le|mio|mia|nostr)|sur la bonne voie pour", re.I), ["savings_goals_status"]),
+    (re.compile(r"(interest|rates?|zins\w*|tass\w* d'interesse|taux).{0,40}(go(es)? up|going up|rise|rising|increase|climb|steig|aument|sal(e|gono)|mont|hausse)", re.I), ["saron_scenario"]),
+    (re.compile(r"(going|eating) out.{0,60}(last year|previous year|year before|a year ago)|(ausgehen|auswärts essen|restaurant).{0,60}(vorjahr|letzte[ns]? jahr)|"
+                r"(uscit|ristorant).{0,60}anno scorso|(sorties|restaurant).{0,60}(l'an dernier|l'année dernière)", re.I), ["eating_out_per_month"]),
 ]
+# Hints checked before ROUTE_HINTS for the forced tool: a question naming both rent and salary is about their ratio, not about the
+# next payday; a reminder or an emergency-fund question has its own tool even when another, broader hint also matches.
+PRIORITY_HINTS = [h for h in ROUTE_HINTS if h[1] in (["rent_vs_salary"], ["open_reminders"], ["emergency_fund_size"], ["saron_scenario"])
+                  or h[0].pattern.startswith("on track (for|with)")]
 # hints that are too broad to overrule the router's scope label on their own (a year, «goals», «forecast», the
 # generic spending words): they add tools but never turn an off-topic or private question into a banking one
 WEAK_HINTS = {i for i, (rx, _) in enumerate(ROUTE_HINTS) if rx.pattern.startswith((r"\b(19\d\d", r"\b(targets?", r"(balance|saldo|kontostand", r"(abos?|abonnements?", r"(how much|wie ?viel"))}
@@ -131,9 +145,13 @@ WEAK_HINTS = {i for i, (rx, _) in enumerate(ROUTE_HINTS) if rx.pattern.startswit
 SOFT_HINTS = {i for i, (_, names) in enumerate(ROUTE_HINTS) if names == ["create_widget"]}
 
 
+# PRIORITY_HINTS first (rent vs salary, reminder, emergency-fund size, rate scenario, «on track»), then the rest in order
+HINT_ORDER = [i for i, h in enumerate(ROUTE_HINTS) if h in PRIORITY_HINTS] + [i for i, h in enumerate(ROUTE_HINTS) if h not in PRIORITY_HINTS]
+
+
 def forced_hint(question: str) -> str | None:
     """The first single-tool ROUTE_HINT that matches (the more specific hint wins), as in route_tools."""
-    for rx, names in ROUTE_HINTS:
+    for rx, names in (ROUTE_HINTS[i] for i in HINT_ORDER):
         if len(names) == 1 and names[0] in TOOL_DEFS and rx.search(question or ""):
             return names[0]
     return None
@@ -195,7 +213,8 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
                       has_attachment: bool = False) -> tuple[str, list[str], str | None]:
     picked: list[str] = []
     forced = None
-    for i, (rx, names) in enumerate(ROUTE_HINTS):
+    for i in HINT_ORDER:
+        rx, names = ROUTE_HINTS[i]
         if rx.search(question):
             hit = [n for n in names if n in TOOL_DEFS]
             if hit and len(names) == 1 and not is_refine and not forced and i not in SOFT_HINTS:   # the first, more specific hint wins
