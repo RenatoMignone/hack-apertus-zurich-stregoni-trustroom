@@ -24,4 +24,6 @@
 
 ## Live pitches
 
+Use the [partner rubric and product language](CHALLENGE.md#product-language-for-the-pitch) to choose what the live demo and pitch deck should prove. Tie each claim to what the prototype actually demonstrates or to a documented check.
+
 Partner judging is scheduled for 15:00–16:45. Check the assigned room and order in Sprintd. The pitch guide gives a seven-minute slot plus two minutes of Q&A, while the opening deck describes five to seven minutes. Confirm the slot on-site. ti&m advances two teams under its [partner rubric](CHALLENGE.md#partner-judging). The finals announcements are scheduled for 17:30 and finals start at 18:30, with five minutes per finalist and one jury question. [Pitch guide](https://hackapertus.notion.site/Pitching-how-to-761b4fec112a8285876a0153fd1be21e) · [Zurich jury guide](https://hackapertus.notion.site/zurich-main-jury-awards)

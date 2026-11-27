@@ -22,11 +22,17 @@ The assigned track is ti&m's **TrustRoom**, a private, customer-controlled AI sp
 
 ## Partner judging
 
-| Criterion | Weight | What ti&m evaluates |
+| Criterion | Weight | What to show the partner |
 | --- | ---: | --- |
-| Customer value and freedom | 30% | How well a customer can shape the experience to their needs |
-| Reliable output and traceability | 30% | Whether the requested result is reliable and figures can be traced to records |
-| Technical rigour and sovereign architecture | 20% | On-premises readiness, meaningful Apertus use and model choice rationale |
-| Feasibility and integration | 20% | How realistically it fits existing e-banking |
+| **Customer value and freedom** | 30% | Start with a realistic customer question. Show the result the customer asked for and let them refine it in their own words. Explain what the result helps them understand or do. |
+| **Reliable output and traceability** | 30% | Follow a displayed figure back to its transactions or document evidence. Show how you checked the result against the supplied records. |
+| **Technical rigour and sovereign architecture** | 20% | Point to the core task Apertus performs and explain the model choice. Show where data is processed and which controls keep it within the authorized customer and banking boundaries. |
+| **Feasibility and integration** | 20% | Demonstrate the workflow inside the supplied e-banking interface. Identify the existing integration points and any work the bank would still need before adoption. |
 
 The partner advances its top two teams to the Zurich Finals. The finals have their own criteria. [Partner scoring](../challenge_description.md#evaluation-criteria) · [Zurich jury process](https://hackapertus.notion.site/zurich-main-jury-awards)
+
+## Product language for the pitch
+
+**Customer interface** is the business reason ti&m gave for TrustRoom. The bank wants customers to be able to answer their own financial questions inside e-banking while keeping sensitive records in the banking environment. **Customer-controlled** is the product promise. The customer chooses the question, shapes the output and decides what to do with it. **Traceability** is the proof of trust. The customer can check where a figure came from. **Digital sovereignty** is the deployment claim to substantiate with the actual data flow and runtime dependencies. [Workshop notes](WORKSHOP.md#clarifications) · [Official brief](../challenge_description.md)
+
+Use one customer story to connect these points. Show the initial question, the requested result, a meaningful refinement and the evidence behind it. Close with how it fits the bank's existing app. Customer value and traceability account for **60% of ti&m's score**, so devote the core of the demo to those. The workshop explicitly allowed a focused scope and prioritized the customer problem over fine-tuning for its own sake. [Partner judging](#partner-judging) · [Workshop Q&A](WORKSHOP.md#clarifications)
