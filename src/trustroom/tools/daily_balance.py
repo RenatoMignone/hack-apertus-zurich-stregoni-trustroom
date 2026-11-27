@@ -40,7 +40,7 @@ RENT_RX = re.compile(r"miete|mietzins|loyer|affitto|\brent\b|verwaltung|immobili
 # ------------------------------------------------------------------------------------------------ data
 def _token_for(led: Ledger) -> str | None:
     """The access token of this Ledger (the Ledger cache is keyed by token)."""
-    from . import ledger as L
+    from trustroom.banking import ledger as L   # the Ledger cache (this module moved from banking/ to tools/)
     same = next((tok for tok, (_, l) in list(L._cache.items()) if l is led), None)
     if same:
         return same
