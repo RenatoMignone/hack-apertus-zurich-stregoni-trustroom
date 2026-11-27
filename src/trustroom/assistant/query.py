@@ -1,0 +1,796 @@
+"""Question → QuerySpec → code, for free questions about spending / income / counts / lists.
+
+A QuerySpec names every filter the answer depends on: measure, merchants, categories, counterparty / booking-text
+terms, direction, period (+ an optional comparison period), grouping, top N and chart. It is filled in two ways:
+
+(a) deterministically from the question (periods via assistant/periods.py plus quarter / Swiss German phrases here;
+    merchants matched against the customer's OWN counterparty names, case- and umlaut-insensitive, lightly fuzzy;
+    categories via a multilingual keyword map; direction from the verbs), and
+(b) by the 8B filling the same JSON schema (one call).
+
+Code wins on every field it detected; the model only fills the rest, and a merchant / category it names is kept only
+if it exists in the customer's own data (or literally in the question, so a «no payments to X» answer stays honest).
+
+The spec is executed in code over the ledger (same spending definition as the monthly chart, tools/widget_builder),
+and the verdict sentence names the filters and the period actually applied. Slot check: a merchant / category /
+counterparty / period the question names is always part of the executed spec; if nothing matches, the answer says
+exactly what was not found, never a total of everything. The last spec of a conversation is stored (tool_calls,
+tool «query»), so a follow-up («and last year?», «as a chart», «only Coop») changes only the slots it names.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import difflib
+import json
+import re
+import unicodedata
+from collections import defaultdict
+
+from trustroom.banking import analytics as A
+from trustroom.banking.ledger import Ledger
+
+from . import periods
+
+MEASURES = ("spend", "income", "count", "list", "balance")
+GROUPS = ("none", "month", "week", "category", "merchant")
+CHARTS = ("none", "bar", "line", "donut", "table")
+
+
+# ------------------------------------------------------------------------------------------------ normalisation
+def norm(s: str) -> str:
+    s = (s or "").lower().replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss")
+    s = unicodedata.normalize("NFKD", s)
+    return "".join(c for c in s if not unicodedata.combining(c))
+
+
+def _words(s: str) -> list[str]:
+    return re.findall(r"[a-z0-9&]+", norm(s))
+
+
+# ------------------------------------------------------------------------------------------------ categories
+# (customer words in en / de / Swiss German / it / fr, slot)
+# slot: {"categories": [ledger categories]} or {"terms": [booking-text words]} (+ optional direction / measure)
+HEALTH_INSURERS = ["krankenkasse", "krankenversicherung", "assura", "helsana", "kpt", "css", "sanitas", "swica", "visana",
+                   "concordia", "groupe mutuel", "atupri", "sympany", "egk", "okk", "mythen", "agrisano", "aquilana"]
+CATEGORY_MAP: list[tuple[str, str, dict]] = [
+    ("child_support", r"unterhalt|alimente|alimant\w*|alimenti\b|child support|mantenimento|pension alimentaire|contribution d'entretien|"
+                      r"\b(ihre?|ihrem|sein\w*|his|her)\s+(vater|vatter|father|papa|dad)\b|\w+'s (father|dad)\b|\b(padre|papa) di \w+|\bpere de \w+",
+     {"terms": ["unterhalt", "alimente", "alimenti", "pension alimentaire"], "direction": "in", "measure": "income"}),
+    ("health_insurance", r"krankenkass\w*|krankechass\w*|chrankechass\w*|krankenversicherung|cassa malati|cassa malattia|caisse maladie|caisse-maladie|"
+                         r"assurance maladie|assurance-maladie|health insurance|grundversicherung|praemie\w* der kk",
+     {"terms": HEALTH_INSURERS}),
+    ("restaurants", r"restaurant\w*|ristorant\w*|eating out|dining|dine out|usswarts \w*ss\w*|uswarts \w*ss\w*|auswarts \w*ss\w*|essen gehen|ga ess\w*|"
+                    r"\bausgang\b|\busgang\b|\bsortir\b|sorties?\b|\brestos?\b|\bbars?\b|mangiare fuori|cena fuori|pizzeria|takeaway|take-away|imbiss",
+     {"categories": ["Restaurant & Ausgang"]}),
+    ("groceries", r"grocer\w*|food shopping|supermarket\w*|lebensmittel\w*|wocheneinkauf|poschte|poschtet|\bspesa\b|alimentari|supermercat\w*|"
+                  r"\bcourses\b|epicerie|supermarche\w*|\bcommissioni\b|einkaufe? im supermarkt",
+     {"categories": ["Lebensmittel"]}),
+    ("subscriptions", r"\babos?\b|abonnement\w*|abbonament\w*|subscription\w*|streaming",
+     {"categories": ["Abos & Telekom"]}),
+    ("electricity", r"electricity|\bstrom\w*|elektrizitat|elettricita|\bcorrente\b|electricite|\benerg\w*",
+     {"terms": ["strom", "elektrizit", "ekz", "ewz", "energie", "stadtwerk", "bkw", "ckw", "axpo", "groupe e", "romande energie", "aet", "werke"]}),
+    ("transport", r"\bmobilit\w*|\btransport\w*|\btrasport\w*|offentliche? verkehr|\boev\b|\bov\b|\bsbb\b",
+     {"categories": ["Mobilität"]}),
+    ("holidays", r"\bferien\b|\bferie\b|holiday\w*|vacation\w*|vacanz\w*|vacances|\burlaub\b|freizeit|leisure|tempo libero|loisirs",
+     {"categories": ["Freizeit & Ferien"]}),
+    ("shopping", r"\bshopping\b|kleider|clothes|clothing|vestiti|abbigliamento|vetements|\bhabits\b",
+     {"categories": ["Shopping"]}),
+    ("health", r"\bhealth\b|gesundheit|\bsalute\b|\bsante\b|apothek\w*|pharmac\w*|farmaci\w*|arzt\b|arztin|doctor\w*|medecin|medico",
+     {"categories": ["Gesundheit"]}),
+    ("children", r"\bkinder\b|\bchind\w*|children|\bkids\b|\bfigli\b|\benfants\b|kita\b|krippe|childcare|daycare|garderie|creche|asilo nido",
+     {"categories": ["Kinder & Familie"]}),
+    ("cash", r"\bbargeld\b|\bcash\b|bancomat|geldautomat|contanti|especes|\batm\b",
+     {"categories": ["Bargeld"]}),
+    ("insurance", r"versicherung\w*|insurance\w*|assicurazion\w*|assurance\w*",
+     {"categories": ["Versicherungen"]}),
+    ("telecom", r"\bhandy\b|natel|\bphone\b|mobile abo|internet|telefon\w*|telecom\w*",
+     {"categories": ["Abos & Telekom"]}),
+    ("rent", r"\brent\b|\bmiete\w*|\bmieti\b|mietzins|affitt\w*|pigione|\bloyers?\b",
+     {"terms": ["miete", "mietzins", "loyer", "affitto", "pigione"]}),
+    ("salary", r"\bsalary\b|\bsalaries\b|paycheck|\bwages?\b|\blohn\w*|\bsalar\w*|gehalt|stipendi\w*|salaire\w*",
+     {"terms": ["lohn", "salar", "gehalt", "salaire", "stipendio"], "types": ["salary"], "direction": "in", "measure": "income"}),
+    ("orthodontist", r"orthodont\w*|kieferorthop\w*|ortodon\w*|zahnspange|braces", {"terms": ["kieferortho", "orthodont", "ortodon"]}),
+    ("fitness", r"\bgym\b|fitness|palestra|salle de sport", {"terms": ["fitness", "gym"]}),
+    ("dentist", r"dentist\w*|zahnarzt\w*|zahnarzt\w*|dentiste", {"terms": ["zahnarzt", "zahnmedizin", "dental", "dentist"]}),
+]
+CAT_LABEL = {   # label of a slot in the verdict, per language
+    "child_support": {"en": "child support received", "de": "Unterhalt (Eingänge)", "it": "alimenti ricevuti", "fr": "pension alimentaire reçue"},
+    "health_insurance": {"en": "health insurance", "de": "Krankenkasse", "it": "cassa malati", "fr": "caisse maladie"},
+    "restaurants": {"en": "restaurants & going out", "de": "Restaurant & Ausgang", "it": "ristoranti e uscite", "fr": "restaurants et sorties"},
+    "groceries": {"en": "groceries", "de": "Lebensmittel", "it": "spesa alimentare", "fr": "courses alimentaires"},
+    "subscriptions": {"en": "subscriptions & telecom", "de": "Abos & Telekom", "it": "abbonamenti e telecom", "fr": "abonnements et télécom"},
+    "electricity": {"en": "electricity & energy", "de": "Strom & Energie", "it": "elettricità ed energia", "fr": "électricité et énergie"},
+    "transport": {"en": "mobility", "de": "Mobilität", "it": "mobilità", "fr": "mobilité"},
+    "holidays": {"en": "leisure & holidays", "de": "Freizeit & Ferien", "it": "tempo libero e vacanze", "fr": "loisirs et vacances"},
+    "shopping": {"en": "shopping", "de": "Shopping", "it": "shopping", "fr": "shopping"},
+    "health": {"en": "health", "de": "Gesundheit", "it": "salute", "fr": "santé"},
+    "children": {"en": "children & family", "de": "Kinder & Familie", "it": "figli e famiglia", "fr": "enfants et famille"},
+    "cash": {"en": "cash withdrawals", "de": "Bargeld", "it": "prelievi di contanti", "fr": "retraits d'espèces"},
+    "insurance": {"en": "insurance", "de": "Versicherungen", "it": "assicurazioni", "fr": "assurances"},
+    "telecom": {"en": "phone & internet", "de": "Telefon & Internet", "it": "telefono e internet", "fr": "téléphone et internet"},
+    "rent": {"en": "rent", "de": "Miete", "it": "affitto", "fr": "loyer"},
+    "salary": {"en": "salary", "de": "Lohn", "it": "stipendio", "fr": "salaire"},
+    "orthodontist": {"en": "orthodontist", "de": "Kieferorthopädie", "it": "ortodontista", "fr": "orthodontiste"},
+    "fitness": {"en": "fitness", "de": "Fitness", "it": "palestra", "fr": "fitness"},
+    "dentist": {"en": "dentist", "de": "Zahnarzt", "it": "dentista", "fr": "dentiste"},
+}
+SLOT_BY_NAME = {name: slot for name, _rx, slot in CATEGORY_MAP}
+LEDGER_CATEGORIES = sorted({c for _n, _r, s in CATEGORY_MAP for c in s.get("categories", [])})
+
+# ------------------------------------------------------------------------------------------------ intents
+HOW_MUCH = re.compile(r"\b(how much|how many|wie ?viel\w*|wiviel\w*|wievil\w*|wiefil\w*|quant[oaie]\b|quante volte|combien|total\w*|insgesamt|"
+                      r"im ganzen|in totale|en tout|sum)\b", re.I)
+SPEND_VERB = re.compile(r"\b(spen[dt]\w*|paid|pay|cost\w*|usg\w*|usgeh\w*|ausgegeben|ausgaben|ausgeben|bezahlt|zahlt|gezahlt|zalt|kostet|"
+                        r"gekostet|speso|spese|spendo|pagat\w*|costat\w*|depens\w*|paye\w*|coute\w*|went|gone|ane)\b", re.I)
+INCOME_VERB = re.compile(r"\b(receiv\w*|earn\w*|came in|income|eingegangen|eingang\w*|erhalten|bekommen|ubercho\w*|uberchoo\w*|verdien\w*|"
+                         r"incassat\w*|ricevut\w*|entrat\w*|guadagn\w*|recu\w*|touche\w*|gagne\w*)\b", re.I)
+COUNT_WORD = re.compile(r"\b(how many (times|payments|purchases|transactions)|wie ?oft|wie ?viele (mal|zahlungen|einkaufe|buchungen)|"
+                        r"quante volte|quanti (pagamenti|acquisti)|combien de fois|combien de (paiements|achats))\b", re.I)
+LIST_WORD = re.compile(r"\b(list|show me (all|the|my)|zeig\w* (mir )?(alle|die|meine)|which (payments|purchases)|welche (zahlungen|einkaufe)|"
+                       r"elenca|mostra\w*|quali (pagamenti|acquisti)|liste|montre\w*|quels (paiements|achats)|wann|when|quando|quand)\b", re.I)
+PUNCTUAL = re.compile(r"\b(punktlich|rechtzeitig|on time|in time|puntual\w*|in tempo|a l'heure|a temps|arrived|angekommen|eingetroffen|gekommen|cho|"
+                      r"arrivat\w*|arrive\w*)\b", re.I)
+
+# specific intents with their own computed tools: never answered by this path
+EXCLUDE = re.compile(
+    r"leisten|afford|permett\w*|reicht|enough|abbastanza|assez|"                         # afford / will it last
+    r"hypo\w*|mortgage|ipotec\w*|hypoth\w*|saron|tranche|"                                 # mortgage
+    r"rechnung\w*|\bbills?\b|fattur\w*|factur\w*|mahnung\w*|reminder|richiam\w*|rappel|due\b|fallig|scaden\w*|echeanc\w*|"  # bills due
+    r"schuld\w*|\bowe\b|debit[oi]\b|dette\w*|"                                              # debts
+    r"steuer\w*|\btax\w*|impost\w*|\btasse\b|impot\w*|"                                     # taxes
+    r"fixkost\w*|fixed costs|costi fissi|frais fixes|budget|"                               # budget
+    r"\bresta\b|ubrig|left over|left after|reste\b|"                                        # left after rent
+    r"saldo|balance|kontostand|\bsolde\b|vermogen|"                                         # balances
+    r"widget|dashboard|"                                                                    # widgets: their own builder
+    r"rente\b|pension\w*|vorsorge|pensionskasse|\bpk\b|\b3a\b|saule|"                       # pension
+    r"kundig\w*|vertrag|contract|contratto|contrat|"
+    r"\bshould\b|\bsoll\w*|dovrei|devrais|instal+ments?|\braten\b|\brate\b|mensualit\w*|all at once|auf einmal|in una volta|en une fois",                                        # documents / contracts
+    re.I)
+YES_NO = re.compile(r"^\W*(did|have|has|do|does|is|are|hab|habe|han|hani|hast|hat|isch|ist|sind|ho|hai|ha|abbiamo|ai-je|as-tu|a-t-il|est-ce)\b", re.I)
+RECURRING = re.compile(r"recurring|wiederkehrend|regelmassig|ricorrent\w*|regolar\w*|recurrent\w*|regulier\w*|more expensive|teurer|piu car\w*|plus cher|"
+                       r"standing order|dauerauftr\w*|ordine permanente|ordre permanent|on track|im plan", re.I)
+RENT_CHECK = re.compile(r"(miete|rent|affitto|loyer).{0,60}(stimmt|ubereinstimm|match|corrispond|correspond)", re.I)
+SALARY_ARRIVED = re.compile(r"(lohn|salary|stipendio|salaire).{0,40}(arrived|gekommen|eingegangen|angekommen|\bda\b|arrivat|arrive)|"
+                            r"(arrived|gekommen|eingegangen|angekommen|arrivat|arrive).{0,40}(lohn|salary|stipendio|salaire)", re.I)
+
+# ------------------------------------------------------------------------------------------------ periods
+LAST_QUARTER = re.compile(r"\b(last|previous|past)\s+quarter\b|\b(letzt\w*|letscht\w*|vergangen\w*|vorig\w*)\s+quartal\b|"
+                          r"\bvorquartal\b|ultimo trimestre|trimestre (scorso|precedente|passato)|dernier trimestre|trimestre (dernier|passe|precedent)", re.I)
+THIS_QUARTER = re.compile(r"\b(this|current)\s+quarter\b|\b(dieses|diesem|aktuell\w*|dis|dises|diss)\s+quartal\b|questo trimestre|ce trimestre", re.I)
+THIS_YEAR_GSW = re.compile(r"\b(dis|dises|diss|disem|dem)\s+(jahr|jar|johr)\b|\bheuer\b|\bhuur\b|\bhur\b", re.I)
+SAME_LAST_YEAR = re.compile(r"(glich\w*|gleich\w*|same|stess\w*|meme)\s+\w*\s*(quartal|quarter|trimestre|monat|monet|month|mese|mois|zit|zeit|period\w*|zeitraum)?.{0,25}"
+                            r"(letscht\w* (jahr|jar|johr)|letzt\w* jahr\w*|last year|previous year|anno (scorso|precedente)|l'an(nee)? derni\w*|vorjahr\w*)|"
+                            r"^\W*(und|and|e|et)?\W*(im )?(vorjahr|letscht (jahr|jar|johr)|letztes jahr|last year|l'anno scorso|anno scorso|l'an dernier|l'annee derniere)\W*$|"
+                            r"(a year earlier|ein jahr (vorher|fruher)|un anno prima|un an plus tot)", re.I)
+SINCE_START = re.compile(r"\b(since|seit|seitdem|da quando|depuis)\b", re.I)
+
+
+def _q_bounds(y: int, q: int) -> tuple[str, str]:
+    end = dt.date(y + (q == 4), 1 if q == 4 else 3 * q + 1, 1) - dt.timedelta(days=1)
+    return f"{y}-{3 * q - 2:02d}-01", end.isoformat()
+
+
+def period_of(text: str, today: dt.date) -> tuple[str, str] | None:
+    t = norm(text)
+    if LAST_QUARTER.search(t):
+        q = (today.month - 1) // 3 + 1
+        y, q = (today.year - 1, 4) if q == 1 else (today.year, q - 1)
+        return _q_bounds(y, q)
+    if THIS_QUARTER.search(t):
+        q = (today.month - 1) // 3 + 1
+        return _q_bounds(today.year, q)[0], today.isoformat()
+    if (qr := periods.quarter(text, today)):
+        return qr
+    if THIS_YEAR_GSW.search(t):
+        return f"{today.year}-01-01", today.isoformat()
+    return periods.resolve(text, today)
+
+
+def shift_year(p: tuple[str, str], today: dt.date) -> tuple[str, str]:
+    a, b = dt.date.fromisoformat(p[0]), dt.date.fromisoformat(p[1])
+    if a.month == 1 and a.day == 1 and b == today:   # this year to date → the whole previous year
+        return f"{a.year - 1}-01-01", f"{a.year - 1}-12-31"
+    def back(d):
+        try:
+            return d.replace(year=d.year - 1)
+        except ValueError:
+            return d.replace(year=d.year - 1, day=28)
+    a2, b2 = back(a), back(b)
+    if b.month != (b + dt.timedelta(days=1)).month:   # a month end stays a month end
+        b2 = (b2.replace(day=1) + dt.timedelta(days=32)).replace(day=1) - dt.timedelta(days=1)
+    return a2.isoformat(), b2.isoformat()
+
+
+# ------------------------------------------------------------------------------------------------ merchants
+GENERIC = set("""the and und with for von bei bar park ag sa gmbh ltd inc bank demo zurich zuerich bern basel winterthur stadt mama papa
+privatkonto sparkonto konto account depot hotel cafe restaurant market markt shop store pay twint post online service services
+kinder kind spar coop- die der das den dem des ein eine einen einem einer le la les il lo gli un une uno una del della des du and und oder per pour con avec mit meine mein ihre ihr sein seine mio mia mon ma mes tout alle all wie was wer who what""".split()) - {"coop"}
+try:   # the shared stopwords of the booking search: never a merchant
+    from trustroom.banking.core import STOP as _STOP
+    from trustroom.tools.search import EXTRA_STOP as _EXTRA
+    GENERIC |= {norm(w) for w in _STOP | _EXTRA}
+except Exception:
+    pass
+
+
+def vocabulary(led: Ledger) -> dict[str, str]:
+    """normalised key token → display name, from the customer's own counterparties (first significant word, and the
+    full name for persons/companies with two words)."""
+    voc: dict[str, str] = {}
+    counts: dict[str, int] = defaultdict(int)
+    for e in led.entries:
+        cp = (e.counterparty or "").strip()
+        if not cp or e.own_transfer:
+            continue
+        ws = _words(cp)
+        if not ws:
+            continue
+        first = ws[0]
+        if len(first) >= 3 and first not in GENERIC and not first.isdigit():
+            counts[first] += 1
+            voc.setdefault(first, cp.split()[0].strip(",.()"))
+        if len(ws) >= 2 and re.match(r"^[A-ZÄÖÜ][a-zäöüéè]+ [A-ZÄÖÜ][a-zäöüéè]+$", cp):   # «Patrick Rüegg»: the surname as well
+            last = ws[1]
+            if len(last) >= 4 and last not in GENERIC:
+                voc.setdefault(last, cp)
+    return voc
+
+
+def merchants_in(text: str, voc: dict[str, str]) -> list[str]:
+    out = []
+    for w in _words(text):
+        if len(w) < 3 or w in GENERIC:
+            continue
+        key = w if w in voc else None
+        if not key and len(w) >= 5:
+            close = difflib.get_close_matches(w, [k for k in voc if len(k) >= 5], n=1, cutoff=0.86)
+            key = close[0] if close else None
+        if key and voc[key] not in out:
+            out.append(voc[key])
+    return out
+
+
+NAMED_RX = re.compile(r"\b(?:bei|at|to|an|chez|da|presso|from|von|aus)\s+([A-ZÄÖÜ][\w&'.-]{2,}(?:\s+[A-ZÄÖÜ][\w&'.-]+)?)")
+
+
+def named_unknown(text: str, voc: dict[str, str]) -> list[str]:
+    """Capitalised names after «bei / at / to / chez / da …» that are no counterparty of this customer: a named slot
+    that cannot be found (answered as «no payments to X», never as a total of everything)."""
+    out = []
+    for m in NAMED_RX.finditer(text or ""):
+        name = m.group(1)
+        if merchants_in(name, voc) or any(re.search(rx, norm(name)) for _n, rx, _s in CATEGORY_MAP) or period_of(name, dt.date.today()):
+            continue
+        if norm(name) in {"mir", "me", "mich", "uns", "us", "moi", "me", "march", "marz", "may", "mai", "june", "juni", "july", "juli"}:
+            continue
+        out.append(name)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ extraction
+def empty_spec() -> dict:
+    return {"measure": "spend", "merchants": [], "categories": [], "types": [], "slots": [], "counterparty_text": [], "direction": "out",
+            "period": None, "compare_period": None, "group_by": "none", "top_n": None, "chart": "none", "unknown": []}
+
+
+CHART_WORDS = [
+    ("donut", r"\b(pie|donut|doughnut|torte\w*|kuchen\w*|torta|camembert|ring\w*)\b"),
+    ("line", r"\b(line|linie\w*|linea|courbe|ligne|verlauf)\b"),
+    ("table", r"\b(table|tabelle|tabella|tableau|liste als tabelle)\b"),
+    ("bar", r"\b(bar|balken\w*|barre\w*|colonn\w*|chart|graph\w*|grafik|diagramm\w*|grafico|graphique|plot|visual\w*)\b"),
+]
+GROUP_WORDS = [
+    ("month", r"\b(per|pro|by|each|nach|je|al|par|per ogni)\s+(month|monat|monet|mese|mois)\b|\bmonthly\b|monatlich|mensil\w*|mensuel\w*|monet fur monet|monat fur monat"),
+    ("week", r"\b(per|pro|by|each|nach|je|alla|par)\s+(week|woche|wuche|settimana|semaine)\b|\bweekly\b|wochentlich"),
+    ("category", r"\b(per|pro|by|nach|je|par)\s+(category|kategorie\w*|categoria|categorie)\b"),
+    ("merchant", r"\b(per|pro|by|nach|je|par)\s+(merchant|shop|geschaft|laden|händler|handler|negozio|commercant|magasin)\b"),
+]
+TOP_RX = re.compile(r"\btop\s*(\d{1,2})\b|\b(\d{1,2})\s+(biggest|largest|grossten|grosste|piu grandi|plus grand\w*)\b")
+
+
+def extract(text: str, led: Ledger, voc: dict[str, str] | None = None) -> dict:
+    """The deterministic part of the spec, plus `detected`: the fields the code read from the question itself."""
+    voc = voc if voc is not None else vocabulary(led)
+    t = norm(text)
+    spec = empty_spec()
+    det = set()
+    for name, rx, slot in CATEGORY_MAP:
+        if re.search(rx, t):
+            if name == "insurance" and "health_insurance" in spec["slots"]:
+                continue
+            if name == "health" and "health_insurance" in spec["slots"]:
+                continue
+            spec["slots"].append(name)
+            spec["categories"] += [c for c in slot.get("categories", []) if c not in spec["categories"]]
+            spec["counterparty_text"] += [w for w in slot.get("terms", []) if w not in spec["counterparty_text"]]
+            spec["types"] += [w for w in slot.get("types", []) if w not in spec["types"]]
+            if slot.get("direction"):
+                spec["direction"] = slot["direction"]
+                det.add("direction")
+            if slot.get("measure"):
+                spec["measure"] = slot["measure"]
+                det.add("measure")
+    specific = {"orthodontist", "dentist", "health_insurance", "child_support"}
+    if set(spec["slots"]) & specific and set(spec["slots"]) & {"children", "health"}:
+        # «the kids' orthodontist»: the specific payee type decides; the broad category word is not a second filter
+        keep = [x for x in spec["slots"] if x not in ("children", "health")]
+        spec["slots"], spec["categories"] = keep, [c for x in keep for c in SLOT_BY_NAME[x].get("categories", [])]
+    if "orthodontist" in spec["slots"] and "dentist" in spec["slots"]:
+        spec["slots"].remove("dentist")
+        spec["counterparty_text"] = [w for w in spec["counterparty_text"] if w not in SLOT_BY_NAME["dentist"]["terms"]]
+    if spec["slots"]:
+        det.add("categories")
+    ms = merchants_in(text, voc)
+    # a merchant that is only the word of a detected category («Strom» → «Stadtwerk»?) stays; a person named in a
+    # child-support question is the payer, already covered by the booking-text terms
+    if "child_support" in spec["slots"]:
+        ms = []
+    if ms:
+        spec["merchants"] = ms
+        det.add("merchants")
+    spec["unknown"] = named_unknown(text, voc) if not ms else []
+    if spec["unknown"]:
+        det.add("merchants")
+    per = period_of(text, led.today)
+    if per:
+        spec["period"] = list(per)
+        det.add("period")
+    cmp_ = periods.compare(text, led.today)
+    if cmp_:
+        spec["period"], spec["compare_period"] = list(cmp_[0]), list(cmp_[1])
+        det |= {"period", "compare_period"}
+    if "measure" not in det:
+        if COUNT_WORD.search(t):
+            spec["measure"] = "count"
+            det.add("measure")
+        elif INCOME_VERB.search(t) and not SPEND_VERB.search(t):
+            spec["measure"], spec["direction"] = "income", "in"
+            det |= {"measure", "direction"}
+        elif LIST_WORD.search(t) and not HOW_MUCH.search(t):
+            spec["measure"] = "list"
+            det.add("measure")
+        elif HOW_MUCH.search(t) or SPEND_VERB.search(t):
+            det.add("measure")
+    if "child_support" in spec["slots"] and PUNCTUAL.search(t) and not HOW_MUCH.search(t):
+        spec["measure"] = "list"
+    for name, rx in CHART_WORDS:
+        if re.search(rx, t):
+            spec["chart"] = name
+            det.add("chart")
+            break
+    for name, rx in GROUP_WORDS:
+        if re.search(rx, t):
+            spec["group_by"] = name
+            det.add("group_by")
+            break
+    if (m := TOP_RX.search(t)):
+        spec["top_n"] = int(m.group(1) or m.group(2))
+        det.add("top_n")
+    spec["detected"] = sorted(det)
+    return spec
+
+
+def has_filter(spec: dict) -> bool:
+    return bool(spec["merchants"] or spec["slots"] or spec["unknown"])
+
+
+def is_query_question(text: str, spec: dict) -> bool:
+    """A spending / income / count / list question with at least one filter, and none of the specific intents."""
+    t = norm(text)
+    if EXCLUDE.search(t) or RENT_CHECK.search(t) or SALARY_ARRIVED.search(t):
+        return False
+    if "child_support" in spec["slots"] and PUNCTUAL.search(t) and not HOW_MUCH.search(t):
+        return False   # «has the child support arrived / been on time»: child_support_status
+    if not has_filter(spec):
+        return False
+    how_much = bool(HOW_MUCH.search(t) or COUNT_WORD.search(t))
+    if YES_NO.search(t) and not how_much:
+        return False   # «did I pay my rent in each of the last 3 months?»: a check with its own tool, not a sum
+    if not how_much and not spec["merchants"] and set(spec["slots"]) & {"subscriptions", "rent", "salary", "telecom", "insurance"}:
+        return False   # «which subscriptions got more expensive», «show all recurring payments»: their own tools
+    if spec["measure"] == "list" and not spec["merchants"]:
+        return False
+    if RECURRING.search(t):
+        return False
+    return bool(HOW_MUCH.search(t) or SPEND_VERB.search(t) or INCOME_VERB.search(t) or COUNT_WORD.search(t)
+                or (LIST_WORD.search(t) and spec["measure"] == "list"))
+
+
+# ------------------------------------------------------------------------------------------------ follow-ups
+FOLLOW_MARK = re.compile(r"^\W*(und|and|e|ed|et|aber|but|ma|mais|nur|only|solo|seulement|just|jetzt|now|bitte|please|mach\w*|zeig\w*|show|"
+                         r"as|als|come|en|comme|what about|wie isch|wie ist|was ist mit|e per|et pour|und im|und in|und fur)\b", re.I)
+ONLY_RX = re.compile(r"\b(nur|only|solo|soltanto|seulement|uniquement|just)\b", re.I)
+
+
+def followup(text: str, prev: dict, led: Ledger, voc: dict[str, str] | None = None) -> dict | None:
+    """The previous spec with only the slots this message changes; None when the message is not a follow-up of it."""
+    t = norm(text)
+    if EXCLUDE.search(t) and not re.search(r"\b(chart|diagramm|grafic|graphique|tabelle|table)\b", t):
+        return None
+    if len(t.split()) > 14:
+        return None
+    cur = extract(text, led, voc)
+    det = set(cur["detected"])
+    new = {**empty_spec(), **{k: v for k, v in prev.items() if k in empty_spec()}}
+    changed = []
+    if SAME_LAST_YEAR.search(t) and new.get("period"):
+        new["period"] = list(shift_year(tuple(new["period"]), led.today))
+        new["compare_period"] = None
+        changed.append("period")
+    elif "period" in det:
+        new["period"], new["compare_period"] = cur["period"], cur["compare_period"]
+        changed.append("period")
+    if "merchants" in det or "categories" in det:
+        if ONLY_RX.search(t) or cur["merchants"] or cur["unknown"]:
+            new["merchants"], new["unknown"] = cur["merchants"], cur["unknown"]
+            if cur["slots"] or not (ONLY_RX.search(t) and cur["merchants"]):
+                new["slots"], new["categories"], new["counterparty_text"], new["types"] = cur["slots"], cur["categories"], cur["counterparty_text"], cur["types"]
+            elif ONLY_RX.search(t):   # «only Coop» after «groceries»: the merchant within the same question
+                new["slots"], new["categories"], new["counterparty_text"], new["types"] = [], [], [], []
+        else:
+            new["slots"], new["categories"], new["counterparty_text"], new["types"] = cur["slots"], cur["categories"], cur["counterparty_text"], cur["types"]
+            new["merchants"], new["unknown"] = [], []
+        if "direction" in det:
+            new["direction"] = cur["direction"]
+        else:
+            new["direction"] = "out"
+        if "measure" in det and cur["measure"] in ("income",):
+            new["measure"] = cur["measure"]
+        elif new["measure"] == "income" and new["direction"] == "out":
+            new["measure"] = "spend"
+        changed.append("filters")
+    if "chart" in det:
+        new["chart"] = cur["chart"]
+        if new["group_by"] == "none" and "group_by" not in det:
+            new["group_by"] = "month" if cur["chart"] in ("bar", "line") else "merchant" if cur["chart"] == "donut" else "none"
+        changed.append("chart")
+    if "group_by" in det:
+        new["group_by"] = cur["group_by"]
+        if new["chart"] == "none":
+            new["chart"] = "bar" if cur["group_by"] in ("month", "week") else "donut"
+        changed.append("group_by")
+    if "top_n" in det:
+        new["top_n"] = cur["top_n"]
+        changed.append("top_n")
+    if "measure" in det and cur["measure"] == "count" and "count" != new["measure"]:
+        new["measure"] = "count"
+        changed.append("measure")
+    elif HOW_MUCH.search(t) and new["measure"] == "list":
+        new["measure"] = "income" if new["direction"] == "in" else "spend"
+        changed.append("measure")
+    if not changed:
+        return None
+    if not (FOLLOW_MARK.search(t) or len(t.split()) <= 8 or changed == ["period"] or "chart" in changed):
+        return None
+    new["detected"] = sorted(det)
+    new["followup_changed"] = changed
+    return new
+
+
+def spec_from_tool(prev: dict) -> dict | None:
+    """A previous computed tool answer that a query follow-up can continue («und wie viel isch das übers ganze Jahr?»)."""
+    if prev.get("tool") == "child_support_status":
+        s = empty_spec()
+        s.update(measure="list", slots=["child_support"], types=[], counterparty_text=list(SLOT_BY_NAME["child_support"]["terms"]), direction="in")
+        return s
+    if prev.get("tool") == "query":
+        return prev.get("args") or None
+    return None
+
+
+# ------------------------------------------------------------------------------------------------ model fill (b)
+SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "properties": {
+        "measure": {"type": "string", "enum": list(MEASURES)},
+        "merchants": {"type": "array", "items": {"type": "string"}},
+        "categories": {"type": "array", "items": {"type": "string", "enum": sorted(CAT_LABEL)}},
+        "counterparty_text": {"type": "array", "items": {"type": "string"}},
+        "direction": {"type": "string", "enum": ["out", "in", "any"]},
+        "date_from": {"type": ["string", "null"]}, "date_to": {"type": ["string", "null"]},
+        "group_by": {"type": "string", "enum": list(GROUPS)},
+        "top_n": {"type": ["integer", "null"]},
+        "chart": {"type": "string", "enum": list(CHARTS)},
+    },
+    "required": ["measure", "merchants", "categories", "direction", "group_by", "chart"],
+}
+
+
+async def model_spec(text: str, today: dt.date) -> dict | None:
+    from .model import LLM_NAME, llm
+    prompt = ("Fill a JSON query for a banking question. Fields: measure (spend|income|count|list|balance), merchants (shop or payee "
+              "names written in the question, else []), categories (from: " + ", ".join(sorted(CAT_LABEL)) + "; else []), "
+              "counterparty_text (other words to find in booking texts, else []), direction (out|in|any), date_from, date_to "
+              f"(YYYY-MM-DD or null; today is {today.isoformat()}), group_by (none|month|week|category|merchant), top_n (int or null), "
+              "chart (none|bar|line|donut|table). Answer with the JSON object only.")
+    try:
+        resp = await llm.chat.completions.create(
+            model=LLM_NAME, temperature=0, max_tokens=250, timeout=12,
+            messages=[{"role": "system", "content": prompt}, {"role": "user", "content": text[:500]}],
+            response_format={"type": "json_schema", "json_schema": {"name": "query_spec", "schema": SCHEMA}})
+        raw = resp.choices[0].message.content or ""
+    except Exception:
+        try:
+            resp = await llm.chat.completions.create(
+                model=LLM_NAME, temperature=0, max_tokens=250, timeout=12,
+                messages=[{"role": "system", "content": prompt}, {"role": "user", "content": text[:500]}])
+            raw = resp.choices[0].message.content or ""
+        except Exception:
+            return None
+    print("query model spec " + raw[:300].replace("\n", " "), flush=True)
+    m = re.search(r"\{.*\}", raw, re.S)
+    if not m:
+        return None
+    try:
+        d = json.loads(m.group(0))
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def merge(code: dict, model: dict | None, text: str, voc: dict[str, str]) -> dict:
+    """Code wins on every field it detected; the model fills the rest, validated against the customer's own data."""
+    spec = {k: v for k, v in code.items()}
+    if not model:
+        return spec
+    det = set(code.get("detected", []))
+    if "merchants" not in det and "categories" not in det:
+        for mname in model.get("merchants") or []:
+            if not isinstance(mname, str) or not mname.strip():
+                continue
+            hit = merchants_in(mname, voc)
+            if hit:
+                spec["merchants"] += [h for h in hit if h not in spec["merchants"]]
+            elif norm(mname) in norm(text) and len(mname) >= 3:
+                spec["unknown"] = spec.get("unknown", []) + [mname.strip()]
+        for c in model.get("categories") or []:
+            if c in SLOT_BY_NAME and c not in spec["slots"]:
+                slot = SLOT_BY_NAME[c]
+                spec["slots"].append(c)
+                spec["categories"] += [x for x in slot.get("categories", []) if x not in spec["categories"]]
+                spec["counterparty_text"] += [w for w in slot.get("terms", []) if w not in spec["counterparty_text"]]
+                spec["types"] = spec.get("types", []) + [w for w in slot.get("types", []) if w not in spec.get("types", [])]
+    asks_shape = bool(re.search(r"\b(per|pro|by|nach|je|par|each|jede\w*|ogni|chaque|chart|graph\w*|diagramm\w*|grafic\w*|tabel\w*|table\w*|breakdown|aufteil\w*|split)\b", norm(text)))
+    if not asks_shape:
+        model = {**model, "group_by": "none", "chart": "none"}
+    if "group_by" not in det and model.get("group_by") in GROUPS:
+        spec["group_by"] = model["group_by"]
+    if "chart" not in det and model.get("chart") in CHARTS:
+        spec["chart"] = model["chart"]
+    if "top_n" not in det and isinstance(model.get("top_n"), int) and 1 <= model["top_n"] <= 20:
+        spec["top_n"] = model["top_n"]
+    if "measure" not in det and model.get("measure") in ("spend", "income", "count", "list"):
+        spec["measure"] = model["measure"]
+        if spec["measure"] == "income":
+            spec["direction"] = "in"
+    if spec["chart"] in ("bar", "line") and spec["group_by"] == "none":
+        spec["group_by"] = "month"
+    if spec["chart"] == "donut" and spec["group_by"] in ("none", "month", "week"):
+        spec["group_by"] = "merchant"
+    return spec
+
+
+# ------------------------------------------------------------------------------------------------ execution
+def _fmt(x: float) -> str:
+    return f"{x:,.2f}".replace(",", "'")
+
+
+def _dmy(d: str) -> str:
+    return f"{d[8:10]}.{d[5:7]}.{d[:4]}"
+
+
+def _rx(words: list[str]):
+    ws = [norm(w) for w in words if w]
+    return re.compile("|".join(r"(?<![a-z0-9])" + re.escape(w) for w in ws)) if ws else None
+
+
+def _matches(spec: dict):
+    m_rx = _rx(spec.get("merchants") or [])
+    t_rx = _rx(spec.get("counterparty_text") or [])
+    cats = set(spec.get("categories") or [])
+    types = set(spec.get("types") or [])
+    if not (m_rx or t_rx or cats or types):
+        return lambda e: not spec.get("unknown")
+
+    def pred(e):
+        hay = norm(f"{e.counterparty} | {e.text}")
+        return bool((m_rx and m_rx.search(hay)) or (t_rx and t_rx.search(hay)) or (cats and e.category in cats) or (types and e.type in types))
+    return pred
+
+
+def _value(spec: dict, e) -> float | None:
+    from trustroom.tools.widget_builder import _is_refund
+    d = spec.get("direction") or "out"
+    if spec["measure"] in ("income",) or (spec["measure"] in ("list", "count") and d == "in"):
+        return e.amount if e.amount > 0 and not _is_refund(e) else None
+    if spec["measure"] == "count" and d == "any" or spec["measure"] == "list" and d == "any":
+        return e.amount
+    if e.amount < 0:
+        return -e.amount
+    return -e.amount if _is_refund(e) else None
+
+
+def _run_period(led: Ledger, spec: dict, f: str, t: str) -> tuple[list, int]:
+    pred = _matches(spec)
+    sel, cents = [], 0
+    for e in A.external(led):
+        if not (f <= e.date <= t) or not pred(e):
+            continue
+        v = _value(spec, e)
+        if v is None:
+            continue
+        sel.append((e, v))
+        cents += A._c(v)
+    return sel, cents
+
+
+def describe(spec: dict, lang: str) -> str:
+    parts = [CAT_LABEL[s].get(lang, CAT_LABEL[s]["en"]) for s in spec.get("slots", [])]
+    names = list(spec.get("merchants") or []) + list(spec.get("unknown") or [])
+    if names:
+        joiner = {"de": " und ", "it": " e ", "fr": " et "}.get(lang, " and ")
+        parts.insert(0, joiner.join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0])
+    return " · ".join(parts) or {"de": "alle Buchungen", "it": "tutte le registrazioni", "fr": "toutes les écritures"}.get(lang, "all bookings")
+
+
+WORD = {
+    "spent": {"en": "spent", "de": "ausgegeben", "it": "spesi", "fr": "dépensés"},
+    "received": {"en": "received", "de": "erhalten", "it": "ricevuti", "fr": "reçus"},
+    "payments": {"en": "payments", "de": "Zahlungen", "it": "pagamenti", "fr": "paiements"},
+    "in": {"en": "in", "de": "in", "it": "in", "fr": "en"},
+    "none_out": {"en": "I found no payments for {w} between {a} and {b}.",
+                 "de": "Ich habe zwischen {a} und {b} keine Zahlungen für {w} gefunden.",
+                 "it": "Non ho trovato pagamenti per {w} tra il {a} e il {b}.",
+                 "fr": "Je n'ai trouvé aucun paiement pour {w} entre le {a} et le {b}."},
+    "none_in": {"en": "I found no incoming payments for {w} between {a} and {b}.",
+                "de": "Ich habe zwischen {a} und {b} keine Eingänge für {w} gefunden.",
+                "it": "Non ho trovato entrate per {w} tra il {a} e il {b}.",
+                "fr": "Je n'ai trouvé aucune entrée pour {w} entre le {a} et le {b}."},
+    "compare": {"en": "Same filter {a}–{b}: CHF {x} in {n} {p}. Difference: CHF {d} {dir}.",
+                "de": "Gleicher Filter {a}–{b}: CHF {x} in {n} {p}. Differenz: CHF {d} {dir}.",
+                "it": "Stesso filtro {a}–{b}: CHF {x} in {n} {p}. Differenza: CHF {d} {dir}.",
+                "fr": "Même filtre {a}–{b} : CHF {x} en {n} {p}. Différence : CHF {d} {dir}."},
+    "more": {"en": "more", "de": "mehr", "it": "in più", "fr": "de plus"},
+    "less": {"en": "less", "de": "weniger", "it": "in meno", "fr": "de moins"},
+    "count": {"en": "{w}, {a}–{b}: {n} {p}, total CHF {x}.", "de": "{w}, {a}–{b}: {n} {p}, total CHF {x}.",
+              "it": "{w}, {a}–{b}: {n} {p}, totale CHF {x}.", "fr": "{w}, {a}–{b} : {n} {p}, total CHF {x}."},
+}
+MONTHS_SHORT = {"en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", "de": "Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez",
+                "it": "gen feb mar apr mag giu lug ago set ott nov dic", "fr": "janv févr mars avr mai juin juil août sept oct nov déc"}
+
+
+def _mlabel(key: str, lang: str) -> str:
+    return MONTHS_SHORT.get(lang, MONTHS_SHORT["en"]).split()[int(key[5:7]) - 1] + " " + key[:4]
+
+
+def execute(led: Ledger, spec: dict, lang: str = "en") -> tuple[dict, list[dict]]:
+    today = led.today.isoformat()
+    first = min((e.date for e in led.entries), default=today)
+    f, t = (spec.get("period") or [first, today])
+    t = min(t, today)
+    sel, cents = _run_period(led, spec, f, t)
+    w = describe(spec, lang)
+    a, b = _dmy(f), _dmy(t)
+    incoming = (spec.get("direction") == "in")
+    filters = {"merchants": spec.get("merchants") or [], "categories": spec.get("slots") or [], "not_found": spec.get("unknown") or [],
+               "period": [f, t], "direction": spec.get("direction"), "measure": spec["measure"]}
+    if not sel or spec.get("unknown") and not (spec.get("merchants") or spec.get("slots")):
+        verdict = WORD["none_in" if incoming else "none_out"].get(lang, WORD["none_out"]["en"]).format(w=w, a=a, b=b)
+        return {"verdict": verdict, "count": 0, "total": 0.0, "filters": filters, "found": False}, []
+    total = A._chf(cents)
+    n = len(sel)
+    pw = WORD["payments"].get(lang, "payments")
+    if spec["measure"] == "count":
+        verdict = WORD["count"].get(lang, WORD["count"]["en"]).format(w=w, a=a, b=b, n=n, p=pw, x=_fmt(abs(total)))
+    else:
+        verb = WORD["received" if incoming else "spent"].get(lang)
+        verdict = f"{w}, {a}–{b}: CHF {_fmt(abs(total))} {verb} {WORD['in'].get(lang, 'in')} {n} {pw}."
+    res = {"verdict": "", "total": abs(total), "count": n, "period": f"{f} to {t}", "filters": filters, "found": True}
+    if not incoming and spec["measure"] == "spend" and (spec.get("merchants") or spec.get("counterparty_text")) and not spec.get("compare_period"):
+        # reimbursements from the same payee (e.g. health insurance benefit statements): shown separately, with the net
+        back = [e for e in A.external(led) if f <= e.date <= t and e.amount > 0 and _matches(spec)(e) and e.type != "salary"
+                and not any(e is x for x, _ in sel)]
+        if back:
+            bc = sum(A._c(e.amount) for e in back)
+            net = A._chf(cents - bc)
+            verdict += {"de": f" Davon zurückerhalten: CHF {_fmt(A._chf(bc))} in {len(back)} Gutschriften, netto CHF {_fmt(net)}.",
+                        "it": f" Rimborsi ricevuti: CHF {_fmt(A._chf(bc))} in {len(back)} accrediti, netto CHF {_fmt(net)}.",
+                        "fr": f" Remboursements reçus : CHF {_fmt(A._chf(bc))} en {len(back)} crédits, net CHF {_fmt(net)}."}.get(
+                lang, f" Reimbursed: CHF {_fmt(A._chf(bc))} in {len(back)} credits, net CHF {_fmt(net)}.")
+            res["reimbursed"], res["net"] = A._chf(bc), net
+    if spec.get("compare_period"):
+        cf, ct = spec["compare_period"]
+        sel2, cents2 = _run_period(led, spec, cf, min(ct, today))
+        x2 = A._chf(cents2)
+        d = abs(total) - abs(x2)
+        verdict += " " + WORD["compare"].get(lang, WORD["compare"]["en"]).format(
+            a=_dmy(cf), b=_dmy(min(ct, today)), x=_fmt(abs(x2)), n=len(sel2), p=pw, d=_fmt(abs(round(d, 2))),
+            dir=WORD["more" if d >= 0 else "less"].get(lang))
+        res["compare"] = {"period": f"{cf} to {ct}", "total": abs(x2), "count": len(sel2), "difference": round(d, 2)}
+    ids = A._ids([e for e, _ in sel])
+    groups = []
+    g = spec.get("group_by") or "none"
+    if g != "none":
+        acc: dict[str, list] = defaultdict(lambda: [0, 0, []])
+        if g in ("month", "week"):
+            from trustroom.tools.widget_builder import _period_keys, _week_key
+            for k in _period_keys(g, f, t):
+                acc[k]
+        for e, v in sel:
+            k = {"month": e.date[:7], "week": None, "category": e.category, "merchant": (e.counterparty or e.text)[:40]}[g]
+            if g == "week":
+                from trustroom.tools.widget_builder import _week_key
+                k = _week_key(e.date)
+            acc[k][0] += A._c(v)
+            acc[k][1] += 1
+            acc[k][2].append(e)
+        keys = sorted(acc) if g in ("month", "week") else sorted(acc, key=lambda k: -acc[k][0])
+        for k in keys:
+            label = _mlabel(k, lang) if g == "month" else (f"{k[8:10]}.{k[5:7]}." if g == "week" else k)
+            groups.append({"label": label, "value": A._chf(acc[k][0]), "n": acc[k][1], "booking_ids": A._ids(acc[k][2])})
+        if spec.get("top_n") and g not in ("month", "week"):
+            groups = groups[:spec["top_n"]]
+        if g in ("month", "week") and len(groups) <= 12:
+            verdict += " " + "; ".join(f"{x['label']}: CHF {_fmt(x['value'])}" for x in groups) + "."
+        elif groups:
+            verdict += " " + "; ".join(f"{x['label']}: CHF {_fmt(x['value'])}" for x in groups[:5]) + "."
+        res["groups"] = [{k: x[k] for k in ("label", "value", "n")} for x in groups]
+    items = sorted(sel, key=lambda x: x[0].date)
+    if spec["measure"] == "list" or (n <= 3 and g == "none"):
+        verdict += " " + "; ".join(f"{_dmy(e.date)} {e.counterparty or e.text[:40]} CHF {_fmt(abs(e.amount))}" for e, _ in items[-12:]) + "."
+    res["verdict"] = verdict
+    res["items"] = [{"date": e.date, "counterparty": e.counterparty, "amount": e.amount, "booking_id": e.id} for e, _ in items[-12:]]
+    res["booking_ids"] = ids[:200]
+    title = f"{w} · {a}–{b}"
+    chart = spec.get("chart") or "none"
+    if groups and chart in ("bar", "line", "donut"):
+        data = [{"label": x["label"], "value": x["value"], **({"booking_ids": x["booking_ids"][:200]} if x["booking_ids"] else {})} for x in groups]
+        if chart == "donut":
+            data = [d_ for d_ in data if d_["value"] > 0]
+        spec_b = {"type": chart, "title": title, "currency": "CHF", "data": data, "subtitle": f"{a}–{b}",
+                  "x_label": {"month": "Month", "week": "Week", "category": "Category", "merchant": "Merchant"}.get(g, ""),
+                  "footnote": "Computed from your own bookings: money out net of refunds; transfers between your own accounts not counted."}
+        block = {"kind": "chart", "title": title, "pinnable": True, "booking_ids": ids[:400], "spec": spec_b}
+    elif groups:
+        rows = [{"label": x["label"], "value": x["value"], "n": x["n"], "_booking_ids": x["booking_ids"][:200]} for x in groups]
+        block = {"kind": "table", "title": title, "pinnable": True, "booking_ids": ids[:400],
+                 "spec": {"type": "table", "title": title, "currency": "CHF",
+                          "columns": [{"key": "label", "label": g.capitalize()}, {"key": "value", "label": "CHF", "format": "currency"},
+                                      {"key": "n", "label": "Count"}],
+                          "rows": rows, "footer": {"label": "Total", "value": abs(total)}}}
+    else:
+        rows = [{"date": e.date, "text": (e.counterparty or "") + " · " + e.text[:60], "amount": e.amount, "_booking_ids": e.link_ids}
+                for e, _ in sorted(sel, key=lambda x: x[0].date, reverse=True)[:60]]
+        block = {"kind": "table", "title": title, "pinnable": True, "booking_ids": ids[:400],
+                 "spec": {"type": "table", "title": title, "currency": "CHF",
+                          "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "text", "label": ""},
+                                      {"key": "amount", "label": "Amount", "format": "currency"}],
+                          "rows": rows, "footnote": f"{n} bookings, {a}–{b}. Total CHF {_fmt(abs(total))}."}}
+    return res, [block]
+
+
+def slot_check(spec: dict, named: dict) -> list[str]:
+    """Slots the question named (code detection) that are missing from the executed spec."""
+    miss = []
+    for m in named.get("merchants", []):
+        if m not in spec.get("merchants", []):
+            miss.append(m)
+    for s in named.get("slots", []):
+        if s not in spec.get("slots", []):
+            miss.append(s)
+    if named.get("period") and list(named["period"]) != list(spec.get("period") or []):
+        miss.append("period")
+    for u in named.get("unknown", []):
+        if u not in spec.get("unknown", []):
+            miss.append(u)
+    return miss
+
+
+def storable(spec: dict) -> dict:
+    return {k: spec.get(k) for k in empty_spec()}
+
+
+def named_slots(spec: dict) -> dict:
+    return {"merchants": list(spec.get("merchants") or []), "slots": list(spec.get("slots") or []),
+            "period": spec.get("period") if "period" in spec.get("detected", []) else None, "unknown": list(spec.get("unknown") or [])}

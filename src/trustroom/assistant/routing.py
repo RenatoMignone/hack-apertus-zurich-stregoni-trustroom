@@ -110,7 +110,7 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"unterhalt|alimente|alimänt\w*|alimenti\b|child support|mantenimento|pension alimentaire|contribution d'entretien|kinderzahlung|"
                 r"\b(daughter|son|kid|child|children|tochter|sohn|kinder?|figli[ao]?|fille|fils|enfants?)\W{0,3}s?\W{0,2}(support|alimony)|"
                 r"\bsupport\b.{0,30}\b(arrived|come in|received|paid|landed)|(arrived|received).{0,30}\bsupport\b|"
-                r"(pa(y|id|ys)|sent|arrived?).{0,25}\bmaintenance\b|\bmaintenance (payment|money)", re.I), ["child_support_status"]),
+                r"(pa(y|id|ys)|sent|arrived?).{0,25}\bmaintenance\b|\bmaintenance (payment|money)|\b(ihre?|ihrem|sein\w*|his|her)\s+(vater|vatter|father|papa|dad)\b.{0,60}\b(zahlt|zahlen|bezahlt|gezahlt|paid|pays|überwiesen|punktlich|pünktlich)|\w+'s (father|dad)\b.{0,40}\b(paid|pay|pays|on time)", re.I), ["child_support_status"]),
     (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|tagesgenau|jede[nm] tag|jede tag|giornalier\w*|ogni giorno|quotidien\w*|chaque jour)", re.I), ["daily_balance"]),
     (re.compile(r"steuer|\btax(es|ation)?\b|tax return|\b(le|delle|sulle|di|per le|alle) tasse\b|\bimpost[ae]\b|dichiarazione dei redditi|impôts?|déclaration d'impôt", re.I), ["tax_dossier", "tax_set_aside"]),
     (re.compile(r"hypothek|mortgage|ipoteca|ipoteche|hypothèque|saron", re.I), ["mortgage_interest_paid", "mortgage_maturities", "saron_scenario", "saron_rate_history"]),
@@ -278,7 +278,7 @@ PRE_RUN = [  # (pattern, tool, args(question, today)) — run in code, results h
     (BILL_CHOICE_RX, "open_reminders", lambda q, t: {}),
     (BILL_CHOICE_RX, "left_until_next_salary", lambda q, t: {}),
     (re.compile(r"(tranche|matur|fällig|ablauf|scaden|échéance|renew|verlänger|rinnov|renouvel)", re.I), "mortgage_maturities", lambda q, t: {}),
-    (re.compile(r"(unterhalt|alimente|alimänt|child support|mantenimento|pension alimentaire|(daughter|son|kid|child)\W{0,3}s?\W{0,2}support)", re.I), "child_support_status", lambda q, t: {}),
+    (re.compile(r"(unterhalt|alimente|alimänt|child support|mantenimento|pension alimentaire|(daughter|son|kid|child)\W{0,3}s?\W{0,2}support)|\b(ihre?|ihrem|sein\w*|his|her)\s+(vater|vatter|father|papa|dad)\b.{0,60}\b(zahlt|zahlen|bezahlt|gezahlt|paid|pays|überwiesen|punktlich|pünktlich)|\w+'s (father|dad)\b.{0,40}\b(paid|pay|pays|on time)", re.I), "child_support_status", lambda q, t: {}),
 ]
 
 

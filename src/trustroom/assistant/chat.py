@@ -24,6 +24,7 @@ from trustroom.web import feedback
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
 from . import guardrails as G, periods, trace
+from . import query as Q
 from .timing import stage
 from .timing import begin as begin_timings
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
@@ -373,6 +374,16 @@ async def chat_turn(req: ChatRequest) -> dict:
 
     prev = calls.by_block(cid, req.refine_block_id) if req.refine_block_id else None
     prevs = [prev] if prev else calls.last_calls(cid, conv, 2)
+    if not req.context.get("attachments") and not req.refine_block_id:
+        # free spending / income / count / list questions with a filter, and their follow-ups: question → QuerySpec → code
+        try:
+            with stage("query"):
+                qa = await query_answer(req, token, cid, conv, last_user, lang, decision, prevs, t0)
+        except Exception as exc:   # never lose the turn: the general path below answers instead
+            print(f"query path error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+            qa = None
+        if qa:
+            return qa
     is_refine = bool(req.refine_block_id) or bool(prevs and wants_refinement(last_user))
     target_widget = next((p for p in prevs if p.get("widget_id")), None) if is_refine else None
     live_wanted = bool(MONTHLY_RX.search(last_user)) or bool(target_widget and target_widget.get("live_key"))
@@ -926,6 +937,53 @@ async def chat_turn(req: ChatRequest) -> dict:
     return {"reply": text, "conversation_id": conv, "blocks": blocks, "guard": {"ok": not bad and reviewed, "blocked_numbers": bad, "removed_from_draft": draft_removed},
             "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": is_refine,
             "model": LLM_NAME, "seconds": round(time.time() - t0, 1), "review": review}
+
+# ------------------------------------------------------------------------------------------- question → QuerySpec → code
+async def query_answer(req, token, cid: str, conv: int, question: str, lang: str, decision: dict, prevs: list[dict], t0: float) -> dict | None:
+    """Spending / income / count / list questions with a merchant, category, counterparty or period filter, and the
+    follow-ups of such an answer: the spec is extracted (code + one 8B call, code wins), executed in code, and the answer
+    names the filters and the period applied. None when the question is not one of these (the general path answers)."""
+    led = await authorized_ledger(token, req.context)
+    voc = Q.vocabulary(led)
+    code = Q.extract(question, led, voc)
+    base = next((b for b in (Q.spec_from_tool(p) for p in prevs[:1]) if b), None)
+    spec = None
+    if Q.is_query_question(question, code):
+        model = await Q.model_spec(question, led.today)
+        spec = Q.merge(code, model, question, voc)
+        if base and "period" not in code["detected"] and base.get("period") and Q.FOLLOW_MARK.search(Q.norm(question)):
+            spec["period"] = base["period"]   # «and how much of that went to rent?»: the period of the previous answer
+        # slot check (hard): every merchant / category / counterparty / period the question named is in the executed spec
+        if Q.slot_check(spec, Q.named_slots(code)):
+            spec = {**spec, **{k: code[k] for k in ("merchants", "slots", "categories", "counterparty_text", "types", "unknown", "period")}}
+    elif base:
+        spec = Q.followup(question, base, led, voc)
+        if spec and len(question.split()) <= 4 and base.get("lang"):
+            lang = base["lang"]   # «nur Coop», «as a chart»: too short to tell the language, the conversation's language stays
+    if not spec:
+        return None
+    res, bl = Q.execute(led, spec, lang)
+    trace.record("query", res, led)
+    for b in bl:
+        b["id"] = uuid.uuid4().hex[:10]
+    stored = {**Q.storable(spec), "lang": lang}
+    if bl:
+        for i, b in enumerate(bl):
+            calls.record(cid, conv, "query", stored, led.today.isoformat(), b, i)
+    else:
+        calls.record(cid, conv, "query", stored, led.today.isoformat())
+    text = G.redact(res["verdict"])
+    blocks = checked_blocks(bl)
+    print("query spec " + json.dumps({k: stored[k] for k in ("measure", "merchants", "slots", "period", "compare_period", "group_by", "chart")},
+                                     ensure_ascii=False), flush=True)
+    store.add_message(conv, "assistant", text, blocks=blocks, guard={"ok": True, "blocked_numbers": []}, model="query", cid=cid)
+    for b in blocks:
+        if b["kind"] in ("chart", "table", "kpi"):
+            store.add_artifact(cid, "chart", b.get("title"), b.get("id"), conversation_id=conv)
+    return {"reply": text, "conversation_id": conv, "blocks": blocks, "guard": {"ok": True, "blocked_numbers": []},
+            "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": False,
+            "model": "query", "seconds": round(time.time() - t0, 1), "review": "skipped", "query": stored}
+
 
 # ------------------------------------------------------------------------------------------- default assumptions
 # Spending / overview questions are never answered with a question back («which account?»): all current accounts and
