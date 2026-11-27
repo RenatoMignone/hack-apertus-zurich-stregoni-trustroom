@@ -7,6 +7,7 @@ document ID for the chat tool in analysis.py.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import zipfile
@@ -137,7 +138,36 @@ def file_type(filename: str, content: bytes) -> str:
     raise HTTPException(415, "Choose a valid PDF, PNG, JPEG, TIFF, WebP, BMP or Word document.")
 
 
+OCR_CACHE_DIR = os.getenv("OCR_CACHE_DIR", "/data/ocr-cache")
+
+
+def _cache_path(content: bytes) -> str:
+    return os.path.join(OCR_CACHE_DIR, hashlib.sha256(content).hexdigest() + ".md")
+
+
 async def ocr(filename: str, content: bytes, content_type: str) -> str:
+    """Text of a document. The same file (same bytes) is read only once: the OCR result is kept by its SHA-256,
+    so a re-upload or an eval run does not queue the CPU-heavy OCR again. The cache holds only the extracted text."""
+    path = _cache_path(content)
+    try:
+        with open(path, encoding="utf-8") as f:
+            cached = f.read()
+        if cached.strip():
+            return cached
+    except OSError:
+        pass
+    text = await _ocr_uncached(filename, content, content_type)
+    try:
+        os.makedirs(OCR_CACHE_DIR, exist_ok=True)
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass
+    return text
+
+
+async def _ocr_uncached(filename: str, content: bytes, content_type: str) -> str:
     try:
         async with httpx.AsyncClient(timeout=300) as http:
             response = await http.post(f"{OCR_URL}/convert", files={"file": (filename, content, content_type)})
