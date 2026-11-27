@@ -1,3 +1,3 @@
 # Team feedback
-Run `bash src/scripts/share_feedback.sh` to add your Good/Bad/Terribly bad clicks here (one file per person and day).
-Summary of everyone: `python3 src/eval/feedback_report.py src/eval/feedback/*_feedback.jsonl`
+The Good/Bad/Terribly bad clicks of everyone are shared automatically (every 5 minutes while start-demo runs) to the GitHub branch `feedback`, folder `feedback/`.
+Summary: `git fetch origin feedback && git worktree add /tmp/fb origin/feedback && python3 src/eval/feedback_report.py /tmp/fb/feedback/*_feedback.jsonl`
