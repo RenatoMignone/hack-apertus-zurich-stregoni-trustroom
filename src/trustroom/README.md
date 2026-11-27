@@ -31,4 +31,4 @@ Model settings: copy `.env.example` to `.env` (gateway or our fine-tuned 8B).
 | `store.py`, `calls.py` | SQLite: conversations, artifacts, goals, category fixes, tool calls (per customer, deletable) |
 | `static/index.html` | the page in the iframe: chat, charts, «Show transactions», pin, refine, history, voice |
 
-Reference-question runs: `src/eval/reference_questions.py`, `src/eval/ref_documents.py`. Work log: `docs/WORKLOG.md`.
+Reference-question runs: `src/eval/old_runners/reference_questions.py`, `src/eval/old_runners/ref_documents.py`. Work log: `docs/WORKLOG.md`.

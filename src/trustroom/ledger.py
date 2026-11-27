@@ -120,7 +120,9 @@ async def load(token: str, today: str | None = None) -> Ledger:
         settle = settlements.get((card_id, t.get("statement_id")))
         row = {"transaction_type": "credit_card", "amount": -float(t["amount_chf"]),
                "counterparty_name": t.get("merchant_name") or "", "booking_text": "Kreditkarte " + t["merchant_text"]}
-        entries.append(Entry(t["card_transaction_id"], [settle] if settle else [], t["booking_date"],
+        # A card purchase counts on the day it was made (transaction_date), as on the card statement. The card
+        # booking_date is 1-3 days later, so purchases at a month end would otherwise land in the next month.
+        entries.append(Entry(t["card_transaction_id"], [settle] if settle else [], t.get("transaction_date") or t["booking_date"],
                              round(-float(t["amount_chf"]), 2), "Kreditkarte " + t["merchant_text"],
                              t.get("merchant_name") or "", card_id, "credit_card", categorize(row), False))
     entries.sort(key=lambda e: (e.date, e.id))

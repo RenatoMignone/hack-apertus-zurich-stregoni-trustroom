@@ -10,7 +10,7 @@ A deeper write-up than the README: what we built, how it works, and what the num
 
 ## 1. Summary
 
-Customers want to ask their own questions about their money («Will my money last until the salary?», «How much mortgage interest did we pay in 2025?») and get a figure, a check, a chart or a dashboard widget they can trust. A language model alone cannot be trusted with sums: ti&m's example TrustRoom returned a wrong total balance for Lukas in 5 of 5 runs and for Marco in 2 of 5 (`src/eval/probe_example_total.py`). In our morning test, plain Apertus 8B added Lukas' five balances to CHF 114'699.33 instead of 114'599.33 in 3 of 3 runs (`src/eval/compare_results.json`). **TrustRoom (team Stregoni) splits the work:** Apertus v1.5 8B does the language work (it picks the tools, fills their arguments and writes the answer in the customer's language), and Python computes every figure from the customer's bookings, read only through ti&m's banking API with the customer's own token. Every figure carries the booking IDs behind it («Show transactions» opens them in the e-banking). An output guard removes any sentence that contains a number not found in a tool result or the question. TrustRoom runs as one extra container next to ti&m's five services; nothing in `starter/` is changed. Headline results: a LoRA-tuned Apertus 8B picks the right tool with the right arguments in **94 %** of held-out cases, against 16–17 % for base 8B and 3 % for 70B, at **2.1 s** per answer (§3). Marco's 7/7 mortgage questions are correct (interest 2025 = CHF 8'673.38, matching the bank's interest statement). On all of ti&m's reference questions (final run, 27.11 evening) the tuned 8B answers **43/43** persona questions and **28/28** document, guardrail and follow-up cases correctly; the base 8B on the CSCS gateway 41/43 and 26/28 — the code-side tools and guards carry most of the reliability (§3.4).
+Customers want to ask their own questions about their money («Will my money last until the salary?», «How much mortgage interest did we pay in 2025?») and get a figure, a check, a chart or a dashboard widget they can trust. A language model alone cannot be trusted with sums: ti&m's example TrustRoom returned a wrong total balance for Lukas in 5 of 5 runs and for Marco in 2 of 5 (`src/eval/old_runners/probe_example_total.py`). In our morning test, plain Apertus 8B added Lukas' five balances to CHF 114'699.33 instead of 114'599.33 in 3 of 3 runs (`src/eval/compare_results.json`). **TrustRoom (team Stregoni) splits the work:** Apertus v1.5 8B does the language work (it picks the tools, fills their arguments and writes the answer in the customer's language), and Python computes every figure from the customer's bookings, read only through ti&m's banking API with the customer's own token. Every figure carries the booking IDs behind it («Show transactions» opens them in the e-banking). An output guard removes any sentence that contains a number not found in a tool result or the question. TrustRoom runs as one extra container next to ti&m's five services; nothing in `starter/` is changed. Headline results: a LoRA-tuned Apertus 8B picks the right tool with the right arguments in **94 %** of held-out cases, against 16–17 % for base 8B and 3 % for 70B, at **2.1 s** per answer (§3). Marco's 7/7 mortgage questions are correct (interest 2025 = CHF 8'673.38, matching the bank's interest statement). On all of ti&m's reference questions (final run, 27.11 evening) the tuned 8B answers **43/43** persona questions and **28/28** document, guardrail and follow-up cases correctly; the base 8B on the CSCS gateway 41/43 and 26/28 — the code-side tools and guards carry most of the reliability (§3.4).
 
 ## 2. Architecture
 
@@ -99,7 +99,7 @@ The v1.5 8B text decoder was extracted into a plain `ApertusForCausalLM` checkpo
 
 ### 3.4 Evaluation
 
-**Model comparison on the held-out planning set** (`src/eval/eval_trustroom.py` → `trustroom_eval_results.json`, temperature 0, 287 items, 8-tool contract of the fine-tune):
+**Model comparison on the held-out planning set** (`src/eval/model_comparison/eval_trustroom.py` → `trustroom_eval_results.json`, temperature 0, 287 items, 8-tool contract of the fine-tune):
 
 | Model | Tool-call acc. (n = 232) | Marco only | Held-out phrasing | Faithful answer (n = 272) | Refusal/empathy ok (n = 48) | Categorisation (n = 15) | Latency |
 |---|---|---|---|---|---|---|---|
@@ -110,17 +110,17 @@ The v1.5 8B text decoder was extracted into a plain `ApertusForCausalLM` checkpo
 
 Tool-call accuracy means the right tools with the right arguments: dates exact, search terms judged by identical results. Faithful means every number in the answer is present in the tool results or the question. In the morning comparison (`compare_models.py`), 70B asked back for the period instead of calling the tool (0/3 runs). Neither model computed the October supermarket total correctly (0/3 each). Neither saw that the November child support was missing (0/3 each). **Decision:** one Apertus 8B for planning and wording, with code doing every calculation. 70B is not more reliable at tool use, invents more numbers and is 3× slower; a single 8B is also cheaper to run on-premises.
 
-**Reference questions of the challenge, end to end through the container** (4 common × 4 personas + 27 persona questions = 43; `src/eval/reference_questions.py`). The baseline before the per-persona tool modules was about 14/43 good answers and 0/9 document answers (work log, 27.11 14:30).
+**Reference questions of the challenge, end to end through the container** (4 common × 4 personas + 27 persona questions = 43; `src/eval/old_runners/reference_questions.py`). The baseline before the per-persona tool modules was about 14/43 good answers and 0/9 document answers (work log, 27.11 14:30).
 
 | Run | Answered | No number blocked by the guard | With chart/table/KPI | Median / max latency | Correct (graded) |
 |---|---|---|---|---|---|
 | Gateway 8B (`final_refq_cscs8b.json`) | 43/43 | 40/43 | 43/43 | 1.8 s / 5.3 s | **41/43** |
 | 8B + LoRA (`final_refq_tuned8b.json`) | 43/43 | 42/43 | 43/43 | 2.5 s / 3.8 s | **43/43** |
 
-Graded by hand against the API data (`src/eval/final_refq_*.json`): the 2 gateway misses are «Which of my subscriptions got more expensive?» (wrong tool) and «What do I spend on eating out per month?» (round amounts invented by the model, removed by the guard). Fixes for five intents found in the first final run were applied before this run (commit `8a365c6`).
+Graded by hand against the API data (`src/eval/results/2026-11-27_before_ground_truth/final_refq_*.json`): the 2 gateway misses are «Which of my subscriptions got more expensive?» (wrong tool) and «What do I spend on eating out per month?» (round amounts invented by the model, removed by the guard). Fixes for five intents found in the first final run were applied before this run (commit `8a365c6`).
 
 
-**Documents, guardrails and follow-up** (`src/eval/ref_documents.py`; upload → bank API → OCR → chat; a case passes only if every expected figure or date is in the reply, no forbidden string is present and the guard is clean). An earlier interim run (27.11 15:06, commit `76c21bb`, `ref_documents.json`) passed **27/28**: 20/21 document questions, 6/6 persona guardrail checks and 1/1 «put that chart on my dashboard and update it monthly». Median answer time was 1.9 s and median upload + OCR 5.0 s.
+**Documents, guardrails and follow-up** (`src/eval/old_runners/ref_documents.py`; upload → bank API → OCR → chat; a case passes only if every expected figure or date is in the reply, no forbidden string is present and the guard is clean). An earlier interim run (27.11 15:06, commit `76c21bb`, `ref_documents.json`) passed **27/28**: 20/21 document questions, 6/6 persona guardrail checks and 1/1 «put that chart on my dashboard and update it monthly». Median answer time was 1.9 s and median upload + OCR 5.0 s.
 
 | Run | Documents | Guardrails | Follow-up pin | Total |
 |---|---|---|---|---|
@@ -160,8 +160,8 @@ Unit tests: `src/trustroom/tests/` contains 12 tests (guardrails, tool scope, pa
 | Start | `bash src/start-demo.sh` (Docker Compose ≥ 2.24; asks for `LLM_API_KEY` in `src/trustroom/.env`), then http://localhost:8090 (lukas/lukas2026, jana/jana2026, daniela/daniela2026, marco/marco2026) |
 | Model switch | `.env`: `LLM_BASE_URL=https://gateway.keera.ch/api/v1`, `LLM_NAME=apertus-v1-5-8b` (default), or the adapter: `src/finetune/serve_trustroom.sh` (vLLM 0.34.0) and `LLM_NAME=trustroom` |
 | Banking data | ti&m `banking-api@sha256:03663841…`, `DEMO_TODAY=2026-11-27` |
-| Reference questions | `TR_URL=http://localhost:3001 OUT=… python src/eval/reference_questions.py`, `python src/eval/ref_documents.py` |
-| Model comparison | `python src/eval/eval_trustroom.py keera:apertus-v1-5-8b keera:apertus-v1-5-70b local:apertus-8b-base local:trustroom` (temperature 0); `python src/eval/compare_models.py` |
+| Reference questions | `TR_URL=http://localhost:3001 OUT=… python src/eval/old_runners/reference_questions.py`, `python src/eval/old_runners/ref_documents.py` |
+| Model comparison | `python src/eval/model_comparison/eval_trustroom.py keera:apertus-v1-5-8b keera:apertus-v1-5-70b local:apertus-8b-base local:trustroom` (temperature 0); `python src/eval/model_comparison/compare_models.py` |
 | Fine-tune | `gen_dataset.py` (seed 1127) → `fix_lang.py` → `train_lora.py --epochs 1.5` (data-order seed 0); torch 2.14.0, transformers 5.24.1, peft 0.22.0, 1× RTX PRO 6000 Blackwell (96 GB) |
 | Unit tests / eCH-0196 | `python -m pytest src/trustroom/tests`; `python src/scripts/verify_ech0196_pdf.py` |
 

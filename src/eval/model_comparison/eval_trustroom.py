@@ -5,7 +5,7 @@ categorisation accuracy vs code labels, latency.
   python src/eval/eval_trustroom.py keera:apertus-v1-5-8b keera:apertus-v1-5-70b local:apertus-8b-base local:trustroom
 local = http://127.0.0.1:18020/v1 (ssh -L 18020:127.0.0.1:18020 blackwell)."""
 import concurrent.futures as cf, datetime as dt, json, os, re, sys, time
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "finetune"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "finetune"))
 import trustroom_lib as L
 from gen_dataset import BAD_RE
 from openai import OpenAI
