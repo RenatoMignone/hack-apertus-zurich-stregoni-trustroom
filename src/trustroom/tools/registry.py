@@ -50,6 +50,7 @@ PLUGIN_MODULES = (
     "trustroom.tools.payments",
     "trustroom.tools.affordability",
     "trustroom.tools.standing_orders",
+    "trustroom.tools.widget_cards",
 )
 PLUGINS = {}
 for module_name in PLUGIN_MODULES:
@@ -66,6 +67,7 @@ TOOL_DEFS["get_upcoming_payments"]["parameters"]["properties"]["min_amount"] = {
 TOOL_DEFS["create_widget"]["description"] = "Preview a dashboard widget from a read-only data tool; the customer saves it separately."
 WIDGET_TOOLS = TOOL_DEFS["create_widget"]["parameters"]["properties"]["data_tool"]["enum"]
 WIDGET_TOOLS += ["spending_by_category", "bills_due_soon", "financial_overview", "cashflow_overview", "liquidity_forecast"]
+WIDGET_TOOLS += ["bills_calendar", "subscription_tracker"]
 
 
 def valid_value(value, spec: dict) -> bool:

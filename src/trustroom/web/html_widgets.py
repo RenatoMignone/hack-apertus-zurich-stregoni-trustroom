@@ -1,0 +1,107 @@
+"""HTML dashboard tiles for result blocks whose `view` the declarative format cannot draw (custom-widgets.md §4).
+
+Built in code from the block's spec only (the same rows the chat shows), self-contained (inline CSS, no script, no
+CDN) and in the e-banking's colours. Strings are escaped; numbers are formatted Swiss style.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from html import escape
+
+PETROL, NAVY, GREY, LINE, MUTED = "#2E6B66", "#0B1E2A", "#F0F0F0", "#E2E6E8", "#5B6B73"
+KIND_COLOUR = {"rent": "#2E6B66", "tax": "#C0392B", "insurance": "#5B7FA6", "subscription": "#D68910",
+               "card": "#7D5BA6", "saving": "#58A55C", "other": "#8A979E"}
+WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+BASE_CSS = (f"*{{box-sizing:border-box}}html,body{{overflow-x:hidden}}body{{margin:0;font:13px/1.4 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"
+            f"color:{NAVY};background:#fff}}.muted{{color:{MUTED}}}.num{{font-variant-numeric:tabular-nums;white-space:nowrap}}")
+
+
+def chf(v: float) -> str:
+    s = f"{abs(v):,.2f}".replace(",", "'")
+    return ("-" if v < 0 else "") + "CHF " + s
+
+
+def _d(iso: str) -> dt.date:
+    return dt.date.fromisoformat(iso[:10])
+
+
+# ------------------------------------------------------------------------------------------- calendar
+def calendar_html(spec: dict) -> tuple[str, int]:
+    start, end = _d(spec["start"]), _d(spec["end"])
+    rows = spec.get("rows") or []
+    by_day: dict[str, list[dict]] = {}
+    for r in rows:
+        by_day.setdefault(r["due_date"][:10], []).append(r)
+    first = start - dt.timedelta(days=start.weekday())
+    last = end + dt.timedelta(days=6 - end.weekday())
+    weeks = ((last - first).days + 1) // 7
+    cells = []
+    d = first
+    while d <= last:
+        bills = by_day.get(d.isoformat(), [])
+        inside = start <= d <= end
+        cls = "day" + ("" if inside else " out") + (" today" if d == start else "") + (" has" if bills else "")
+        label = f"{d.day}" if d.day != 1 else f"{d.day} {MONTHS[d.month - 1]}"
+        tip = "; ".join(f"{b['payee']} {chf(b['amount'])}" for b in bills)
+        dots = "".join(f'<i style="background:{KIND_COLOUR.get(b.get("kind"), KIND_COLOUR["other"])}"></i>' for b in bills[:4])
+        cells.append(f'<div class="{cls}" title="{escape(tip)}"><span>{escape(label)}</span><b>{dots}</b></div>')
+        d += dt.timedelta(days=1)
+    total = sum(float(r["amount"]) for r in rows)
+    legend = "".join(f'<span><i style="background:{KIND_COLOUR.get(x["kind"], KIND_COLOUR["other"])}"></i>{escape(x["label"])} '
+                     f'<em class="num">{chf(x["total"])}</em></span>' for x in spec.get("legend") or [])
+    items = "".join(f'<li><i style="background:{KIND_COLOUR.get(r.get("kind"), KIND_COLOUR["other"])}"></i>'
+                    f'<span class="dt num">{_d(r["due_date"]).strftime("%d.%m.")}</span><span class="py">{escape(r["payee"])}</span>'
+                    f'<span class="num am">{chf(float(r["amount"]))}</span></li>' for r in rows[:8])
+    more = f'<li class="muted">… and {len(rows) - 8} more</li>' if len(rows) > 8 else ""
+    head = (f'<div class="top"><div><div class="muted">{_d(spec["start"]).strftime("%d.%m.")} – {end.strftime("%d.%m.%Y")}</div>'
+            f'<div class="big num">{chf(total)}</div></div><div class="cnt">{len(rows)} bill{"s" if len(rows) != 1 else ""}</div></div>')
+    css = BASE_CSS + (
+        f".wrap{{padding:2px 4px}}.top{{display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:space-between;align-items:flex-end;margin-bottom:8px}}"
+        f".big{{font-size:20px;font-weight:700}}.cnt{{background:{GREY};border-radius:999px;padding:2px 10px;font-weight:600;color:{PETROL}}}"
+        f".grid{{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}}.wd{{font-size:10.5px;text-align:center;color:{MUTED};font-weight:600}}"
+        f".day{{min-height:34px;min-width:0;overflow:hidden;border-radius:6px;background:{GREY};padding:2px 4px;display:flex;flex-direction:column;justify-content:space-between}}"
+        f".day span{{font-size:10.5px;color:{MUTED}}}.day.out{{background:transparent;opacity:.45}}"
+        f".day.has{{background:#E7F0EF}}.day.has span{{color:{NAVY};font-weight:600}}.day.today{{outline:2px solid {PETROL};outline-offset:-2px}}"
+        f".day b{{display:flex;gap:2px;flex-wrap:wrap}}i{{display:inline-block;width:8px;height:8px;border-radius:50%;flex:0 0 8px}}"
+        f".lg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 6px;font-size:11.5px}}.lg span{{display:inline-flex;align-items:center;gap:5px}}"
+        f".lg em{{font-style:normal;color:{MUTED}}}ul{{list-style:none;margin:0;padding:6px 0 0;border-top:1px solid {LINE}}}"
+        f"li{{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12.5px}}.dt{{color:{MUTED};width:42px}}"
+        f".py{{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}.am{{font-weight:600}}")
+    html = (f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body><div class="wrap">{head}'
+            f'<div class="grid">{"".join(f"<div class=wd>{w}</div>" for w in WEEKDAYS)}{"".join(cells)}</div>'
+            f'<div class="lg">{legend}</div><ul>{items}{more}</ul></div></body></html>')
+    height = 96 + 18 + weeks * 37 + 40 + 24 * min(len(rows), 9) + 16
+    return html, max(240, min(height, 1200))
+
+
+# ------------------------------------------------------------------------------------------- tracker
+def tracker_html(spec: dict) -> tuple[str, int]:
+    rows = spec.get("rows") or []
+    total = float((spec.get("footer") or {}).get("per_month") or 0)
+    up = [r for r in rows if r.get("flag") == "up"]
+    badge = {"up": ("#FDECEA", "#B03A2E", "▲ "), "announced": ("#FEF5E7", "#B9770E", "▲ "), "telecom": (GREY, MUTED, "")}
+    items = []
+    for r in rows:
+        bg, fg, arrow = badge.get(r.get("flag") or "", ("", "", ""))
+        chip = f'<div class="chip" style="background:{bg};color:{fg}">{arrow}{escape(r["change"])}</div>' if r.get("change") else ""
+        items.append(f'<li><div class="nm"><div class="n">{escape(r["to"])}</div><div class="muted rh">{escape(r["rhythm"])}</div>{chip}</div>'
+                     f'<div class="num pm">{chf(float(r["per_month"]))}<div class="muted rh">per month</div></div></li>')
+    head = (f'<div class="top"><div><div class="muted">Subscriptions per month</div><div class="big num">{chf(total)}</div></div>'
+            + (f'<div class="warn">{len(up)} got more expensive</div>' if up else '<div class="ok">No price changes</div>') + '</div>')
+    css = BASE_CSS + (
+        f".wrap{{padding:2px 4px}}.top{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;margin-bottom:6px;gap:4px 8px}}"
+        f".big{{font-size:20px;font-weight:700}}.warn{{background:#FDECEA;color:#B03A2E;border-radius:999px;padding:2px 10px;font-weight:600;white-space:nowrap}}"
+        f".ok{{background:#E7F0EF;color:{PETROL};border-radius:999px;padding:2px 10px;font-weight:600}}"
+        f"ul{{list-style:none;margin:0;padding:0}}li{{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid {LINE}}}"
+        f".nm{{min-width:0;flex:1}}.n{{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}.rh{{font-size:11px}}"
+        f".pm{{text-align:right;font-weight:600}}.chip{{display:inline-block;margin-top:3px;border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:600}}")
+    html = (f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body><div class="wrap">{head}'
+            f'<ul>{"".join(items)}</ul></div></body></html>')
+    height = 96 + sum(76 if r.get("change") else 50 for r in rows) + 16   # one column wide: chips wrap to two lines
+    return html, max(200, min(height, 1200))
+
+
+VIEWS = {"calendar": calendar_html, "tracker": tracker_html}
