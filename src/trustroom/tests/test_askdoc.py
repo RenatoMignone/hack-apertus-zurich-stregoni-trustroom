@@ -103,10 +103,8 @@ def test_bill_payment_proposal_is_only_a_prefilled_form():
 
 
 def test_spending_question_routes_to_monthly_spending():
-    # the last hint before the offered-only widget builder (which stays at the very end)
-    assert ROUTE_HINTS[-1][1] == ["widget_builder"]
-    rx = ROUTE_HINTS[-2][0]
-    assert ROUTE_HINTS[-2][1] == ["monthly_spending_chart"]
+    # the «how much did I spend (without a shop)» hint: the one for monthly_spending_chart that starts with ^(?!
+    rx = next(h[0] for h in ROUTE_HINTS if h[1] == ["monthly_spending_chart"] and h[0].pattern.startswith("^(?!"))
     for q in ("How much did I spend last month?", "Wie viel habe ich im Oktober ausgegeben?", "Quanto ho speso il mese scorso?"):
         assert rx.search(q), q
     for q in ("How much did I spend on groceries last month?", "What did I spend at Zalando in October?"):

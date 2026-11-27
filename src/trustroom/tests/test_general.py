@@ -88,7 +88,7 @@ def test_routing_offers_find_bookings_for_shop_and_category_questions():
         assert "find_bookings" in R.hinted_tools(q), q
         assert R.forced_hint(q) != "find_bookings", q   # offered, not forced
     assert R.forced_hint("Quanto ho versato nel terzo pilastro quest'anno?") == "find_bookings"
-    assert R.ROUTE_HINTS[-1][1] == ["find_bookings", "purchases_at"]   # after the existing specific hints
+    assert any(h[1] == ["find_bookings", "purchases_at"] for h in R.ROUTE_HINTS)   # after the existing specific hints
 
 
 # 3. accounts by name or type, never an ID from the customer

@@ -264,9 +264,12 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
             if hit and len(names) == 1 and not is_refine and not forced and i not in SOFT_HINTS:   # the first, more specific hint wins
                 forced, forced_idx = hit[0], i
             picked += hit
-    if "find_bookings" in picked:   # appended last among the hints: keep it within the tools offered (picked[:6])
+    if "find_bookings" in picked:
+        # the general search is a fallback: first only when no specific hint matched, otherwise after the specific tools
+        # (still within the tools offered, picked[:6])
         picked.remove("find_bookings")
-        picked.insert(1 if forced else 0, "find_bookings")
+        if not forced:   # a specific tool already decided (e.g. the parents' loan): the general search is not offered
+            picked.insert(0 if not picked else min(len(picked), 3), "find_bookings")
     if "widget_builder" in picked and "create_widget" in picked:
         # «a widget of X»: the free builder is listed before create_widget (offered first, still the model's choice)
         picked.remove("widget_builder")
