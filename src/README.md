@@ -10,4 +10,6 @@
 
 The launchers and Compose configuration live here at the top level. From the repository root, run `bash src/start-demo.sh`. The macOS and Windows launchers are `start-demo.command` and `start-demo.cmd`. The Compose overlay runs our services alongside the partner's [starter environment](../starter/README.md).
 
+Run `bash src/stop-demo.sh` from the repository root to shut down the demo stack. TrustRoom's local SQLite data stays on disk. The mock banking API's in-memory data resets on the next launch.
+
 For challenge requirements and workshop context, start with [the repository README](../README.md).
