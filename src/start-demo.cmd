@@ -4,7 +4,7 @@ cd /d "%~dp0.."
 git checkout main && git pull --ff-only origin main
 if not exist "src\trustroom\.env" (
   copy "src\trustroom\.env.example" "src\trustroom\.env" >nul
-  echo Created src\trustroom\.env - put LLM_BASE_URL, LLM_NAME and LLM_API_KEY (CSCS gateway) in it, then double-click again.
+  echo Created src\trustroom\.env - put LLM_BASE_URL, LLM_NAME and LLM_API_KEY ^(CSCS gateway^) in it, then double-click again.
   notepad "src\trustroom\.env"
   pause
   exit /b 1
