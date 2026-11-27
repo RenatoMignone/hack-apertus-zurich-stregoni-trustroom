@@ -155,6 +155,11 @@ async def chat(req: ChatRequest) -> dict:
         props = (TOOL_DEFS.get(p0.get("tool"), {}).get("parameters") or {}).get("properties", {})
         if per and "date_from" in props:
             pre, followup = [(p0["tool"], {**(p0.get("args") or {}), "date_from": per[0], "date_to": per[1]})], True
+        if p0.get("tool") == "afford_plan" and re.match(r"^\W*(yes|ja|sì|si|oui|ok|okay|gerne|volentieri|volontiers|please|bitte|per favore|s'il vous plaît)\b", last_user, re.I) \
+                and "savings_goal_plan" in TOOL_DEFS:
+            pa = p0.get("args") or {}
+            pre, followup = [("savings_goal_plan", {"target_chf": float(pa.get("amount") or 0), "months": int(pa.get("months") or 12),
+                                                    "name": pa.get("what") or "Goal"})], True
         ordm = re.search(r"\b(first|second|third|last|erste\w*|zweite\w*|letzte\w*|prim\w*|second\w*|ultim\w*|premi\w*|derni\w*)\b", last_user, re.I)
         if not followup and ordm and "which" in props:
             w = ordm.group(1).lower()
@@ -284,6 +289,9 @@ async def chat(req: ChatRequest) -> dict:
     for key, note in document_result.get("must_mention_more", []):
         if reply.strip() and key.lower() not in reply.lower():
             reply = reply.rstrip() + "\n\n" + note
+    for acc in led.accounts:   # internal account IDs (ACC-SAV …) are shown to the customer as account names
+        if acc.get("account_id") and acc.get("name"):
+            reply = re.sub(r"\b" + re.escape(acc["account_id"]) + r"\b", acc["name"], reply)
     reply = apply_answer_conventions(reply, last_user, lang, sources)
     reply = G.redact(reply.replace("\u202f", " ").replace("\u00a0", " "))
     reply = G.redact(await enforce_language(reply, lang))

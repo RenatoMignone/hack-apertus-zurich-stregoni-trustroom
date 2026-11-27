@@ -40,6 +40,10 @@ def afford_plan(led: Ledger, a: dict):
     usable_c = max(free_c - A._c(spend_avg), 0)
     need_c = max(A._c(cost) - usable_c, 0)
     rows = []
+    by = int(a.get("months") or 0)
+    if by > 0 and need_c:
+        per_c = -(-need_c // by)
+        rows.append({"per_month": A._chf(per_c), "months": by, "ready": f"{_month_add(led.today, by):%m.%Y}", "note": "needed for your date"})
     for per_month in sorted({100, 200, 500, 1000, max(int(left // 50 * 50), 0)} - {0}):
         months = -(-need_c // (per_month * 100)) if need_c else 0
         when = _month_add(led.today, months)
@@ -51,13 +55,15 @@ def afford_plan(led: Ledger, a: dict):
         pace = (f"At your average of the last 6 months (CHF {_fmt(left)} left over per month) you would need about "
                 f"{-(-need_c // A._c(left))} months." if left > 0 else
                 f"In the last 6 months on average CHF {_fmt(-left)} more went out than came in, so first a saving of that size is needed.")
+        deadline = (f" To be ready in {by} months ({_month_add(led.today, by):%m.%Y}) you would need to put aside CHF {_fmt(A._chf(-(-need_c // by)))} per month."
+                    if by > 0 else "")
         verdict = (f"Not yet: CHF {_fmt(cost)} for {what} is more than you can use today (CHF {_fmt(A._chf(usable_c))} after keeping one month "
                    f"of spending, CHF {_fmt(spend_avg)}, as a buffer); CHF {_fmt(A._chf(need_c))} are missing. " + pace +
-                   " The table shows when you would be ready if you put aside a fixed amount each month.")
+                   deadline + " The table shows when you would be ready if you put aside a fixed amount each month.")
     blocks = [{"kind": "table", "title": f"When {what} is possible", "pinnable": True, "booking_ids": [i for m in cf["months"] for i in m["ids"]][:300],
                "spec": {"type": "table", "title": f"When {what} is possible (CHF {_fmt(cost)})", "currency": "CHF",
                         "columns": [{"key": "per_month", "label": "Put aside per month", "format": "currency"},
-                                    {"key": "months", "label": "Months"}, {"key": "ready", "label": "Ready in"}],
+                                    {"key": "months", "label": "Months"}, {"key": "ready", "label": "Ready in"}, {"key": "note", "label": ""}],
                         "rows": rows,
                         "footnote": f"Usable today: CHF {_fmt(A._chf(usable_c))} (all accounts except pillar 3a, minus one month of spending). "
                                     "No loan or financing is suggested."}}]
@@ -72,7 +78,8 @@ TOOL_DEFS = {
                        "whether the money is there today and when it would be at different monthly savings.",
         "parameters": {"type": "object", "properties": {
             "amount": {"type": "number", "description": "the cost in CHF"},
-            "what": {"type": "string", "description": "short name, e.g. «the Tokyo trip»"}}, "required": ["amount"]},
+            "what": {"type": "string", "description": "short name, e.g. «the Tokyo trip»"},
+            "months": {"type": "integer", "description": "months until the customer wants to be ready, if they said a date"}}, "required": ["amount"]},
     }
 }
 

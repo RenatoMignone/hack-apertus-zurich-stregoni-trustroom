@@ -50,6 +50,15 @@ def fill(tool_params: dict, args: dict, text: str, today: dt.date) -> dict:
     n = re.search(r"(?:next|nächsten|prossimi|prochains)\s+(\d{1,3})\s*(?:days|tage|tagen|giorni|jours)", (text or "").lower())
     if n and "days" in props:
         args = {**args, "days": int(n.group(1))}
+    if "months" in props:   # «in 7 months and 27 days», «within 8 months», «in einem Jahr», «entro 6 mesi»: deadline counted in code
+        m = re.search(r"(?:in|within|innerhalb von|in|entro|tra|fra|dans|d'ici)\s+(\d{1,3})\s*(?:months?|monate?n?|mesi|mois)"
+                      r"(?:\s*(?:and|und|e|et)\s*(\d{1,2})\s*(?:days?|tage?n?|giorni|jours))?", (text or "").lower())
+        y = re.search(r"(?:in|within|innerhalb von|entro|tra|fra|dans)\s+(\d{1,2}|one|a|einem|un)\s*(?:years?|jahre?n?|anni|anno|ans?)\b", (text or "").lower())
+        if m:
+            args = {**args, "months": int(m.group(1)) + (1 if m.group(2) and int(m.group(2)) >= 15 else 0)}
+        elif y:
+            n = y.group(1)
+            args = {**args, "months": 12 * (int(n) if n.isdigit() else 1)}
     if "date_from" not in props:
         return args
     p = resolve(text, today)

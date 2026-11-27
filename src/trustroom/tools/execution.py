@@ -271,8 +271,11 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         pr = r["proposal"]
         if pr["to_account"]:
             first = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=25).isoformat()
-            blocks.append({"kind": "proposal", "title": "Proposal: monthly transfer", "pinnable": False, "booking_ids": [],
-                           "spec": {"text": f"Monthly transfer of CHF {pr['amount']:.2f} from {pr['from_account']} to {pr['to_account']} for «{r['goal']}». You review and confirm it in the e-banking.",
+            nm = lambda i: (led.account(i) or {}).get("name") or i   # noqa: E731  (account names, never internal IDs)
+            blocks.append({"kind": "proposal", "title": "Proposal: first monthly transfer", "pinnable": False, "booking_ids": [],
+                           "spec": {"text": f"First transfer of CHF {pr['amount']:.2f} from {nm(pr['from_account'])} to {nm(pr['to_account'])} for «{r['goal']}», "
+                                            f"on {first[8:10]}.{first[5:7]}.{first[:4]}. To repeat it every month, set it up as a standing order in the e-banking. "
+                                            "You review and confirm everything yourself.",
                                     "deep_link": f"/payments/transfer?from={pr['from_account']}&to={pr['to_account']}&amount={pr['amount']:.2f}&date={first}"}})
         blocks.append({"kind": "kpi", "title": r["goal"], "pinnable": True, "booking_ids": [],
                        "spec": {"type": "kpi", "title": r["goal"], "value": r["monthly_needed"], "unit": "CHF / month", "currency": "CHF",
