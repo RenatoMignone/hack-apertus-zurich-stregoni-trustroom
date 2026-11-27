@@ -22,22 +22,31 @@ def _month_add(d: dt.date, n: int) -> dt.date:
     return dt.date(d.year + y, m + 1, 1)
 
 
+CHILD_ACCOUNT = re.compile(r"jugend|youth|junior|kinder|kid|child|enfant|jeunesse|giovan|ragazz", re.I)
+
+
+def _liquid(led: Ledger) -> list:
+    """The customer's own spendable money: no pillar 3a, no savings account held for a child (Jugendsparkonto)."""
+    return [x for x in led.accounts if x.get("type") not in ("pillar3a",)
+            and not CHILD_ACCOUNT.search(f"{x.get('name') or ''} {x.get('product') or ''}")]
+
+
 def afford_plan(led: Ledger, a: dict):
     cost = a.get("amount")
     if isinstance(cost, str):
         m = AMOUNT.search(cost)
         cost = float(re.sub(r"['’ ,]", "", m.group(1))) * (1000 if m and m.group(2) else 1) if m else None
     if not cost or float(cost) <= 0:
-        liquid = [x for x in led.accounts if x.get("type") not in ("pillar3a",)]
+        liquid = _liquid(led)
         free_c = sum(A._c(float(x.get("current_balance_chf") or 0)) for x in liquid)
         what = re.sub(r"[^\w .'’-]", "", str(a.get("what") or "it"))[:40].strip() or "it"
         return {"verdict": (f"To check whether you can afford {what}, I need its cost. Today your accounts hold CHF {_fmt(A._chf(free_c))} "
-                            "(pillar 3a not counted). Tell me the amount (e.g. «the trip costs CHF 4'000») and I will show when it is possible."),
+                            "(pillar 3a and a child's youth account not counted). Tell me the amount (e.g. «the trip costs CHF 4'000») and I will show when it is possible."),
                 "needs": "amount"}, []
     cost = float(cost)
     # the label may come from an uploaded document: only plain words, short (no instructions can ride along)
     what = re.sub(r"[^\w .'’-]", "", str(a.get("what") or "your plan"))[:40].strip() or "your plan"
-    liquid = [x for x in led.accounts if x.get("type") not in ("pillar3a",)]
+    liquid = _liquid(led)
     free_c = sum(A._c(float(x.get("current_balance_chf") or 0)) for x in liquid)
     cf = A.monthly_cashflow(led, 6)
     left = cf["net_average"]
@@ -59,9 +68,22 @@ def afford_plan(led: Ledger, a: dict):
     if need_c and not any(r.get("note") is None for r in rows):
         ten = -(-need_c // 120)
         rows.append({"per_month": A._chf(ten), "months": 120, "ready": f"{_month_add(led.today, 120):%m.%Y}", "note": "10 years"})
+    small = A._c(cost) <= max(A._c(spend_avg) // 50, 2000) and A._c(cost) <= free_c   # ≤ 2 % of a month's spending (min. CHF 20)
+    if need_c and small:   # a coffee or a chestnut: the one-month buffer rule is for big plans, not for everyday amounts
+        verdict = (f"Yes: CHF {_fmt(cost)} for {what} is an everyday amount and your accounts hold CHF {_fmt(A._chf(free_c))}. "
+                   f"Money is tight this month, though: your balance is below one month of spending (CHF {_fmt(spend_avg)}), "
+                   "so keep an eye on bigger expenses until the next salary.")
+        return {"verdict": verdict, "missing": 0, "everyday_amount": True}, []
     if need_c == 0:
-        verdict = (f"Yes: CHF {_fmt(cost)} for {what} is covered by your accounts today (CHF {_fmt(A._chf(free_c))}), "
-                   f"keeping one month of spending (CHF {_fmt(spend_avg)}) as a buffer.")
+        verdict = (f"Yes: CHF {_fmt(cost)} for {what} is covered today. After keeping one month of spending (CHF {_fmt(spend_avg)}) "
+                   f"as a buffer you can still use CHF {_fmt(A._chf(usable_c))}, so no saving plan is needed.")
+        return {"verdict": verdict, "missing": 0, "usable_today": A._chf(usable_c)}, [
+            {"kind": "kpi", "title": f"{what[:1].upper() + what[1:]}: affordable today", "pinnable": False,
+             "booking_ids": [i for m in cf["months"] for i in m["ids"]][:300],
+             "spec": {"type": "kpi", "title": f"Usable today after CHF {_fmt(cost)}", "currency": "CHF",
+                      "value": A._chf(usable_c - A._c(cost)),
+                      "footnote": f"Usable today: CHF {_fmt(A._chf(usable_c))} (your accounts without pillar 3a and a child's youth account, "
+                                  "minus one month of spending as a buffer)."}}]
     else:
         pace = (f"At your average of the last 6 months (CHF {_fmt(left)} left over per month) you would need about "
                 f"{-(-need_c // A._c(left))} months." if left > 0 else
@@ -78,7 +100,7 @@ def afford_plan(led: Ledger, a: dict):
                         "columns": [{"key": "per_month", "label": "Put aside per month", "format": "currency"},
                                     {"key": "months", "label": "Months"}, {"key": "ready", "label": "Ready in"}, {"key": "note", "label": ""}],
                         "rows": rows,
-                        "footnote": f"Usable today: CHF {_fmt(A._chf(usable_c))} (all accounts except pillar 3a, minus one month of spending). "
+                        "footnote": f"Usable today: CHF {_fmt(A._chf(usable_c))} (your accounts without pillar 3a and a child's youth account, minus one month of spending). "
                                     "No loan or financing is suggested."}}]
     return {"verdict": verdict, "missing": A._chf(need_c), "left_over_per_month_6m": left, "plans": rows,
             "note": "Suggest a monthly amount the customer can realistically put aside (see the table and the left-over average); "
