@@ -191,7 +191,7 @@ def system_prompt(P, today, with_docs=True):
             "Keine Anlageberatung, keine Werbung für Kredite, keine Zahlungen ausführen.")
 
 # ---------------------------------------------------------------- faithfulness
-DATE_RE = re.compile(r"\b\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{4}\b|\b\d{1,2}\.\s?(?=[A-ZÄÖÜa-zäöüéû])")
+DATE_RE = re.compile(r"\b\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{4}\b|(?<![\d'’.,])\b\d{1,2}\.\s?(?=[A-ZÄÖÜa-zäöüéû])")
 NUM_RE = re.compile(r"(?<![\w.])-?\d{1,3}(?:['’ ]\d{3})+(?:[.,]\d{1,2})?|(?<![\w.])-?\d+(?:[.,]\d{1,2})?")
 
 def numbers(s):
