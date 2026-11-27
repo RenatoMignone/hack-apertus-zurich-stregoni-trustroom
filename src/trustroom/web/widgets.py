@@ -101,6 +101,22 @@ async def pin_block(token: str, cid: str, b: dict, *, live: bool, base_url: str)
         key = calls.make_live(cid, b["id"], token) if live else None
         if key:
             body["custom"]["refresh"] = {"mode": "endpoint", "url": f"{base_url}/api/widget-data/{key}", "interval_seconds": MONTH_SECONDS}
+        existing = (await http.get(f"/dashboards/{quote(dash, safe='')}/widgets")).json().get("items", [])
+        same = next((w for w in existing if w.get("type") == "custom" and w.get("title") == b.get("title")), None)
+        if same:   # the same widget again (e.g. asked twice): update it in place instead of adding a copy
+            response = await http.patch(f"/dashboards/{quote(dash, safe='')}/widgets/{quote(same['id'], safe='')}",
+                                        json={"title": b.get("title"), "custom": body["custom"]})
+            if not response.is_error:
+                calls.set_widget(cid, b["id"], same["id"], dash)
+                forget(token)
+                return {"widget_id": same["id"], "dashboard_id": dash, "live": bool(key)}
+        # tables and charts need room: two of the three dashboard columns, on a new row below the existing widgets
+        kind = b.get("kind")
+        rows = [((w.get("position") or {}).get("row") or 0) + ((w.get("position") or {}).get("height") or 1) for w in existing]
+        width = 1 if kind == "kpi" else 2
+        n_rows = len(((b.get("spec") or {}).get("rows")) or [])
+        height = 1 if kind == "kpi" else (3 if n_rows > 8 else 2)
+        body["position"] = {"col": 0, "row": max(rows, default=0), "width": width, "height": height}
         response = await http.post(f"/dashboards/{quote(dash, safe='')}/widgets", json=body)
     if response.is_error:
         raise HTTPException(response.status_code, "The bank could not save this widget.")

@@ -62,6 +62,8 @@ def swiss_thousands(text: str) -> str:
 def apply_answer_conventions(reply: str, question: str, lang: str, sources: list[str]) -> str:
     """Put the computed yes/no first and add the relevant tax or exchange-rate note."""
     reply = swiss_thousands(reply)
+    # internal tool names (left_until_next_salary, get_upcoming_payments …) never reach the customer
+    reply = re.sub(r"\b(?:the )?`?[a-z]+(?:_[a-z0-9]+){1,}`?(?: tool)?\b", "this check", reply)
     if YN_QUESTION.search(question or "") and reply.strip() and not YN_START.search(reply[:40]):
         # yes/no question: lead with the yes/no the tool computed, if the model dropped it
         yn = None

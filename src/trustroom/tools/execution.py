@@ -187,9 +187,9 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         title = f"Payments due {f[8:10]}.{f[5:7]}. – {t[8:10]}.{t[5:7]}.{t[:4]}" + (f" (from CHF {float(a['min_amount']):g})" if a.get("min_amount") else "")
         blocks.append({"kind": "table", "title": title, "pinnable": True, "booking_ids": [],
                        "spec": {"type": "table", "title": title, "currency": "CHF",
-                                "subtitle": f"{len(it)} payments, CHF {tot:,.2f} in total".replace(",", "'"),
+                                "subtitle": f"{len(it)} payments, CHF {tot:,.2f} in total".replace(",", "'").replace("payments' CHF", "payments, CHF"),
                                 "columns": [{"key": "due_date", "label": "Due", "format": "date"}, {"key": "payee", "label": "To"},
-                                            {"key": "amount", "label": "Amount", "format": "currency"}],
+                                            {"key": "amount", "label": "CHF", "format": "currency"}],
                                 "rows": [{"due_date": x["due_date"], "payee": x["payee"], "amount": x["amount"]} for x in it],
                                 "footnote": "Scheduled in your e-banking: standing orders, eBills, direct debits and QR bills."}})
         verdict = (f"{len(it)} payments are due from {f} to {t}: CHF {tot:,.2f} in total. ".replace(",", "'")
