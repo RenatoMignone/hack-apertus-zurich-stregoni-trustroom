@@ -52,6 +52,8 @@ def replay_args(name: str, arguments: str | None) -> str:
 # catalogue (multilingual, ~1.5k tokens). Step 2: the real call gets only those + a small core set.
 CORE_TOOLS = ["financial_overview", "purchases_at", "search_bookings", "aggregate_bookings", "get_accounts"]  # overview = safety net
 ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any language)
+    (re.compile(r"(spend|spent|ausgegeben|speso|dépensé).{0,30}(in total|total|insgesamt|in totale|au total).{0,30}(month|monat|mese|mois)|"
+                r"(total|insgesamt|in totale|au total).{0,30}(spend|spent|ausgegeben|speso|dépensé).{0,30}(month|monat|mese|mois)", re.I), ["monthly_spending_chart"]),
     (re.compile(r"\b(rent|miete|mietzins|affitto|loyer)\b", re.I), ["rent_check", "get_upcoming_payments"]),   # offered, not forced
     (re.compile(r"bills?.{0,30}(due|fällig|scad|échéan)|(due|fällig|scad).{0,30}(next|nächste|prossim|prochain).{0,15}(week|woche|settiman|semaine|days|tage|giorni|jours)", re.I), ["bills_due_soon"]),
     (re.compile(r"online.?(shop|store|purchas|order|einkäuf|einkauf|bestell|acquist|achat)|\bonline\b.{0,20}(spent|spend|ausgegeben|speso|dépensé)|e-?commerce|onlineshop", re.I), ["online_shopping"]),

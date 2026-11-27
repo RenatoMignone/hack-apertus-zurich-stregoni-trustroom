@@ -53,8 +53,15 @@ TAX_NOTE = {"en": "This is an indication only: the bank does not provide tax adv
             "it": "È solo un'indicazione: la banca non fornisce consulenza fiscale.",
             "fr": "Ceci est une indication seulement: la banque ne fournit pas de conseil fiscal."}
 
+def swiss_thousands(text: str) -> str:
+    """«60 625», «60,625.00», «862 500» → Swiss «60'625», «862'500» (one consistent format, also for the number guard)."""
+    text = re.sub(r"(?<=\d)[\u00a0\u202f\u2009 ](?=\d{3}(?!\d))", "'", text or "")
+    return re.sub(r"(?<=\d),(?=\d{3}(?:\D|$))", "'", text)
+
+
 def apply_answer_conventions(reply: str, question: str, lang: str, sources: list[str]) -> str:
     """Put the computed yes/no first and add the relevant tax or exchange-rate note."""
+    reply = swiss_thousands(reply)
     if YN_QUESTION.search(question or "") and reply.strip() and not YN_START.search(reply[:40]):
         # yes/no question: lead with the yes/no the tool computed, if the model dropped it
         yn = None
