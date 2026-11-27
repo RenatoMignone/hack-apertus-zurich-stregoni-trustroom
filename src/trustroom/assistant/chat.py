@@ -431,16 +431,6 @@ async def chat_turn(req: ChatRequest) -> dict:
 
     prev = calls.by_block(cid, req.refine_block_id) if req.refine_block_id else None
     prevs = [prev] if prev else calls.last_calls(cid, conv, 2)
-    if not req.context.get("attachments") and not req.refine_block_id:
-        # free spending / income / count / list questions with a filter, and their follow-ups: question → QuerySpec → code
-        try:
-            with stage("query"):
-                qa = await query_answer(req, token, cid, conv, last_user, lang, decision, prevs, t0)
-        except Exception as exc:   # never lose the turn: the general path below answers instead
-            print(f"query path error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
-            qa = None
-        if qa:
-            return qa
     is_refine = bool(req.refine_block_id) or bool(prevs and wants_refinement(last_user))
     target_widget = next((p for p in prevs if p.get("widget_id")), None) if is_refine else None
     live_wanted = bool(MONTHLY_RX.search(last_user)) or bool(target_widget and target_widget.get("live_key"))
@@ -452,7 +442,7 @@ async def chat_turn(req: ChatRequest) -> dict:
 
     att = req.context.get("attachments", [])
     amount_filter = re.search(r"\b(above|over|more than|greater than|über|mehr als|sopra|oltre|più di|plus de|au-dessus de|supérieur\w* à)\b.{0,12}\d", last_user, re.I)
-    if is_refine and prevs and not att and not amount_filter:
+    if is_refine and prevs and not att and not amount_filter and prevs[0].get("tool") != "query":
         # change of view / top N + Other / category filter of the previous result: done in code, never a dead end
         # («only the ones above CHF 100» is an amount filter: handled below with min_amount on the same tool)
         done = await refine_in_code(req, token, cid, conv, prevs[0], last_user, lang, decision, live_wanted, target_widget, t0)
@@ -531,6 +521,16 @@ async def chat_turn(req: ChatRequest) -> dict:
         G.log(decision, layer="scope")
         return guardrail_answer(identity, cid, conv, decision, last_user, t0)
     led = await authorized_ledger(token, req.context)
+    if not req.context.get("attachments") and not req.refine_block_id:
+        # free spending / income / count / list questions with a filter, and their follow-ups: question → QuerySpec → code
+        try:
+            with stage("query"):
+                qa = await query_answer(req, token, cid, conv, last_user, lang, decision, prevs, t0, led=led)
+        except Exception as exc:   # never lose the turn: the general path below answers instead
+            print(f"query path error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+            qa = None
+        if qa:
+            return qa
     if att:
         # The selected files are supplied below. Keep the banking tools available for the customer's question.
         chosen = [name for name in chosen if name != "read_document"]
@@ -1009,11 +1009,11 @@ async def chat_turn(req: ChatRequest) -> dict:
             "model": LLM_NAME, "seconds": round(time.time() - t0, 1), "review": review}
 
 # ------------------------------------------------------------------------------------------- question → QuerySpec → code
-async def query_answer(req, token, cid: str, conv: int, question: str, lang: str, decision: dict, prevs: list[dict], t0: float) -> dict | None:
+async def query_answer(req, token, cid: str, conv: int, question: str, lang: str, decision: dict, prevs: list[dict], t0: float, led=None) -> dict | None:
     """Spending / income / count / list questions with a merchant, category, counterparty or period filter, and the
     follow-ups of such an answer: the spec is extracted (code + one 8B call, code wins), executed in code, and the answer
     names the filters and the period applied. None when the question is not one of these (the general path answers)."""
-    led = await authorized_ledger(token, req.context)
+    led = led or await authorized_ledger(token, req.context)
     voc = Q.vocabulary(led)
     code = Q.extract(question, led, voc)
     base = next((b for b in (Q.spec_from_tool(p) for p in prevs[:1]) if b), None)
