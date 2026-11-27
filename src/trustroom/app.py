@@ -497,7 +497,7 @@ def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
 # ------------------------------------------------------------------------------------------- tool routing
 # ~46 tools do not fit the 8B's 8k context together. Step 1: the 8B picks up to 4 tools from a one-line
 # catalogue (multilingual, ~1.5k tokens). Step 2: the real call gets only those + a small core set.
-CORE_TOOLS = ["search_bookings", "aggregate_bookings", "get_accounts"]
+CORE_TOOLS = ["financial_overview", "search_bookings", "aggregate_bookings", "get_accounts"]  # overview = safety net
 ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any language)
     (re.compile(r"unterhalt|alimente|child support|mantenimento|pension alimentaire", re.I), ["child_support_status"]),
     (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|giornalier)", re.I), ["daily_balance"]),
@@ -510,6 +510,7 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any l
     (re.compile(r"save (chf )?\d+|where could i save|wo (könnte|kann) ich .*sparen|dove (potrei|posso) risparmiare", re.I), ["saving_candidates"]),
     (re.compile(r"(subscription|abo)\w*.*(more expensive|teurer|rincar|plus cher)|(more expensive|teurer|rincar|plus cher).*(subscription|abo)", re.I), ["subscription_price_changes"]),
     (re.compile(r"(answer|antwort|rispond|répond).*(offer|angebot|offerta|offre)|(offer|angebot|offerta|offre).*(15\.? ?dec|15\.? ?dez|15 dic)", re.I), ["mortgage_maturities"]),
+    (re.compile(r"am i saving|saving (something|anything|money)? ?over time|do i (save|put aside)|how am i doing|analysis of my finances|financial (situation|health|overview)|overview of my|spare ich|überblick|wie stehe ich|risparmio qualcosa|come sto|panoramica|est-ce que j'?épargne|aperçu", re.I), ["financial_overview"]),
     (re.compile(r"(make|do|send)\b.{0,15}\bpayments?|pay (my |the )?bills|zahlung(en)? (machen|erfassen|ausführen)|rechnungen (zahlen|bezahlen)|fare (dei |i )?pagament|pagare (le )?fatture|faire (des )?paiements|payer (mes )?factures", re.I), ["payments_overview"]),
     (re.compile(r"\b(targets?|goals?|ziele?|sparziel|obiettiv\w*|objectifs?)\b", re.I), ["savings_goals_status"]),
     (re.compile(r"saron.*(rate|zins|tasso|taux).*(year|jahr|anni|ans)|interest rate of my saron", re.I), ["saron_rate_history"]),
@@ -741,6 +742,19 @@ async def chat(req: ChatRequest, request: Request) -> dict:
             reply = resp.choices[0].message.content or ""
         except OpenAIError:
             pass
+    if "<|tools_prefix|>" in reply or reply.lstrip().startswith(("[{", "{\"")):
+        reply = ""   # a tool call leaked as text even after the retry
+    if not reply.strip():
+        # last resort: the verdicts the tools computed (exact, already traceable) instead of an empty answer
+        vs = []
+        for src in sources:
+            try:
+                v = json.loads(src).get("verdict") if src.lstrip().startswith("{") else None
+            except ValueError:
+                v = None
+            if v and v not in vs:
+                vs.append(v)
+        reply = " ".join(vs[:3])
     reply = reply.replace("\u202f", " ").replace("\u00a0", " ")
     reply = await enforce_language(reply, lang)
     if not reply.strip():
