@@ -1,0 +1,146 @@
+[
+ {
+  "user": "marco",
+  "q": "How much did I spend at online shops last month?",
+  "s": 2.0,
+  "reply": "You spent CHF 238.90 on online shopping during the month of October 2026. This amount covers all online purchases made between 1 October 2026 and 31 October 2026.",
+  "blocks": [
+   "chart:Shopping by month"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 1.5,
+  "reply": "I found no incoming child support payments (no «Unterhalt»/«Alimente» in the booking texts) for the last three months. Therefore, I cannot confirm that you paid your rent. Please check your own records or contact your landlord for clarification.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 3.2,
+  "reply": "Your monthly spending over the last six months shows a total of CHF 70'300.19, with the largest share going to **Wohnen & Nebenkosten** (CHF 21'464.40, 30.5 %). **Kredite & Leasing** follows at CHF 11'015.20 (15.7 %), while **Lebensmittel** accounts for CHF 9'972.67 (14.2 %). The remaining categories—Steuern & Gebühren, Versicherungen, Shopping, and Other—make up the rest of your expenses.",
+  "blocks": [
+   "chart:Spending 2026-05-01 – 2026-11-01"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Create a widget listing payments due in the next 30 days.",
+  "s": 1.7,
+  "reply": "I'm sorry, but I couldn't retrieve any upcoming payments for the next 30 days. The system returned an error indicating no data was found. Please check your account settings or contact our support team if you need further assistance with your payments.",
+  "blocks": [
+   "table:Upcoming payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much mortgage interest did we pay in 2025? Can I deduct that in my tax return?",
+  "s": 2.0,
+  "reply": "In 2025 you paid CHF 8'673.38 in mortgage interest across three tranches, which you can list in your 2025 tax return under debt interest (Schuldzinsen) in the Schuldenverzeichnis (Form 355) and then transfer the total to Form 300, Ziffer 12. The amortisation of CHF 5'000.00 is not interest and therefore not deductible. Your bank’s interest statement serves as the supporting evidence.",
+  "blocks": [
+   "table:Mortgage interest paid 2025"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Show me the interest rate of my SARON mortgage over the last 3 years.",
+  "s": 2.1,
+  "reply": "Your SARON mortgage rate has decreased significantly over the last three years, from a high of 2.50 % in Q4 2023 to the current 0.80 % in Q3 2026. The quarterly interest paid on your mortgage has dropped from CHF 796.88 in Q4 2023 to CHF 227.50 in Q3 2026. The rate is now fixed at 0.80 % plus a bank margin of 0.80 % for the next quarters.",
+  "blocks": [
+   "chart:SARON mortgage: rate charged per quarter",
+   "table:SARON mortgage per quarter"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "When does my next mortgage tranche mature, and what do I have to decide?",
+  "s": 2.7,
+  "reply": "Your next mortgage tranche, the Festhypothek 8 Jahre 0880-4471.02 of CHF 350'000.00 at 0.95 %, matures on 31 March 2027. You must decide by 15 December 2026 (18 days from today). The bank’s renewal offer was sent on 5 November 2026. If you do not decide, the tranche will automatically convert into a SARON mortgage. You can renew it as a fixed‑rate mortgage, switch to a SARON mortgage, repay part or all of it at maturity, or combine these options. For personal advice, contact your advisor Thomas Wyss at +41 44 555 02 40.",
+  "blocks": [
+   "table:Your mortgage tranches by maturity"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "What would happen to our costs if SARON went up by 1 %?",
+  "s": 1.9,
+  "reply": "Your SARON mortgage interest would increase by CHF 1'125.00 per year (or CHF 281.25 per quarter) if SARON rose by 1 percentage point. The fixed‑rate tranche maturing on 31 March 2027 would add CHF 3'500.00 per year to its interest if it were moved to SARON. This scenario is a what‑if analysis, not a forecast, and does not recommend any specific product.",
+  "blocks": [
+   "table:What if SARON rises by 1 %-point"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much do we spend on the house per year, including interest, amortisation and maintenance?",
+  "s": 4.1,
+  "reply": "Based on your account activity, the total annual house costs for 2024 were CHF 22'485.25, including mortgage interest CHF 10'150.26, amortisation CHF 5'000.00, maintenance CHF 3'009.80, insurance and fees CHF 2'394.71, and energy CHF 1'930.48. For 2025, the total was CHF 22'298.01, with mortgage interest CHF 8'673.38, amortisation CHF 5'000.00, maintenance CHF 3'860.45, insurance and fees CHF 2'401.73, and energy CHF 2'362.45. As of today, 2026 has already accumulated CHF 35'382.45, with maintenance costs alone reaching CHF 20'740.50. The largest single repair payment this year was CHF 10'640.00 on 31 August for a facade renovation.",
+  "blocks": [
+   "table:What the house costs per year",
+   "chart:House costs per year"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much do we owe in total, including the car lease?",
+  "s": 1.8,
+  "reply": "You currently owe a total of CHF 871'791.00, broken down as follows: CHF 862'500.00 on three mortgage tranches with ti&m Demo Bank AG and CHF 9'291.00 on a car lease with Seeblick Auto‑Leasing AG. The car lease consists of 19 remaining instalments of CHF 489.00 each. No other loans, leases or instalment contracts were found in your account data.",
+  "blocks": [
+   "table:What you owe"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Is our house savings account enough for the next bigger repair?",
+  "s": 2.5,
+  "reply": "Your Sparkonto Haus currently holds CHF 19'350.30, which is CHF 649.70 below your set minimum reserve of CHF 20'000.00. It would cover smaller repairs like the dishwasher replacement (CHF 1'849.00) or boiler repair (CHF 1'268.40), but a larger project such as the façade renovation (CHF 18'640.00) would leave only CHF 710.30 in the account. Your monthly standing order adds CHF 900.00, but regular house bills of CHF 4'187.57 are also paid from this account.",
+  "blocks": [
+   "kpi:Sparkonto Haus",
+   "table:Bigger repairs in the past"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ }
+]
