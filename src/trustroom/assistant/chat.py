@@ -25,7 +25,7 @@ from . import guardrails as G, periods
 from .timing import stage
 from .timing import begin as begin_timings
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
-from .output import apply_answer_conventions, checked_blocks, guard, output_allowed, swiss_thousands
+from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX, REFINE_RX,
     enforce_refine, preview_previous, refine_category, refine_context,
@@ -33,17 +33,6 @@ from .refinement import (
 from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
 
 
-# sentences that SUGGEST new credit are dropped; describing the customer's existing contract («the financing costs
-# CHF 172.20 in interest», section «Finanzierung») is not a suggestion and stays
-_SUGGEST = r"(consider|could|might|option|options|new|apply|take|get|use|look into|erwägen|könnten|neue[nr]?|beantragen|aufnehmen|considera|potrebbe|nuov[oa]|envisager|pourriez|nouveau)"
-NO_CREDIT = re.compile(r"funding options|finance it|take (out )?a loan|personal loan|borrow|credit (line|card limit)|overdraft|"
-                       + _SUGGEST + r".{0,25}(financing|finanzierung|finanziament\w*|financement|loan|kredit|prestito|crédit)|"
-                       r"(financing|finanzierung|finanziament\w*|financement) (option|möglichkeit|opzion|possibilit)\w*|"
-                       r"kredit aufnehmen|privatkredit|ausleihen|prendere in prestito|emprunt", re.I)
-DONE_CLAIM = re.compile(r"\b(has|have|was|were) been (removed|deleted|cancell?ed|stopped|changed|executed|paid|transferred|sent|booked)|"
-                        r"\bI (have |'ve )?(removed|deleted|cancell?ed|stopped|executed|paid|transferred|sent)\b|is no longer active|"
-                        r"wurde (gelöscht|storniert|ausgeführt|bezahlt|überwiesen)|ist (gelöscht|storniert)|habe .{0,20}(gelöscht|bezahlt|überwiesen)|"
-                        r"è stat[oa] (eliminat|cancellat|eseguit|pagat)|ho (eliminato|cancellato|pagato)|a été (supprimé|annulé|exécuté|payé)|j'ai (supprimé|annulé|payé)", re.I)
 WHAT_IF = re.compile(r"\b(what (would|will) happen|what if|if .{0,30}(went|goes|rose|rises|fell|falls|increase[sd]?|decrease[sd]?) (up|down|by)|"
                      r"was wäre wenn|was passiert,? wenn|wenn .{0,30}(steig|fäll)\w*|cosa succede(rebbe)? se|se .{0,30}(sal|scend)\w*|"
                      r"que se passe(rait)?-il si|si .{0,30}(mont|baiss)\w*)\b.{0,60}(\d|percent|prozent|per ?cent|%)", re.I)
@@ -320,6 +309,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     bank_notes: list[dict] = []   # «must_mention» of banking tools (e.g. where to get help when child support is late)
     blocks: list[dict] = []
     made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
+    code_text = False   # True when the text shown is written by code (a tool verdict, fixed text), not by the model
     reply = ""  # if the model keeps calling tools until MAX_ROUNDS, the wording is asked for below without tools
     # multi-part questions («…interest in 2025, and when does my next tranche mature?»): run each clearly
     # requested tool in code first, so no part is answered from a guess
@@ -490,6 +480,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             if v and v not in vs:
                 vs.append(v)
         reply = " ".join(vs[:3])
+        code_text = bool(reply.strip())
     if pick_item:   # «the first one»: answer with the item the tool picked, not a repeat of the previous answer
         for src in sources:
             try:
@@ -498,6 +489,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                 v = None
             if isinstance(v, str):
                 reply = v
+                code_text = True
                 break
     if DONE_CLAIM.search(reply):
         # the assistant never executes anything: a sentence claiming it did is replaced by the tool's own wording
@@ -560,6 +552,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         # «do I have enough money to go to Japan?» without a cost: the tool's own question for the amount, never a
         # model sentence about «CHF 0.00 additional»
         reply = asks[0]
+        code_text = True
     notes_added = []
     for r_ in bank_notes:
         note = r_["must_mention"]
@@ -572,12 +565,20 @@ async def chat_turn(req: ChatRequest) -> dict:
             reply = re.sub(r"\b" + re.escape(acc["account_id"]) + r"\b", acc["name"], reply)
     reply = apply_answer_conventions(reply, last_user, lang, sources)
     reply = G.redact(reply.replace("\u202f", " ").replace("\u00a0", " "))
+    before_lang = reply
     reply = G.redact(await enforce_language(reply, lang))
+    if reply != G.redact(before_lang):
+        code_text = False   # translated by the 8B: model wording now, reviewed like any model answer
     if not reply.strip():
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
+        code_text = True
     text, bad = guard(reply, sources)
-    with stage("reviewer"):
-        reviewed = await output_allowed(last_user, text, lang)
+    review = "model" if review_needed(text, led, code_text=code_text, blocked_numbers=bad, from_document=bool(att)) else "skipped"
+    if review == "model":
+        with stage("reviewer"):
+            reviewed = await output_allowed(last_user, text, lang)
+    else:
+        reviewed = True
     if not reviewed:
         # Use verdicts recorded at tool execution. Drafts, conversation text and raw OCR never supply fallback wording.
         fallback = " ".join(list(dict.fromkeys(bank_verdicts))[:2])
@@ -633,7 +634,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             store.add_artifact(cid, "chart", b.get("title"), b.get("id"), conversation_id=conv)
     return {"reply": text, "conversation_id": conv, "blocks": blocks, "guard": {"ok": not bad and reviewed, "blocked_numbers": bad},
             "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": is_refine,
-            "model": LLM_NAME, "seconds": round(time.time() - t0, 1)}
+            "model": LLM_NAME, "seconds": round(time.time() - t0, 1), "review": review}
 
 def advisor_block(led: Ledger, lang: str, question: str) -> dict:
     """«Bring in an advisor»: the customer's personal contact from GET /customer (advisor). The e-banking has no
