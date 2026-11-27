@@ -20,7 +20,7 @@ LABELS = {"good": "Good answer", "bad": "Bad answer", "terrible": "Terribly bad 
 
 def load(path: Path) -> list[dict]:
     text = path.read_text(encoding="utf-8")
-    if text.lstrip().startswith("{") and '"feedback"' in text[:2000]:
+    if text.lstrip().startswith("{") and '"exported_at"' in text[:2000]:
         try:
             return json.loads(text).get("feedback", [])   # export download
         except ValueError:
