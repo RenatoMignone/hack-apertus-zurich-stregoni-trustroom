@@ -1,0 +1,94 @@
+"""TrustRoom speech-to-text service (self-hosted, open weights).
+
+POST /transcribe  (multipart field `audio`: webm/opus, mp4/aac, wav, ...)
+  -> {"text": str, "language": "de"|"en"|"it"|"fr", "seconds": float}
+GET  /health
+
+Model: Whisper large-v3-turbo via faster-whisper (CTranslate2, fp16, CUDA).
+Audio is decoded with ffmpeg to 16 kHz mono PCM in memory; the upload is held in a
+temp file only for the duration of the request and deleted afterwards.
+Bind to 127.0.0.1 only (see serve_stt.sh).
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import subprocess
+import tempfile
+import time
+
+import numpy as np
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from faster_whisper import WhisperModel
+
+MODEL = os.environ.get("STT_MODEL", "mobiuslabsgmbh/faster-whisper-large-v3-turbo")
+CACHE = os.environ.get("STT_CACHE", os.path.expanduser("~/bench/stt-cache"))
+DEVICE = os.environ.get("STT_DEVICE", "cuda")
+COMPUTE = os.environ.get("STT_COMPUTE", "float16")
+ALLOWED = ("de", "en", "it", "fr")
+MAX_BYTES = 25 * 1024 * 1024
+SR = 16000
+
+app = FastAPI(title="trustroom-stt")
+model = WhisperModel(MODEL, device=DEVICE, compute_type=COMPUTE, download_root=CACHE)
+lock = asyncio.Lock()  # one transcription at a time on the shared GPU
+
+
+def decode(path: str) -> np.ndarray:
+    p = subprocess.run(
+        ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", path,
+         "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
+        capture_output=True, timeout=60,
+    )
+    if p.returncode != 0 or not p.stdout:
+        raise HTTPException(400, f"cannot decode audio: {p.stderr.decode(errors='ignore')[-300:]}")
+    return np.frombuffer(p.stdout, np.int16).astype(np.float32) / 32768.0
+
+
+def pick_language(audio: np.ndarray) -> str:
+    """Whisper language ID restricted to de/en/it/fr (Swiss users)."""
+    try:
+        _, _, probs = model.detect_language(audio)  # faster-whisper >= 1.1
+        scores = {lang: p for lang, p in probs if lang in ALLOWED}
+        if scores:
+            return max(scores, key=scores.get)
+    except Exception:
+        pass
+    return "de"
+
+
+def run(audio: np.ndarray) -> tuple[str, str]:
+    lang = pick_language(audio)
+    segs, _ = model.transcribe(audio, language=lang, beam_size=5, vad_filter=True,
+                               condition_on_previous_text=False)
+    return " ".join(s.text.strip() for s in segs).strip(), lang
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"ok": True, "model": MODEL, "device": DEVICE, "compute": COMPUTE}
+
+
+@app.post("/transcribe")
+async def transcribe(audio: UploadFile = File(...)) -> dict:
+    data = await audio.read()
+    if not data:
+        raise HTTPException(400, "empty audio")
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, "audio too large")
+    t0 = time.perf_counter()
+    fd, path = tempfile.mkstemp(prefix="stt-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        del data
+        pcm = await asyncio.to_thread(decode, path)
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    async with lock:
+        text, lang = await asyncio.to_thread(run, pcm)
+    return {"text": text, "language": lang, "seconds": round(time.perf_counter() - t0, 3),
+            "audio_seconds": round(len(pcm) / SR, 2)}
