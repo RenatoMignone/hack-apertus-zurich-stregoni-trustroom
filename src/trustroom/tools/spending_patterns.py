@@ -202,6 +202,9 @@ def rent_check(led: Ledger, months: int = 3) -> tuple[dict, list[dict]]:
 
 
 # ------------------------------------------------------------------------------------------------ monthly spending
+REFUND_TEXT = re.compile(r"rückerstattung|retoure|gutschrift retour|rückvergütung|remboursement|rimborso|refund", re.I)
+
+
 def monthly_spending(led: Ledger, months: int = 6, date_from: str | None = None, date_to: str | None = None) -> tuple[dict, list[dict]]:
     months = max(2, min(int(months or 6), 36))
     one = date_from[:7] if date_from and date_to and date_from[:7] == date_to[:7] else None   # «last month», «in October»
@@ -209,10 +212,23 @@ def monthly_spending(led: Ledger, months: int = 6, date_from: str | None = None,
         back = (led.today.year - int(one[:4])) * 12 + led.today.month - int(one[5:7])
         months = max(6, min(back, 36)) if back >= 1 else months   # same 6-month window as the chart (same figures)
     r = A.monthly_cashflow(led, months)
-    rows = r["months"]
+    # spending is net of refunds: a shop's credit (card refund, «Gutschrift Retour») or an expense reimbursement
+    # («Spesenrückerstattung») gives back money that was spent, it is not income
+    refund_c: dict[str, int] = defaultdict(int)
+    for e in _ext(led):
+        if e.amount > 0 and e.type not in ("salary", "account_transfer", "securities_sell") and (
+                e.id.startswith("CTX") or REFUND_TEXT.search(f"{e.text} {e.counterparty}")):
+            refund_c[e.date[:7]] += _c(e.amount)
+    # mortgage amortisation leaves the customer (to the bank, not to an own account): counted as spending, shown as
+    # «Mortgage repayment» (team definition in src/eval/ground_truth.py)
+    amort_c: dict[str, int] = defaultdict(int)
+    for e in led.entries:
+        if e.type == "loan_amortisation" and e.amount < 0 and e.own_transfer and e.date <= led.today.isoformat():
+            amort_c[e.date[:7]] += -_c(e.amount)
+    rows = [dict(m, spending=_chf(_c(m["spending"]) - refund_c.get(m["month"], 0) + amort_c.get(m["month"], 0))) for m in r["months"]]
     cur = led.today.strftime("%Y-%m")
     cur_es = [e for e in _ext(led) if e.amount < 0 and e.date[:7] == cur]
-    cur_c = -sum(_c(e.amount) for e in cur_es)
+    cur_c = -sum(_c(e.amount) for e in cur_es) - refund_c.get(cur, 0) + amort_c.get(cur, 0)
     total_c = sum(_c(m["spending"]) for m in rows)
     avg = _chf(total_c // len(rows))
     hi = max(rows, key=lambda m: m["spending"])
