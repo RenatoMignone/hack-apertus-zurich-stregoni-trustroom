@@ -34,7 +34,7 @@ def _code_version() -> str:
     h = hashlib.sha256()
     for f in sorted(Path(__file__).parent.rglob("*.py")):
         if "tests" not in f.parts:
-            h.update(f.read_bytes())
+            h.update(f.read_bytes().replace(b"\r\n", b"\n"))   # same value on Windows (CRLF checkouts)
     return h.hexdigest()[:8]
 
 
