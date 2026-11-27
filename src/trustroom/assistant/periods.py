@@ -15,7 +15,7 @@ MONTHS = {
 LAST_MONTH = r"last month|previous month|letzten monat|vormonat|vergangenen monat|mese scorso|scorso mese|mois dernier|mois passé"
 THIS_MONTH = r"this month|diesen monat|in diesem monat|questo mese|ce mois"
 THIS_YEAR = r"this year|dieses jahr|in diesem jahr|quest'?anno|cette année|cet année"
-LAST_YEAR_WORDS = LAST_YEAR = r"last year|letztes jahr|vergangenen jahr|anno scorso|l'anno scorso|année dernière|l'an dernier"
+LAST_YEAR = r"last year|letztes jahr|vergangenen jahr|anno scorso|l'anno scorso|année dernière|l'an dernier"
 
 
 def _month_end(y: int, m: int) -> dt.date:
@@ -166,33 +166,6 @@ def _single(t: str, today: dt.date) -> tuple[str, str] | None:
         else:
             start = today - dt.timedelta(days=num * (7 if unit == "week" else 1) - 1)
         return start.isoformat(), today.isoformat()
-
-
-QUARTER_LEGIT = re.compile(r"\bq([1-4])\b|\b([1-4])\.?\s*(?:quartal|quarter|trimestre)|\b(first|second|third|fourth|erste[nms]?|zweite[nms]?|dritte[nms]?|vierte[nms]?|"
-                     r"primo|secondo|terzo|quarto|premier|deuxième|troisième|quatrième)\s+(?:quartal|quarter|trimestre)|"
-                     r"\b(this|current|dieses|diesem|laufenden|questo|ce)\s+(?:quartal|quarter|trimestre)|\b([1-4])(?:st|nd|rd|th|er|e|ème)\s+(?:quarter|trimestre)", re.I)
-_QWORD = {"first": 1, "erste": 1, "primo": 1, "premier": 1, "second": 2, "zweite": 2, "secondo": 2, "deuxième": 2,
-          "third": 3, "dritte": 3, "terzo": 3, "troisième": 3, "fourth": 4, "vierte": 4, "quarto": 4, "quatrième": 4}
-
-
-def quarter(text: str, today: dt.date) -> tuple[str, str] | None:
-    """«Q4», «4. Quartal», «fourth quarter», «quarto trimestre», «this quarter» → that quarter of the named (or current) year."""
-    m = QUARTER_LEGIT.search(text or "")
-    if not m:
-        return None
-    if m.group(4):
-        q = (today.month - 1) // 3 + 1
-    else:
-        g = m.group(1) or m.group(2) or m.group(5)
-        q = int(g) if g else _QWORD.get(re.sub(r"[nms]$", "", m.group(3).lower()) if m.group(3).lower().startswith(("erste", "zweite", "dritte", "vierte")) else m.group(3).lower(), 0)
-        if m.group(3) and m.group(3).lower().startswith(("erste", "zweite", "dritte", "vierte")):
-            q = _QWORD.get(m.group(3).lower().rstrip("nms") if not m.group(3).lower().endswith("e") else m.group(3).lower(), 0) or q
-    if not q:
-        return None
-    year = re.search(r"\b(20[12]\d)\b", text or "")
-    y = int(year.group(1)) if year else today.year
-    return f"{y}-{3 * q - 2:02d}-01", _month_end(y, 3 * q).isoformat()
-
     if re.search(LAST_MONTH, t):
         first = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
         return first.isoformat(), _month_end(first.year, first.month).isoformat()
@@ -378,3 +351,30 @@ def period_mismatch(reply: str, ran: list[tuple[str, str]], sources: str) -> str
             continue
         return text
     return None
+
+
+# «Q4», «4. Quartal» … as one period (used by the mortgage payments per period)
+QUARTER_LEGIT = re.compile(r"\bq([1-4])\b|\b([1-4])\.?\s*(?:quartal|quarter|trimestre)|\b(first|second|third|fourth|erste[nms]?|zweite[nms]?|dritte[nms]?|vierte[nms]?|"
+                     r"primo|secondo|terzo|quarto|premier|deuxième|troisième|quatrième)\s+(?:quartal|quarter|trimestre)|"
+                     r"\b(this|current|dieses|diesem|laufenden|questo|ce)\s+(?:quartal|quarter|trimestre)|\b([1-4])(?:st|nd|rd|th|er|e|ème)\s+(?:quarter|trimestre)", re.I)
+_QWORD = {"first": 1, "erste": 1, "primo": 1, "premier": 1, "second": 2, "zweite": 2, "secondo": 2, "deuxième": 2,
+          "third": 3, "dritte": 3, "terzo": 3, "troisième": 3, "fourth": 4, "vierte": 4, "quarto": 4, "quatrième": 4}
+
+
+def quarter(text: str, today: dt.date) -> tuple[str, str] | None:
+    """«Q4», «4. Quartal», «fourth quarter», «quarto trimestre», «this quarter» → that quarter of the named (or current) year."""
+    m = QUARTER_LEGIT.search(text or "")
+    if not m:
+        return None
+    if m.group(4):
+        q = (today.month - 1) // 3 + 1
+    else:
+        g = m.group(1) or m.group(2) or m.group(5)
+        q = int(g) if g else _QWORD.get(re.sub(r"[nms]$", "", m.group(3).lower()) if m.group(3).lower().startswith(("erste", "zweite", "dritte", "vierte")) else m.group(3).lower(), 0)
+        if m.group(3) and m.group(3).lower().startswith(("erste", "zweite", "dritte", "vierte")):
+            q = _QWORD.get(m.group(3).lower().rstrip("nms") if not m.group(3).lower().endswith("e") else m.group(3).lower(), 0) or q
+    if not q:
+        return None
+    year = re.search(r"\b(20[12]\d)\b", text or "")
+    y = int(year.group(1)) if year else today.year
+    return f"{y}-{3 * q - 2:02d}-01", _month_end(y, 3 * q).isoformat()
