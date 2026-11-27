@@ -102,6 +102,21 @@
     padding: 7px 12px; cursor: pointer; text-align: left; line-height: 1.3;
   }
   .chip:hover { background: var(--teal-soft); }
+  /* proactive alerts (calm, computed in code) */
+  .alerts { display: grid; gap: 8px; margin: 0 0 12px; }
+  .alerts:empty { display: none; }
+  .alert { display: block; width: 100%; text-align: left; border: 1px solid var(--line); border-left: 3px solid var(--teal); background: #fff; border-radius: 10px; padding: 8px 11px; cursor: pointer; font: inherit; color: inherit; }
+  .alert.warn { border-left-color: #b7791f; background: var(--amber-soft); }
+  .alert:hover, .alert:focus-visible { border-color: var(--teal-line); outline: none; }
+  .alert b { display: block; font-size: 13px; font-weight: 600; }
+  .alert span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  /* advisor hand-off */
+  .advisor p { margin: 0 0 10px; }
+  .advisor .who { font-weight: 600; }
+  .advisor .contact { display: grid; gap: 4px; margin-top: 8px; font-size: 13px; }
+  .advisor .contact a { color: var(--teal); }
+  .trace .acts { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .pin.live { font-size: 11px; }
   .turn { margin-bottom: 18px; }
   .msg { padding: 10px 13px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 92%; }
   .msg.user { margin-left: auto; width: fit-content; background: var(--teal); color: #fff; border-bottom-right-radius: 4px; }
@@ -142,6 +157,14 @@
   .mic.rec { background: var(--red); color: #fff; animation: pulse 1.2s infinite; }
   .mic.busy { opacity: .6; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(179,38,30,.45); } 100% { box-shadow: 0 0 0 12px rgba(179,38,30,0); } }
+  .clip { background: transparent; color: var(--muted); width: 34px; }
+  .clip:hover { color: var(--teal); }
+  .clip.busy { opacity: .5; cursor: progress; }
+  .attach { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+  .attach:empty { display: none; }
+  .attach span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--teal-soft); color: var(--teal); max-width: 100%; }
+  .attach span b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .attach button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 4px; }
   .composer .hint { font-size: 11px; color: var(--muted); margin: 6px 2px 0; min-height: 16px; }
   footer.foot { font-size: 11px; color: var(--muted); text-align: center; padding: 4px 12px 8px; background: #fff; flex: none; }
   body.wide footer.foot { border-top: 1px solid var(--line); }
@@ -247,12 +270,18 @@
         <div class="welcome" id="welcome">
           <h1 id="hello">Hello</h1>
           <p>Ask me about your money. Every figure I show links back to the transactions it comes from.</p>
+          <div class="alerts" id="alerts" aria-label="Hints"></div>
           <div class="chips" id="chips"></div>
         </div>
         <div id="conversation"></div>
       </div>
       <div class="composer">
+        <div class="attach" id="attach" aria-live="polite"></div>
         <form id="ask">
+          <input type="file" id="fileIn" hidden accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.docx">
+          <button type="button" class="round clip" id="clipBtn" title="Attach a document" aria-label="Attach a document">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>
+          </button>
           <label class="sr" for="question">Your question</label>
           <textarea id="question" rows="1" placeholder="Ask about your money…" autocomplete="off"></textarea>
           <button type="button" class="round mic" id="mic" title="Hold to talk (or hold Space)" aria-label="Hold to talk">
@@ -317,7 +346,7 @@ window.addEventListener("message", (event) => {
     context = payload;
     if (payload.mode) setMode(payload.mode);
     updateWhere();
-    if (context.customer?.first_name !== firstNameBefore) renderWelcome();
+    if (context.customer?.first_name !== firstNameBefore) { renderWelcome(); loadAlerts(); }
   } else if (type === "visibility" && payload?.visible) {
     if (window.matchMedia("(pointer: fine)").matches) $("question").focus();
   }
@@ -736,6 +765,8 @@ function renderBlock(block, container) {
       body.append(drawProposal(spec));
     } else if (kind === "download") {
       body.append(drawDownload(spec));
+    } else if (kind === "advisor") {
+      body.append(drawAdvisor(spec));
     } else {
       body.append(h("div", { class: "sub", text: "This result type cannot be shown here." }));
     }
@@ -754,32 +785,64 @@ function renderBlock(block, container) {
           h("button", { class: "link", type: "button", text: "Show transactions", onclick: () => showBookings(ids) }))
       : h("span", { class: "src none", text: "No transaction reference attached" }));
   } else trace.append(h("span"));
-  if (block.pinnable && kind !== "proposal") trace.append(pinButton(block));
+  if (kind === "advisor") trace.replaceChildren();
+  const acts = h("span", { class: "acts" });
+  if (["chart", "table", "kpi", "forecast"].includes(kind) && !DEMO) acts.append(refineButton(block));
+  if (block.pinnable && kind !== "proposal") { acts.append(pinButton(block)); acts.append(pinButton(block, true)); }
+  else if (block.pinned_widget_id) acts.append(h("span", { class: "pin done", text: block.updated_widget ? "✓ Dashboard widget updated" : (block.live ? "✓ On your dashboard · updates monthly" : "✓ On your dashboard") }));
+  if (acts.childNodes.length) trace.append(acts);
   if (trace.childNodes.length) card.append(trace);
   return card;
 }
 
-const pinned = new Set();
-function pinButton(block) {
+// «Refine»: pre-fill the composer; the backend gets the block id and re-calls its tool with changed arguments
+let pendingRefine = null;
+function refineButton(block) {
+  return h("button", { class: "pin", type: "button", title: "Change this result in your own words, e.g. «as a bar chart», «only restaurants», «last 12 months»", onclick: () => {
+    pendingRefine = block.id || null;
+    q.value = "Refine: "; autosize(); updateSend(); q.focus(); q.setSelectionRange(q.value.length, q.value.length);
+    hint("Say how to change it, e.g. as a bar chart · only restaurants · compare with 2025 · last 12 months.");
+  } }, "✎ Refine");
+}
+
+function drawAdvisor(spec) {
+  const wrap = h("div", { class: "advisor" }, h("p", { text: plain(spec.text || "") }));
+  const contact = h("div", { class: "contact", hidden: true },
+    h("span", { class: "who", text: spec.name || "" }),
+    spec.phone ? h("a", { href: "tel:" + String(spec.phone).replace(/\s+/g, ""), text: "☎ " + spec.phone }) : null,
+    spec.email ? h("a", { href: "mailto:" + spec.email + "?subject=" + encodeURIComponent(spec.subject || "Question") + "&body=" + encodeURIComponent(spec.question || ""), text: "✉ " + spec.email }) : null);
+  const btn = h("button", { class: "primary", type: "button", text: "Bring in an advisor", onclick: () => {
+    // The e-banking has no messages page (panel-context §5): show the personal contact instead of navigating.
+    if (spec.deep_link && safePath(spec.deep_link)) return navigate(spec.deep_link);
+    contact.hidden = false; btn.hidden = true;
+  } });
+  wrap.append(btn, contact, h("div", { class: "safe", text: "Nothing is sent to the bank from here. You decide whether to call or write." }));
+  return wrap;
+}
+
+const pinned = new Map();   // block key → live?
+function pinButton(block, live = false) {
   const key = block.id || JSON.stringify(block.spec);
-  const btn = h("button", { class: "pin", type: "button" });
-  const setDone = () => { btn.className = "pin done"; btn.disabled = true; btn.textContent = "✓ Pinned to your dashboard"; };
-  if (pinned.has(key)) { setDone(); return btn; }
-  btn.append(s("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }, s("path", { d: "M12 17v5M5 17h14l-2-5V4H7v8l-2 5z" })), "Pin to dashboard");
+  const btn = h("button", { class: "pin" + (live ? " live" : ""), type: "button", title: live ? "The widget recomputes itself every month from your newest bookings" : "Saves this result as a widget" });
+  const setDone = () => { btn.className = "pin done"; btn.disabled = true; btn.textContent = live ? "✓ Pinned · updates monthly" : "✓ Pinned to your dashboard"; };
+  if (pinned.has(key)) { if (pinned.get(key) === live) setDone(); else btn.hidden = true; return btn; }
+  if (live) btn.append("↻ Pin · update monthly");
+  else btn.append(s("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }, s("path", { d: "M12 17v5M5 17h14l-2-5V4H7v8l-2 5z" })), "Pin to dashboard");
   btn.addEventListener("click", async () => {
     btn.disabled = true; btn.lastChild.textContent = "Pinning…";
     try {
       if (DEMO) { await new Promise((r) => setTimeout(r, 500)); }
       else {
-        const res = await fetch("/api/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: currentContext(), block }) });
+        const res = await fetch("/api/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: currentContext(), block, live }) });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(body.detail || res.statusText);
         // The protocol has no "reload-dashboard"; "widgets-changed" is its equivalent (§3).
         send("widgets-changed", { dashboard_id: body.dashboard_id || context?.dashboard_id || null });
       }
-      pinned.add(key); setDone(); toast("Pinned to your dashboard");
+      pinned.set(key, live); setDone(); toast(live ? "Pinned · it updates itself every month" : "Pinned to your dashboard");
+      btn.parentElement?.querySelectorAll("button.pin:not(.done)").forEach((o) => { if (o.textContent.includes("Pin")) o.hidden = true; });
     } catch (err) {
-      btn.disabled = false; btn.lastChild.textContent = "Pin to dashboard";
+      btn.disabled = false; btn.lastChild.textContent = live ? "↻ Pin · update monthly" : "Pin to dashboard";
       toast("Could not pin: " + (err.message || "unknown error"));
     }
   });
@@ -819,6 +882,21 @@ function renderWelcome() {
   $("hello").textContent = first ? `Hello ${first}` : "Hello";
   const list = STARTERS[first.toLowerCase()] || STARTERS.default;
   $("chips").replaceChildren(...list.map((q) => h("button", { class: "chip", type: "button", text: q, onclick: () => ask(q) })));
+}
+
+// Proactive hints when the TrustRoom opens (POST /api/alerts, computed in code): calm, max. 3, each asks its question
+let alertsFor = null;
+async function loadAlerts() {
+  const ctx = currentContext();
+  if (DEMO || !ctx.access_token || alertsFor === ctx.access_token) return;
+  alertsFor = ctx.access_token;
+  try {
+    const r = await fetch("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: ctx }) });
+    const body = await r.json();
+    $("alerts").replaceChildren(...(body.alerts || []).map((a) =>
+      h("button", { class: "alert " + (a.level || "info"), type: "button", title: "Ask: " + a.question, onclick: () => ask(a.question) },
+        h("b", { text: a.title }), h("span", { text: a.text }))));
+  } catch (_) { $("alerts").replaceChildren(); }
 }
 
 function renderAll() {
@@ -907,12 +985,20 @@ async function ask(question) {
 async function postChat() {
   let res;
   try {
-    res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, context: currentContext(), conversation_id: window.__trConv || null }) });
+    res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, context: { ...currentContext(), attachments: attachments.map((a) => a.doc_id) }, conversation_id: window.__trConv || null, refine_block_id: takeRefine() }) });
   } catch (_) { throw new Error("The TrustRoom service cannot be reached right now. Please try again in a moment."); }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `The answer could not be prepared (${res.status}).`);
   if (body.conversation_id) window.__trConv = body.conversation_id;
   return body;
+}
+
+function takeRefine() {
+  // only while the question still starts with «Refine»; one use
+  const last = messages.filter((m) => m.role === "user").pop()?.content || "";
+  const id = /^\s*refine\b/i.test(last) ? pendingRefine : null;
+  pendingRefine = null;
+  return id;
 }
 
 // ---------------------------------------------------------------- 8. composer + push-to-talk
@@ -923,6 +1009,36 @@ q.addEventListener("input", () => { autosize(); updateSend(); });
 q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(q.value); } });
 $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask(q.value); });
 $("closeBtn").addEventListener("click", () => send("close"));
+
+// ---------------------------------------------------------------- 8b. attach a document (stored in the e-banking, read by OCR)
+let attachments = [];
+function renderAttach() {
+  $("attach").replaceChildren(...attachments.map((a, i) => {
+    const chip = document.createElement("span");
+    const name = document.createElement("b"); name.textContent = a.filename; name.title = a.filename;
+    const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remove " + a.filename);
+    x.onclick = () => { attachments.splice(i, 1); renderAttach(); };
+    chip.append("📎 ", name, " attached", x);
+    return chip;
+  }));
+}
+$("clipBtn").addEventListener("click", () => { if (!$("clipBtn").classList.contains("busy")) $("fileIn").click(); });
+$("fileIn").addEventListener("change", async () => {
+  const file = $("fileIn").files[0]; $("fileIn").value = "";
+  if (!file) return;
+  const token = currentContext().access_token;
+  if (!token) return hint("Please open the TrustRoom from the e-banking to attach documents.");
+  const fd = new FormData(); fd.append("file", file); fd.append("access_token", token);
+  $("clipBtn").classList.add("busy"); hint("Reading " + file.name + "…");
+  try {
+    const res = await fetch("/api/documents", { method: "POST", body: fd });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Upload failed (${res.status}).`);
+    attachments = [{ doc_id: body.doc_id, filename: body.filename || file.name }];
+    renderAttach(); hint(DEFAULT_HINT); q.focus();
+  } catch (err) { hint(err.message || "The document could not be attached."); }
+  finally { $("clipBtn").classList.remove("busy"); }
+});
 
 const mic = $("mic");
 const hint = (t) => { $("hint").textContent = t; };

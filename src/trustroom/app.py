@@ -34,6 +34,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from finetune import trustroom_lib as L  # noqa: E402
 from trustroom import analytics as A  # noqa: E402
 from trustroom import store  # noqa: E402
+from trustroom import guardrails as G  # noqa: E402
+from trustroom import calls  # noqa: E402
 from trustroom.ledger import BANKING_API_URL, Ledger, forget, ledger_for  # noqa: E402
 
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://127.0.0.1:18020/v1")
@@ -52,6 +54,7 @@ class ChatRequest(BaseModel):
     messages: list[dict]
     context: dict
     conversation_id: int | None = None
+    refine_block_id: str | None = None   # set by the «Refine» button of a result card
 
 
 class CtxRequest(BaseModel):
@@ -62,6 +65,7 @@ class CtxRequest(BaseModel):
 class PinRequest(BaseModel):
     context: dict
     block: dict
+    live: bool = False   # «update monthly»: the e-banking refreshes the widget from /api/widget-data/{key}
 
 
 # ------------------------------------------------------------------------------------------- tools
@@ -174,6 +178,14 @@ def widget_block(led: Ledger, a: dict) -> dict:
     wtype, title = a.get("type", "table"), a.get("title") or "My widget"
     tool, args = a.get("data_tool"), dict(a.get("data_args") or {})
     chart = {"pie_chart": "donut", "bar_chart": "bar", "line_chart": "line"}.get(wtype)
+    if tool == "spending_by_category":
+        # refine «as a bar chart» / «only restaurants» of a category chart: same data through aggregate_bookings,
+        # which honours category, q and group_by (spending_by_category ignores them)
+        tool = "aggregate_bookings"
+        args = {**{k: v for k, v in args.items() if k in ("date_from", "date_to", "q", "category", "group_by", "account_id")}, "direction": "debit"}
+        args.setdefault("group_by", "month" if args.get("category") or args.get("q") else "category")
+        args.setdefault("date_to", led.today.isoformat())
+        args.setdefault("date_from", led.today.replace(day=1).isoformat() if args["group_by"] == "category" else (led.today - dt.timedelta(days=365)).isoformat())
     if tool == "aggregate_bookings":
         args.setdefault("direction", "debit")  # a widget about «spending» shows positive amounts spent
         if chart and (args.get("group_by") in (None, "none")):
@@ -203,6 +215,8 @@ def widget_block(led: Ledger, a: dict) -> dict:
         return {"kind": "table", "title": title, "spec": spec, "booking_ids": [], "pinnable": True, "auto_pin": True, "_result": {"count": res.get("count"), "total": res.get("total")}}
     if bl:
         b = dict(bl[0]); b["title"] = title; b["spec"] = {**b["spec"], "title": title}; b["auto_pin"] = True; b["pinnable"] = True; b["_result"] = _brief_ids(res)
+        if chart and b.get("kind") == "chart" and b["spec"].get("type") in ("bar", "line", "donut") and not (chart == "donut" and any("series" in d for d in b["spec"].get("data", []))):
+            b["spec"]["type"] = chart   # the requested chart type (refine «as a bar chart») wins
         return b
     return {"kind": "table", "title": title, "spec": {"type": "table", "title": title, "columns": [{"key": "k", "label": ""}], "rows": []}, "booking_ids": [], "pinnable": False, "_result": {"error": "no data"}}
 
@@ -270,6 +284,11 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                 "subtitle": f"Left over in total: CHF {r['net_total']:,.2f}".replace(",", "'"),
                                 "footnote": "Transfers between your own accounts are not counted."}})
         return r, blocks
+    if name == "spending_by_category" and (a.get("category") or a.get("q")):
+        # a filtered refine («only restaurants»): per month for that category, via the aggregate path
+        return run_tool(led, "aggregate_bookings", {"date_from": (today - dt.timedelta(days=365)).isoformat(), "date_to": today.isoformat(),
+                                                     **{k: a[k] for k in ("date_from", "date_to", "category", "q") if a.get(k)},
+                                                     "group_by": a.get("group_by") if a.get("group_by") in ("month", "counterparty") else "month", "direction": "debit"})
     if name == "spending_by_category":
         f = a.get("date_from") or today.replace(day=1).isoformat()
         t = a.get("date_to") or today.isoformat()
@@ -423,7 +442,7 @@ def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
 
 # ------------------------------------------------------------------------------------------- chat
 @app.post("/api/chat")
-async def chat(req: ChatRequest) -> dict:
+async def chat(req: ChatRequest, request: Request) -> dict:
     token = req.context.get("access_token")
     if not token:
         raise HTTPException(400, "no access_token in context")
@@ -438,11 +457,28 @@ async def chat(req: ChatRequest) -> dict:
     if conv is None:
         conv = store.new_conversation(cid, last_user[:60])
     store.add_message(conv, "user", last_user, cid=cid)
+    t0 = time.time()
+
+    # 1. INPUT GUARDRAIL — deterministic, before the LLM sees anything
+    decision = G.check(last_user, led, req.context)
+    G.log(decision, cid, last_user)
+    if decision["action"] != "allow":
+        return guardrail_answer(led, cid, conv, decision, last_user, t0)
+
+    # 2. REFINE — the tool call behind the result being refined (Refine button) or the last result of the conversation
+    prev = calls.by_block(cid, req.refine_block_id) if req.refine_block_id else None
+    prevs = [prev] if prev else calls.last_calls(cid, conv, 2)
+    is_refine = bool(req.refine_block_id) or bool(prevs and REFINE_RX.search(last_user))
+    target_widget = next((p for p in prevs if p.get("widget_id")), None) if is_refine else None
+    live_wanted = bool(MONTHLY_RX.search(last_user) and (DASHBOARD_RX.search(last_user) or re.search(r"\bwidget\b", last_user, re.I))) or bool(target_widget and target_widget.get("live_key"))
+
     tools = [{"type": "function", "function": {"name": n, **d}} for n, d in TOOL_DEFS.items()]
-    msgs = [{"role": "system", "content": system_prompt(led, req.context)}, *req.messages[-12:]]
+    cat_hint = refine_category(last_user, strict=not is_refine)
+    msgs = [{"role": "system", "content": system_prompt(led, req.context) + refine_context(prevs, is_refine)
+             + (f"\nThe customer means the category '{cat_hint}': pass category='{cat_hint}'." if cat_hint else "")}, *req.messages[-12:]]
     sources = [m.get("content", "") for m in req.messages if m.get("role") == "user"]
     blocks: list[dict] = []
-    t0 = time.time()
+    made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
     reply = "Sorry, I needed too many steps for that question."
     for _ in range(MAX_ROUNDS):
         try:
@@ -456,14 +492,24 @@ async def chat(req: ChatRequest) -> dict:
         msgs.append({"role": "assistant", "content": m.content or "", "tool_calls": [
             {"id": c.id, "type": "function", "function": {"name": c.function.name, "arguments": c.function.arguments or "{}"}} for c in m.tool_calls]})
         for c in m.tool_calls:
+            args = {}
             try:
                 args = json.loads(c.function.arguments or "{}")
-                res, bl = run_tool(led, c.function.name, args)
+                args = enforce_refine(c.function.name, args, prevs[0] if (is_refine and prevs) else None, last_user, cat_hint)
+                # policy & tooling guardrail: arguments may only name this customer's own accounts/loans/cards
+                err = G.check_tool_args(led, c.function.name, args) if c.function.name in TOOL_DEFS else f"unknown tool {c.function.name}"
+                if err:
+                    G.log({"action": "refuse", "rule": "tool-scope", "reason": err, "lang": decision["lang"]}, cid, f"{c.function.name} {args}", layer="tool")
+                    res, bl = {"error": err}, []
+                else:
+                    res, bl = run_tool(led, c.function.name, args)
             except Exception as e:  # tool errors go back to the model as text
                 res, bl = {"error": str(e)[:200]}, []
             for b in bl:
                 b["id"] = uuid.uuid4().hex[:10]
             blocks += bl
+            if "error" not in res:
+                made.append((c.function.name, args, bl))
             brief = L.dumps(_brief_ids(res))
             sources.append(brief)
             msgs.append({"role": "tool", "tool_call_id": c.id, "content": brief[:12000]})
@@ -479,12 +525,38 @@ async def chat(req: ChatRequest) -> dict:
     if not reply.strip():
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
     text, bad = guard(reply, sources)
+    for tool_name, args, bl in made:   # remember which tool call produced which block (refine + live widgets)
+        if bl:
+            for i, b in enumerate(bl):
+                calls.record(cid, conv, tool_name, args, led.today.isoformat(), b, i)
+        else:
+            calls.record(cid, conv, tool_name, args, led.today.isoformat())
+    base = public_base(request)
     for b in blocks:
-        if b.pop("auto_pin", False):
+        auto = b.pop("auto_pin", False)
+        if target_widget and b.get("kind") in ("chart", "table", "kpi", "forecast"):
+            # refine of a pinned widget: update it in place instead of adding a second one
             try:
-                pinned = await pin_block(req.context, b)
+                await update_widget(req.context, b, target_widget, cid, base)
+                b["pinned_widget_id"], b["updated_widget"], b["pinnable"] = target_widget["widget_id"], True, False
+            except Exception as e:
+                b["pin_error"] = str(e)[:120]
+            target_widget = None
+        elif auto:
+            try:
+                pinned = await pin_block(req.context, b, live=live_wanted, base_url=base)
                 b["pinned_widget_id"] = pinned.get("widget_id")
+                b["live"] = pinned.get("live", False)
                 b["pinnable"] = False
+            except Exception as e:
+                b["pin_error"] = str(e)[:120]
+    if (live_wanted or DASHBOARD_RX.search(last_user)) and not is_refine and not any(b.get("pinned_widget_id") for b in blocks):
+        # «put it on my dashboard (and update it monthly)» but the model did not use create_widget: pin the main result
+        b = next((x for x in blocks if x.get("pinnable") and x.get("kind") in ("chart", "table", "kpi", "forecast")), None)
+        if b:
+            try:
+                pinned = await pin_block(req.context, b, live=live_wanted, base_url=base)
+                b["pinned_widget_id"], b["live"], b["pinnable"] = pinned.get("widget_id"), pinned.get("live", False), False
             except Exception as e:
                 b["pin_error"] = str(e)[:120]
     store.add_message(conv, "assistant", text, blocks=blocks, guard={"ok": not bad, "blocked_numbers": bad}, model=LLM_NAME, cid=cid)
@@ -492,26 +564,168 @@ async def chat(req: ChatRequest) -> dict:
         if b["kind"] in ("chart", "forecast", "table", "kpi"):
             store.add_artifact(cid, "chart", b.get("title"), b.get("id"), conversation_id=conv)
     return {"reply": text, "conversation_id": conv, "blocks": blocks, "guard": {"ok": not bad, "blocked_numbers": bad},
+            "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": is_refine,
             "model": LLM_NAME, "seconds": round(time.time() - t0, 1)}
+
+
+REFINE_RX = re.compile(r"^\s*refine\b|\b(instead|as an? (bar|line|pie|donut)|bar chart|line chart|pie chart|donut|as a table|only (the )?\w+|compare|vergleich\w*|"
+                       r"stattdessen|als (balken|linien|torten|tabelle)\w*|nur (die |den )?\w+|invece|solo (i |le )?\w+|come (grafico|tabella)|confronta\w*|"
+                       r"plutôt|seulement|uniquement|compar\w*|en (barres|tableau)|last \d+ months|letzten \d+ monate|ultimi \d+ mesi|derniers \d+ mois)\b", re.I)
+DASHBOARD_RX = re.compile(r"\b(on|to|onto) (my |the )?dashboard|\bpin (it|this)|aufs? (mein )?dashboard|sulla (mia )?dashboard|sur (mon |le )?tableau de bord|add to dashboard", re.I)
+MONTHLY_RX = re.compile(r"\b(update[sd]? (it |itself )?(every month|monthly)|(refresh|recompute)\w* (it )?(every month|monthly)|keep (it )?(up to date|updated)|"
+                        r"monatlich (aktualis|erneuer)\w*|jeden monat (aktualis|erneuer)\w*|aktuell (halten|bleiben)|aggiorn\w* (ogni mese|mensilmente)|"
+                        r"(mis|mettre|met) à jour (chaque mois|mensuellement)|update monthly|live widget)\b", re.I)
+
+
+CAT_WORDS = [  # multilingual words → the fixed category labels of the ledger (trustroom_lib.CATS)
+    ("Restaurant & Ausgang", r"restaurants?|dining|eating out|bars?|ausgang|ristorant\w*|uscite|sorties?"),
+    ("Lebensmittel", r"groceries|grocery|supermarket|food shopping|lebensmittel|einkauf|alimentari|spesa|courses|épicerie"),
+    ("Mobilität", r"transport|mobility|mobilität|travel to work|sbb|car|auto|mobilità|trasporti|transports?"),
+    ("Freizeit & Ferien", r"leisure|holidays?|vacation|freizeit|ferien|tempo libero|vacanze|loisirs|vacances"),
+    ("Abos & Telekom", r"subscriptions?|telecom|abos?|abonnement\w*|abbonament\w*"),
+    ("Gesundheit", r"health|medical|pharmacy|gesundheit|apotheke|salute|farmacia|santé|pharmacie"),
+    ("Shopping", r"shopping|clothes|kleider|vestiti|vêtements"),
+    ("Wohnen & Nebenkosten", r"rent|housing|wohnen|miete|affitto|casa|loyer|logement"),
+    ("Versicherungen", r"insurance|versicherung\w*|assicurazion\w*|assurances?"),
+    ("Kinder & Familie", r"kids|children|childcare|family|kinder|familie|bambini|famiglia|enfants|famille"),
+]
+
+
+SPEND_WORDS = r"(spending|spent|costs?|expenses|ausgaben|kosten|spese|costi|dépenses|frais)"
+
+
+def refine_category(text: str, strict: bool = False) -> str | None:
+    """«only restaurants» → 'Restaurant & Ausgang'. Refine: needs only/nur/solo/seulement/just. New question (strict):
+    the category word must stand right next to a spending word («grocery spending», «Ausgaben für Restaurants»)."""
+    if not strict and not re.search(r"\b(only|just|nur|solo|soltanto|seulement|uniquement|filter)\b", text, re.I):
+        return None
+    for cat, rx in CAT_WORDS:
+        if strict:
+            if re.search(r"\b(" + rx + r")\s+" + SPEND_WORDS + r"\b|\b" + SPEND_WORDS + r"\s+(on|for|für|per|pour|in|im|at)\s+(the\s+|die\s+|den\s+)?(" + rx + r")\b", text, re.I):
+                return cat
+        elif re.search(r"\b(" + rx + r")\b", text, re.I):
+            return cat
+    return None
+
+
+def enforce_refine(name: str, args: dict, prev: dict | None, text: str, cat_hint: str | None) -> dict:
+    """The 8B model sometimes drops part of a refine. What the customer said explicitly is enforced in code:
+    a category filter, staying on «spending» when the previous result was spending, and «compare with <year>»."""
+    if name not in ("create_widget", "aggregate_bookings", "spending_by_category"):
+        return args
+    args = dict(args)
+    tgt = args.setdefault("data_args", {}) if name == "create_widget" else args
+    if cat_hint and not tgt.get("category"):
+        tgt["category"] = cat_hint
+    if prev:
+        pa = prev["args"].get("data_args", prev["args"]) if prev["tool"] == "create_widget" else prev["args"]
+        was_spending = prev["tool"] == "spending_by_category" or pa.get("direction") == "debit" or (prev["tool"] == "create_widget" and pa.get("direction") != "credit")
+        if was_spending and (name == "aggregate_bookings" or tgt is not args) and not tgt.get("direction"):
+            tgt["direction"] = "debit"
+        m = re.search(r"\b(compare|vergleich\w*|confront\w*|compar\w*)\b.{0,25}\b(20\d\d)\b", text, re.I)
+        if m and (pa.get("date_from") or tgt.get("date_from")):
+            year = int(m.group(2))   # base = the period of the result being refined, extended back to the same months of <year>
+            f = dt.date.fromisoformat((pa.get("date_from") or tgt["date_from"])[:10])
+            t = (pa.get("date_to") or tgt.get("date_to") or f.isoformat())[:10]
+            if year < f.year:
+                tgt["date_from"], tgt["date_to"] = f.replace(year=year).isoformat(), t
+                tgt["group_by"] = "month"
+    return args
+
+
+def refine_context(prevs: list[dict], is_refine: bool) -> str:
+    """The previous tool call(s) of this conversation, so a follow-up can re-call the tool with changed arguments."""
+    if not prevs:
+        return ""
+    lines = [f"- tool {p['tool']} with args {json.dumps(p['args'], ensure_ascii=False)}" + (" (pinned on the dashboard)" if p.get("widget_id") else "")
+             for p in prevs]
+    return ("\nPrevious result(s) in this conversation, newest first:\n" + "\n".join(lines) + "\n"
+            + ("The customer now wants to REFINE the first one. Call a tool again with the same arguments, changing only what the customer asks: "
+               "another period → change date_from/date_to; a filter (e.g. only restaurants) → add category or q; «compare with 2025» → group_by month over both periods; "
+               "another chart type → create_widget with type bar_chart/line_chart/pie_chart/table and data_tool/data_args from the previous call. "
+               "Do not ask a question back; make the change." if is_refine else
+               "If the customer refers to «it», «that chart» or asks for a change, re-call that tool with modified arguments."))
+
+
+def advisor_block(led: Ledger, lang: str, question: str) -> dict:
+    """«Bring in an advisor»: the customer's personal contact from GET /customer (advisor). The e-banking has no
+    messages route (panel-context §5), so the button reveals phone and e-mail; the customer decides to call or write."""
+    adv = (led.customer or {}).get("advisor") or {}
+    personal = bool(adv.get("name")) and "kein persönlicher" not in adv.get("name", "").lower()
+    txt = {"en": "Your advisor can look at this with you. Nothing is shared until you get in touch yourself.",
+           "de": "Ihre Beraterin oder Ihr Berater schaut das gerne mit Ihnen an. Es wird nichts weitergegeben, bis Sie sich selbst melden.",
+           "it": "Il suo consulente può esaminarlo con lei. Nulla viene condiviso finché non è lei a contattarlo.",
+           "fr": "Votre conseiller peut examiner cela avec vous. Rien n'est transmis tant que vous ne le contactez pas vous-même."}[lang]
+    return {"kind": "advisor", "title": "Your personal contact" if personal else "Advice", "pinnable": False, "booking_ids": [],
+            "spec": {"name": adv.get("name") or "Customer service", "phone": adv.get("phone"), "email": adv.get("email"), "personal": personal,
+                     "text": txt, "subject": "Question from my TrustRoom", "question": (question or "")[:300], "deep_link": None}}
+
+
+def guardrail_answer(led: Ledger, cid: str, conv: int, d: dict, question: str, t0: float) -> dict:
+    """Fixed answer for refuse / redirect / advisor: the LLM is not called."""
+    blocks = [dict(b) for b in d.get("blocks", [])]
+    if d["action"] == "advisor":
+        blocks.append(advisor_block(led, d["lang"], question))
+    for b in blocks:
+        b["id"] = uuid.uuid4().hex[:10]
+    g = {"ok": True, "blocked_numbers": [], "input_guardrail": {k: d[k] for k in ("action", "rule", "reason")}}
+    store.add_message(conv, "assistant", d["reply_text"], blocks=blocks, guard=g, model="guardrail", cid=cid)
+    return {"reply": d["reply_text"], "conversation_id": conv, "blocks": blocks, "guard": {"ok": True, "blocked_numbers": []},
+            "guardrail": {k: d[k] for k in ("action", "rule", "reason", "lang")}, "model": "guardrail (no LLM)",
+            "seconds": round(time.time() - t0, 2)}
+
+
+def public_base(request: Request | None) -> str:
+    """Base URL the customer's browser can reach this service at (for the widget refresh URL)."""
+    return os.getenv("TRUSTROOM_PUBLIC_URL") or (str(request.base_url).rstrip("/") if request else "http://localhost:3001")
 
 
 # ------------------------------------------------------------------------------------------- pin
 @app.post("/api/pin")
-async def pin(req: PinRequest) -> dict:
-    return await pin_block(req.context, req.block)
+async def pin(req: PinRequest, request: Request) -> dict:
+    return await pin_block(req.context, req.block, live=req.live, base_url=public_base(request))
 
 
-async def pin_block(context: dict, b: dict) -> dict:
-    token = context.get("access_token")
-    req = PinRequest(context=context, block=b)
+def widget_custom(b: dict) -> dict:
+    """The `custom` object of a dashboard widget for a result block (declarative spec + booking IDs)."""
     spec = dict(b.get("spec") or {})
     if b.get("kind") == "forecast":
         spec = {k: spec[k] for k in ("type", "title", "currency", "data", "footnote") if k in spec}
     if b.get("kind") not in ("chart", "table", "kpi", "forecast"):
         raise HTTPException(400, "this block cannot be pinned")
-    body = {"type": "custom", "title": b.get("title"),
-            "custom": {"format": "declarative", "created_by": "TrustRoom (Apertus)", "spec": spec,
-                       "source": {"booking_ids": (b.get("booking_ids") or [])[:400]}}}
+    return {"format": "declarative", "created_by": "TrustRoom (Apertus)", "spec": spec,
+            "source": {"booking_ids": (b.get("booking_ids") or [])[:400]}}
+
+
+MONTH_SECONDS = 30 * 24 * 3600
+
+
+async def update_widget(context: dict, b: dict, row: dict, cid: str, base_url: str | None) -> None:
+    """Refine of a pinned result: PATCH the existing widget, keep its refresh URL pointing at the new tool call."""
+    token = context.get("access_token")
+    custom = widget_custom(b)
+    if row.get("live_key"):
+        calls.transfer_live(row, b.get("id"))
+        custom["refresh"] = {"mode": "endpoint", "url": f"{base_url}/api/widget-data/{row['live_key']}", "interval_seconds": MONTH_SECONDS}
+    async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {token}"}, timeout=20) as http:
+        r = await http.patch(f"/dashboards/{row['dashboard_id']}/widgets/{row['widget_id']}", json={"title": b.get("title"), "custom": custom})
+    if r.status_code >= 400:
+        raise HTTPException(r.status_code, r.text[:300])
+    calls.set_widget(cid, b.get("id"), row["widget_id"], row["dashboard_id"])
+    store.remember_widget(cid, "trustroom", b.get("id") or "", row["widget_id"], row["dashboard_id"])
+
+
+async def pin_block(context: dict, b: dict, live: bool = False, base_url: str | None = None) -> dict:
+    token = context.get("access_token")
+    req = PinRequest(context=context, block=b)
+    body = {"type": "custom", "title": b.get("title"), "custom": widget_custom(b)}
+    cid = None
+    if live and b.get("id"):
+        led0 = await ledger_for(token, context.get("today"))
+        cid = store._cid(led0)
+        key = calls.make_live(cid, b["id"], token)
+        if key:   # «update monthly»: the e-banking fetches fresh content from our endpoint
+            body["custom"]["refresh"] = {"mode": "endpoint", "url": f"{base_url or public_base(None)}/api/widget-data/{key}", "interval_seconds": MONTH_SECONDS}
     async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {token}"}, timeout=20) as http:
         dash = req.context.get("dashboard_id")
         if not dash:
@@ -523,10 +737,88 @@ async def pin_block(context: dict, b: dict) -> dict:
     forget(token)
     try:
         led = await ledger_for(token, req.context.get("today"))
-        store.add_artifact(store._cid(led), "widget", b.get("title"), r.json().get("id"), meta={"dashboard_id": dash})
+        cid = store._cid(led)
+        store.add_artifact(cid, "widget", b.get("title"), r.json().get("id"), meta={"dashboard_id": dash, "live": "refresh" in body["custom"]})
+        if b.get("id"):
+            calls.set_widget(cid, b["id"], r.json().get("id"), dash)
     except Exception:
         pass
-    return {"widget_id": r.json().get("id"), "dashboard_id": dash}
+    return {"widget_id": r.json().get("id"), "dashboard_id": dash, "live": "refresh" in body["custom"]}
+
+
+# ------------------------------------------------------------------------------------------- live widgets
+@app.get("/api/widget-data/{key}")
+async def widget_data(key: str) -> JSONResponse:
+    """Refresh endpoint of a pinned «update monthly» widget (custom-widgets.md §6). The e-banking calls it from the
+    browser without a token; the unguessable key identifies one stored tool call. The block is recomputed in code from
+    the customer's current bookings, with the period moved forward by the months elapsed since pinning."""
+    cors = {"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"}
+    row = calls.by_key(key)
+    if not row or not row.get("live_token"):
+        return JSONResponse({"detail": "unknown widget"}, status_code=404, headers=cors)
+    elapsed = dt.datetime.now() - dt.datetime.fromisoformat(row["created_at"])
+    today = (dt.date.fromisoformat(row["today"]) + dt.timedelta(days=max(0, elapsed.days))) if row.get("today") else None
+    try:
+        forget(row["live_token"])
+        led = await ledger_for(row["live_token"], today.isoformat() if today else None)
+        store.apply_overrides(led)
+        args = calls.shift_dates(row["args"], row.get("today"), led.today)
+        _, bl = run_tool(led, row["tool"], args)
+        same = [b for b in bl if b.get("kind") == row.get("block_kind")]
+        b = bl[row["block_index"]] if row.get("block_index") is not None and row["block_index"] < len(bl) else (same[0] if same else None)
+        if not b:
+            raise ValueError("no block")
+        b.pop("_result", None)
+        custom = widget_custom(b)
+    except Exception as e:  # the e-banking then shows the stored version with «Live data unavailable»
+        return JSONResponse({"detail": f"could not recompute: {str(e)[:120]}"}, status_code=502, headers=cors)
+    return JSONResponse({"format": custom["format"], "spec": custom["spec"], "source": custom["source"]}, headers=cors)
+
+
+# ------------------------------------------------------------------------------------------- proactive alerts
+def _ch(n: float) -> str:
+    return f"{float(n):,.2f}".replace(",", "'")
+
+
+@app.post("/api/alerts")
+async def alerts(req: CtxRequest) -> dict:
+    """Up to 3 calm, proactive hints when the TrustRoom opens, computed in code (no LLM): regular income that has not
+    arrived, balance going below zero before the next salary, bills due in the next 7 days."""
+    token = req.context.get("access_token")
+    if not token:
+        raise HTTPException(400, "no access_token in context")
+    led = await ledger_for(token, req.context.get("today"))
+    out = []
+    for m in A.missing_income(led)[:1]:
+        out.append({"id": "missing-income", "level": "info" if m.get("late_but_within_usual_range") else "warn",
+                    "title": f"{m['source']} has not arrived yet",
+                    "text": f"Usually CHF {_ch(m['usual_amount'])} by day {m['usually_by_day']} of the month; last received {m['last_received']}.",
+                    "question": f"Has the payment from {m['source']} arrived this month?", "booking_ids": m.get("ids", [])})
+    try:
+        f = A.liquidity_forecast(led, 45)
+        neg = f.get("first_negative")
+        if neg:
+            out.append({"id": "below-zero", "level": "warn", "title": f"{f['account_name']} may go below zero",
+                        "text": f"With your usual spending, expected around {neg['date']}. A few small steps can help.",
+                        "question": "Will my money last until the next salary?", "booking_ids": f.get("daily_spending_ids", [])[:50]})
+    except Exception:
+        pass
+    t7 = (led.today + dt.timedelta(days=7)).isoformat()
+    due = [u for u in led.upcoming if led.today.isoformat() <= u["due_date"] <= t7]
+    if due:
+        tot = sum(A._c(float(u.get("amount_chf") or u["amount"])) for u in due)
+        out.append({"id": "bills-due", "level": "info", "title": f"{len(due)} payment{'s' if len(due) != 1 else ''} due in the next 7 days",
+                    "text": f"CHF {_ch(A._chf(tot))} in total, next: {due[0]['payee_name']} on {due[0]['due_date']}.",
+                    "question": "Which payments are due in the next 7 days?", "booking_ids": []})
+    return {"alerts": out[:3], "today": led.today.isoformat()}
+
+
+@app.get("/api/guardrail-log")
+async def guardrail_log(request: Request, limit: int = 50) -> dict:
+    """Recent guardrail decisions (for the technical report / demo). Contains questions, so local use only."""
+    if (request.client.host if request.client else "") .split(".")[0] not in ("127", "172", "::1", "localhost"):   # host or docker bridge
+        raise HTTPException(403, "local only")
+    return {"rules": G.RULES_DOC, "decisions": list(G.LOG)[-limit:]}
 
 
 @app.post("/api/conversations")

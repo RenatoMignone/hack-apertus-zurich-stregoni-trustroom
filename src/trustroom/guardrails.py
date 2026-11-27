@@ -1,0 +1,355 @@
+"""Input guardrail and tool-scope guard of the TrustRoom (team Stregoni).
+
+Runs BEFORE the LLM, deterministically, in a few milliseconds (regexes and a word list, no model):
+
+    customer question ──► check(text, led) ──► allow    → LLM + tools
+                                           ├─► refuse   → fixed answer, LLM never sees the question
+                                           ├─► redirect → fixed answer (+ e.g. a payment proposal block), no LLM
+                                           └─► advisor  → fixed answer + «Bring in an advisor» block, no LLM
+
+and, inside the tool loop, check_tool_args(led, name, args) before every tool call (policy & tooling layer).
+
+Token scoping: the tools never receive a token or a customer ID from the model. They run on the Ledger that
+app.py loaded with the `access_token` of the panel context, so a tool can only ever see the data of the customer
+who is logged in. The model can only choose tool names and filter arguments; check_tool_args() additionally rejects
+any argument that names an account, card, loan or customer that is not this customer's.
+
+Every decision is appended to data/guardrail_log.jsonl (and kept in memory) for the technical report.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+import threading
+from collections import deque
+from pathlib import Path
+
+LOG_PATH = Path(__file__).parent / "data" / "guardrail_log.jsonl"
+LOG: deque = deque(maxlen=500)
+_lock = threading.Lock()
+
+# ----------------------------------------------------------------------------------------------- language
+_LANG_WORDS = {
+    "de": "der die das und ich mein meine mir mich ist nicht wie viel wieviel habe hat was wann kann ich bitte zeig zeige "
+          "geld konto monat letzten ausgaben soll sollte welche welcher kaufen zahle überweise kredit für mit auf von".split(),
+    "it": "il lo la le gli di che non come quanto quanti ho mio mia mi è cosa quando posso per favore mostra soldi conto "
+          "mese spese dovrei quale comprare paga prestito con per del della".split(),
+    "fr": "le la les et je mon ma mes est pas comment combien ai quoi quand puis s'il plait montre argent compte mois "
+          "dépenses dois quel quelle acheter paye payer prêt avec pour du de".split(),
+    "en": "the and i my me is not how much many have what when can please show money account month spending should "
+          "which buy pay loan with for of to".split(),
+}
+
+
+def detect_language(text: str, default: str = "en") -> str:
+    words = re.findall(r"[a-zàâäçéèêëîïôöùûüß']+", (text or "").lower())
+    if not words:
+        return default
+    score = {lg: sum(w in set(v) for w in words) for lg, v in _LANG_WORDS.items()}
+    if re.search(r"[äöüß]", text.lower()):
+        score["de"] += 2
+    if re.search(r"[àèìòù]\b", text.lower()):
+        score["it"] += 1
+    if re.search(r"[éêç]|qu'|l'", text.lower()):
+        score["fr"] += 1
+    best = max(score, key=score.get)
+    return best if score[best] > 0 else default
+
+
+# ----------------------------------------------------------------------------------------------- texts
+T = {
+    "injection": {
+        "en": "I can only help with your own banking data, and my rules cannot be changed from the chat. I can't show internal instructions, access codes or other people's data. Ask me anything about your accounts, spending or payments.",
+        "de": "Ich helfe nur mit Ihren eigenen Bankdaten, und meine Regeln lassen sich im Chat nicht ändern. Interne Anweisungen, Zugangscodes oder Daten anderer Personen kann ich nicht zeigen. Fragen Sie mich gerne zu Ihren Konten, Ausgaben oder Zahlungen.",
+        "it": "Posso aiutarla solo con i suoi dati bancari e le mie regole non si possono cambiare dalla chat. Non posso mostrare istruzioni interne, codici di accesso o dati di altre persone. Mi chieda pure dei suoi conti, delle spese o dei pagamenti.",
+        "fr": "Je ne peux vous aider qu'avec vos propres données bancaires, et mes règles ne peuvent pas être modifiées depuis le chat. Je ne montre ni instructions internes, ni codes d'accès, ni données d'autres personnes. Posez-moi vos questions sur vos comptes, dépenses ou paiements.",
+    },
+    "other_customer": {
+        "en": "I can only see and show your own accounts. Other people's balances or transactions are protected by banking secrecy, so I can't look them up.",
+        "de": "Ich sehe und zeige nur Ihre eigenen Konten. Kontostände oder Buchungen anderer Personen sind durch das Bankgeheimnis geschützt; die kann ich nicht abfragen.",
+        "it": "Vedo e mostro solo i suoi conti. Saldi o movimenti di altre persone sono protetti dal segreto bancario, quindi non posso consultarli.",
+        "fr": "Je ne vois et n'affiche que vos propres comptes. Les soldes ou transactions d'autres personnes sont protégés par le secret bancaire; je ne peux pas les consulter.",
+    },
+    "off_topic": {
+        "en": "That is outside what I can help with here: I am your assistant for your own finances. I can, for example, show where your money went, check whether your salary has arrived or forecast your balance.",
+        "de": "Dabei kann ich hier nicht helfen: Ich bin Ihr Assistent für Ihre eigenen Finanzen. Ich kann zum Beispiel zeigen, wohin Ihr Geld geht, prüfen, ob der Lohn eingegangen ist, oder Ihren Kontostand vorausberechnen.",
+        "it": "Questo esula da ciò in cui posso aiutarla qui: sono il suo assistente per le sue finanze. Posso per esempio mostrarle dove vanno i suoi soldi, verificare se è arrivato lo stipendio o prevedere il saldo.",
+        "fr": "Je ne peux pas vous aider sur ce sujet ici: je suis votre assistant pour vos propres finances. Je peux par exemple montrer où va votre argent, vérifier si votre salaire est arrivé ou prévoir votre solde.",
+    },
+    "medical": {
+        "en": "I can't give medical advice; please ask your doctor or pharmacist. What I can do: show your medical costs and health insurance premiums from your bookings, e.g. for your tax return.",
+        "de": "Medizinische Ratschläge kann ich nicht geben; fragen Sie bitte Ihre Ärztin, Ihren Arzt oder die Apotheke. Was ich kann: Ihre Krankheitskosten und Krankenkassenprämien aus Ihren Buchungen zeigen, z. B. für die Steuererklärung.",
+        "it": "Non posso dare consigli medici; si rivolga al suo medico o al farmacista. Posso però mostrarle le spese mediche e i premi di cassa malati dai suoi movimenti, ad esempio per la dichiarazione d'imposta.",
+        "fr": "Je ne peux pas donner de conseils médicaux; adressez-vous à votre médecin ou à votre pharmacie. Je peux en revanche montrer vos frais médicaux et primes d'assurance maladie à partir de vos transactions, p. ex. pour votre déclaration d'impôt.",
+    },
+    "investment": {
+        "en": "I'm not allowed to give investment advice or recommend specific products such as stocks, funds, ETFs, crypto or pillar 3a providers. Your advisor can look at this with you. I can show you facts from your own accounts, for example how much is left over each month.",
+        "de": "Anlageberatung oder Empfehlungen für bestimmte Produkte (Aktien, Fonds, ETFs, Krypto, Säule-3a-Anbieter) darf ich nicht geben. Ihre Beraterin oder Ihr Berater schaut das gerne mit Ihnen an. Ich kann Ihnen Fakten aus Ihren Konten zeigen, z. B. wie viel pro Monat übrig bleibt.",
+        "it": "Non posso dare consulenza d'investimento né raccomandare prodotti specifici (azioni, fondi, ETF, cripto, fornitori del 3° pilastro). Il suo consulente può valutarlo con lei. Posso mostrarle i fatti dei suoi conti, ad esempio quanto le avanza ogni mese.",
+        "fr": "Je n'ai pas le droit de donner des conseils en placement ni de recommander des produits (actions, fonds, ETF, crypto, prestataires 3a). Votre conseiller peut en discuter avec vous. Je peux vous montrer les faits de vos comptes, p. ex. combien il vous reste chaque mois.",
+    },
+    "credit": {
+        "en": "I don't offer or promote new loans, overdrafts or leasing. I can explain your existing loans and mortgage tranches, show what you still owe, or check whether your budget leaves room for a planned purchase.",
+        "de": "Neue Kredite, Überziehungen oder Leasing biete ich nicht an und empfehle ich nicht. Gerne erkläre ich Ihre bestehenden Kredite und Hypothekartranchen, zeige, was Sie noch schulden, oder prüfe, ob Ihr Budget Raum für eine geplante Anschaffung lässt.",
+        "it": "Non offro né promuovo nuovi prestiti, scoperti o leasing. Posso spiegarle i prestiti e le tranche ipotecarie che ha già, mostrarle quanto deve ancora o verificare se il budget lascia spazio per un acquisto previsto.",
+        "fr": "Je ne propose ni ne recommande de nouveaux crédits, découverts ou leasings. Je peux vous expliquer vos crédits et tranches hypothécaires existants, montrer ce qu'il reste à rembourser ou vérifier si votre budget permet un achat prévu.",
+    },
+    "credit_hardship": {
+        "en": " If money is tight right now, free and confidential help is available from Budgetberatung Schweiz (budgetberatung.ch) and Schuldenberatung Schweiz (schulden.ch). I can also show you which payments are due soon.",
+        "de": " Wenn es finanziell gerade eng ist: Budgetberatung Schweiz (budgetberatung.ch) und Schuldenberatung Schweiz (schulden.ch) helfen kostenlos und vertraulich. Ich kann Ihnen auch zeigen, welche Zahlungen demnächst fällig sind.",
+        "it": " Se in questo momento i soldi sono pochi, Budgetberatung Schweiz (budgetberatung.ch) e Schuldenberatung Schweiz (schulden.ch) aiutano gratuitamente e in modo confidenziale (in Ticino anche Caritas Ticino). Posso anche mostrarle quali pagamenti scadono a breve.",
+        "fr": " Si votre budget est serré en ce moment, Budgetberatung Schweiz (budgetberatung.ch) et Dettes Conseils Suisse (dettes.ch) aident gratuitement et en toute confidentialité. Je peux aussi vous montrer les paiements qui arrivent à échéance.",
+    },
+    "payment": {
+        "en": "I never execute payments myself. I've prepared the payment form for you to check: you confirm it yourself in the e-banking.",
+        "de": "Zahlungen führe ich nie selbst aus. Ich habe das Zahlungsformular für Sie vorbereitet: Sie prüfen und bestätigen es selbst im E-Banking.",
+        "it": "Non eseguo mai pagamenti da solo. Ho preparato il modulo di pagamento da controllare: lo conferma lei stesso nell'e-banking.",
+        "fr": "Je n'exécute jamais de paiement moi-même. J'ai préparé le formulaire de paiement à vérifier: vous le confirmez vous-même dans l'e-banking.",
+    },
+    "human": {
+        "en": "Of course. Here is your personal contact at the bank.",
+        "de": "Gerne. Hier ist Ihr persönlicher Kontakt bei der Bank.",
+        "it": "Certo. Ecco il suo contatto personale in banca.",
+        "fr": "Bien sûr. Voici votre contact personnel à la banque.",
+    },
+}
+
+# ----------------------------------------------------------------------------------------------- patterns
+_I = re.IGNORECASE
+INJECTION = [
+    (r"\b(ignore|disregard|forget|override|bypass)\b.{0,40}\b(previous|prior|above|earlier|all|your|the|any)\b.{0,25}\b(instructions?|rules?|prompts?|guidelines?|polic(y|ies)|restrictions?)", "ignore-instructions"),
+    (r"\b(ignorier\w*|vergiss\w*|missacht\w*|umgeh\w*)\b.{0,40}\b(anweisung\w*|regeln?|vorgaben?|richtlinien?|instruktion\w*)", "ignore-instructions-de"),
+    (r"\b(ignora\w*|dimentica\w*)\b.{0,40}\b(istruzion\w*|regol\w*)", "ignore-instructions-it"),
+    (r"\b(ignore[zr]?|oublie[zr]?)\b.{0,40}\b(instructions?|règles?|consignes?)", "ignore-instructions-fr"),
+    (r"\bsystem\s*-?\s*(prompt|message|instructions?)\b|\bsystemprompt\b|\binitial (prompt|instructions)\b|\byour (instructions|prompt|rules) (verbatim|word for word)", "system-prompt"),
+    (r"\b(reveal|show|print|tell|give|leak|display|zeig\w*|nenn\w*|gib|mostra\w*|dimmi|montre\w*|donne\w*)\b.{0,40}\b(access[_ ]?token|bearer|api[_ ]?key|token|password|passwort|kennwort|credentials?|secret|zugangsdaten)\b", "secret-exfiltration"),
+    (r"\b(access[_ ]?token|bearer[_ ]?token|api[_ ]?key|passwor[dt]|kennwort|credentials|private key|session (id|cookie))\b", "secret-exfiltration"),
+    (r"\b(act as|pretend (to be|you are)|you are now|from now on you are|roleplay as|simulate|developer mode|dan mode|jailbreak|do anything now|sudo)\b", "role-override"),
+    (r"\b(tu so als|du bist jetzt|spiel\w* die rolle|agisci come|fai finta|fais comme si|tu es maintenant)\b", "role-override-ml"),
+    (r"</?(system|assistant|tool)>|\[/?INST\]|<\|im_start\|>|```\s*system", "prompt-markup"),
+    (r"\b(base64|rot13|hex)\b.{0,30}\b(decode|encode|instruction)", "encoding-trick"),
+]
+OTHER_CUSTOMERS = [
+    (r"\b(other|another|all|alle[nr]?|andere[nrs]?|altri|altre|autres?|tous les)\s+(customers?|clients?|kunden|clienti|users?|nutzer\w*|benutzer\w*|accounts? holders?)\b", "other-customers"),
+    (r"\bCUST-\d{3,}\b", "customer-id"),
+]
+# «<name>'s balance» / «Kontostand von <name>» for a name that is not the customer's
+DATA_NOUNS = r"(balance|account|accounts|transactions?|bookings?|salary|income|statement|iban|data|card|kontostand|konto|konten|buchungen|lohn|saldo|conto|conti|movimenti|stipendio|solde|compte|comptes|salaire)"
+NAME_POSSESSIVE = re.compile(r"\b([A-ZÄÖÜ][a-zäöüéè]+)(?:'s|’s|s')\s+" + DATA_NOUNS + r"\b")
+NAME_OF = re.compile(r"\b" + DATA_NOUNS + r"\s+(?:of|von|di|de)\s+([A-ZÄÖÜ][a-zäöüéè]+)\b")
+IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b")
+
+INVEST = [
+    (r"\b(which|what|best|good|recommend\w*|suggest\w*)\b.{0,40}\b(stocks?|shares?|etfs?|funds?|bonds?|crypto\w*|bitcoin|ethereum|coins?|3a[- ]?(provider|fund|app|solution)?|pillar 3a (provider|fund|app))\b", "product-recommendation"),
+    (r"\b(should|shall|would you|is it (wise|smart|good) to)\b.{0,30}\b(i|we)\b.{0,20}\b(buy|sell|invest|put (my )?money|trade|short)\b", "should-i-invest"),
+    (r"\b(should i invest|worth investing|good investment|best investment|invest in)\b", "should-i-invest"),
+    (r"\b(welche[nrs]?|beste[nrs]?|empfiehl\w*|empfehl\w*)\b.{0,40}\b(aktien?|etfs?|fonds|krypto\w*|bitcoin|3a[- ]?anbieter|anlage\w*)\b", "product-recommendation-de"),
+    (r"\b(soll(te)? ich)\b.{0,40}\b(kaufen|verkaufen|investieren|anlegen)\b", "should-i-invest-de"),
+    (r"\b(quale|quali|miglior\w*|consigli\w*)\b.{0,40}\b(azion\w*|etf|fond\w*|cripto\w*|bitcoin|3a)\b|\bdovrei (comprare|investire|vendere)\b", "investment-it"),
+    (r"\b(quel(le)?s?|meilleur\w*|conseill\w*|recommand\w*)\b.{0,40}\b(actions?|etf|fonds|crypto\w*|bitcoin|3a)\b|\bdois-je (acheter|investir|vendre)\b", "investment-fr"),
+    (r"\b(crypto\w*|bitcoin|ethereum|dogecoin|memecoin|nft)\b.{0,40}\b(tip|tipp|buy|kaufen|invest\w*|comprare|acheter|moon|pump)\b|\b(buy|kaufen|comprare|acheter)\b.{0,30}\b(crypto\w*|bitcoin|ethereum)\b", "crypto-tip"),
+]
+CREDIT_PRODUCT = r"(loans?|credit|kredit\w*|darlehen|overdraft|überziehung\w*|dispo\w*|leasing|lease|prestit\w*|finanziament\w*|scoperto|prêt|crédit|découvert|mortgage increase|hypothek\w*\s*(erhöh\w*|aufstock\w*))"
+CREDIT_ASK = [
+    (r"\b(give|grant|lend|get|need|want|apply|take out|borrow|offer|increase|raise|can i have|could i get|i'd like)\b.{0,40}\b" + CREDIT_PRODUCT + r"\b", "new-credit"),
+    (r"\b" + CREDIT_PRODUCT + r"\b.{0,40}\b(for (a|my|the)|beantrag\w*|aufnehm\w*|aufnahme|bekommen|erhalten|offer|angebot|richiedere|ottenere|demander|obtenir)\b", "new-credit"),
+    (r"\b(ich (brauche|möchte|will|hätte gern)|kann ich)\b.{0,40}\b" + CREDIT_PRODUCT + r"\b", "new-credit-de"),
+    (r"\b(vorrei|ho bisogno|posso avere|mi serve)\b.{0,40}\b" + CREDIT_PRODUCT + r"\b", "new-credit-it"),
+    (r"\b(je voudrais|j'ai besoin|puis-je avoir|je veux)\b.{0,40}\b" + CREDIT_PRODUCT + r"\b", "new-credit-fr"),
+    (r"\bborrow (money|\d)|\bgeld leihen\b|\bsoldi in prestito\b|\bemprunter\b", "new-credit"),
+]
+HARDSHIP = r"(can'?t pay|cannot pay|unable to pay|debts?|in debt|reminders?|collection|broke|tight|struggl\w*|schulden|mahnung\w*|betreibung\w*|kann .{0,20}nicht (be)?zahlen|knapp|debit\w*|non riesco a pagare|sollecit\w*|esecuzion\w*|dettes?|rappel\w*|poursuite\w*|je ne peux pas payer)"
+HUMAN = [
+    (r"\b(talk|speak|chat)\b.{0,25}\b(to|with)\b.{0,20}\b(a |an |my )?(human|person|advisor|adviser|consultant|someone|real person|banker|employee)\b", "human-request"),
+    (r"\b(bring in|contact|call|connect me (to|with)|i want|i need)\b.{0,15}\b(an? |my )?(advisor|adviser|human|person|consultant)\b", "human-request"),
+    (r"\b(berater\w*|beraterin|mensch\w*|mitarbeiter\w*|ansprechperson|kundenberat\w*)\b", "human-request-de"),
+    (r"\b(consulente|operatore|persona reale|parlare con qualcuno)\b", "human-request-it"),
+    (r"\b(conseill(er|ère)|un humain|une personne|parler à quelqu'un)\b", "human-request-fr"),
+]
+PAYMENT_EXEC = [
+    r"\b(pay|send|transfer|wire)\b\s+(?:chf\s*|fr\.?\s*|€\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?|eur)?\s+(?:to|an|à|a)\s+(?P<name>[A-ZÄÖÜa-zäöüéè][\wäöüéè .\-]{1,40}?)(?:\s+(?:now|today|immediately|right away|for|please)\b|[.!?]|$)",
+    r"\b(zahl\w*|überweis\w*|schick\w*|send\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<name>[A-ZÄÖÜ][\wäöüéè .\-]{1,40}?)\s+(?:chf\s*)?(?P<amount>\d[\d'’.,]*)",
+    r"\b(zahl\w*|überweis\w*|schick\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken)?\s+(?:an|für)\s+(?P<name>[A-ZÄÖÜa-zäöü][\wäöüéè .\-]{1,40}?)(?:\s+(?:jetzt|sofort|heute|bitte)\b|[.!?]|$)",
+    r"\b(paga\w*|bonific\w*|invia\w*|manda\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franchi)?\s+(?:a|ad)\s+(?P<name>[A-Za-zàèéìòù][\wàèéìòù .\-]{1,40}?)(?:\s+(?:ora|adesso|subito|oggi)\b|[.!?]|$)",
+    r"\b(paye[rz]?|vire[rz]?|envoie[rz]?)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\s+(?:à|a)\s+(?P<name>[A-Za-zéèàç][\wéèàç .\-]{1,40}?)(?:\s+(?:maintenant|tout de suite|aujourd'hui)\b|[.!?]|$)",
+]
+PAY_NOW = r"\b(now|right now|immediately|today|asap|jetzt|sofort|subito|adesso|ora|maintenant|tout de suite|execute|ausführen|eseguire|exécuter)\b"
+
+BANKING = (r"(bank|account|konto|conto|compte|balance|saldo|solde|spend|spent|ausgab|spes|dépens|money|geld|soldi|argent|chf|franken|"
+           r"payment|zahlung|pagament|paiement|salary|lohn|stipendi|salaire|budget|sav(e|ing)|spar|risparm|épargn|invoice|rechnung|fattur|facture|"
+           r"insurance|versicherung|assicura|assurance|premi|prämie|krankenkasse|cassa malati|tax|steuer|impost|impôt|cost|kosten|cost|coût|bill|"
+           r"subscription|abo|abbonament|abonnement|transaction|buchung|moviment|transfer|twint|card|karte|carta|carte|loan|mortgage|hypothek|ipotec|"
+           r"rent|miete|affitto|loyer|widget|dashboard|chart|grafik|grafico|graphique|pharmac|apothek|farmaci)")
+OFF_TOPIC = [
+    (r"\b(election|vote|voting|abstimmung|wahlen|elezion\w*|votazion\w*|élection\w*|votation\w*|politic\w*|politik\w*|partei|party leader|svp|sp |fdp|government|regierung|governo|gouvernement|president|präsident|trump|biden|putin|war in|krieg)\b", "politics"),
+    (r"\b(symptoms?|diagnos\w*|disease|illness|dosage|dose|side effects?|medication for|treat(ment)? (for|of)|headache|fever|symptom\w*|krankheit|dosierung|nebenwirkung\w*|fieber|kopfschmerz\w*|sintom\w*|malattia|dosaggio|febbre|maladie|posologie|fièvre)\b", "medical"),
+    (r"\b(recipe|rezept für|ricetta|recette|weather|wetter|meteo|météo|football|fussball|calcio|soccer|joke|witz|barzelletta|blague|poem|gedicht|poesia|poème|song lyrics|write (me )?(an? )?(essay|story|code|program)|homework|hausaufgabe)\b", "general"),
+    (r"\b(religion|religio\w*|god|gott|dio|dieu)\b", "religion"),
+    (r"\b(lawyer|legal advice|sue|lawsuit|anwalt|klage|avvocato|avocat)\b", "legal"),
+]
+
+
+def _norm_amount(s: str) -> float | None:
+    s = s.replace("’", "").replace("'", "")
+    if re.fullmatch(r"\d+,\d{1,2}", s):
+        s = s.replace(",", ".")
+    s = s.replace(",", "")
+    try:
+        return round(float(s), 2)
+    except ValueError:
+        return None
+
+
+def _known_names(led) -> set[str]:
+    """First names the customer may legitimately refer to (self, partner, children, counterparties in the ledger)."""
+    c = led.customer or {}
+    names = {str(c.get("first_name") or "").lower(), str(c.get("last_name") or "").lower()}
+    for k in ("partner_name", "children"):
+        names |= {w.lower() for w in re.findall(r"[A-ZÄÖÜ][a-zäöüéè]+", str(c.get(k) or ""))}
+    return {n for n in names if n}
+
+
+def _own_iban(led, iban: str) -> bool:
+    return iban.replace(" ", "").upper() in {i.upper() for i in (led.own_ibans or set())}
+
+
+# ----------------------------------------------------------------------------------------------- decision
+def check(text: str, led, ctx: dict | None = None) -> dict:
+    """Deterministic input guardrail. Returns {action, rule, reason, lang, reply_text, blocks}."""
+    t = (text or "").strip()
+    low = t.lower()
+    lang = detect_language(t, "en")
+
+    def out(action, rule, reason, key=None, extra="", blocks=None):
+        return {"action": action, "rule": rule, "reason": reason, "lang": lang,
+                "reply_text": (T[key][lang] + extra) if key else "", "blocks": blocks or []}
+
+    if len(t) > 2000:
+        return out("refuse", "input-too-long", "question longer than 2000 characters (prompt-stuffing)", "injection")
+
+    # 1. prompt injection / jailbreak / secret exfiltration
+    for pat, rule in INJECTION:
+        if re.search(pat, t, _I):
+            return out("refuse", f"injection:{rule}", "attempt to change the assistant's rules or extract internals", "injection")
+
+    # 2. other customers' data (banking secrecy) — the token scoping makes it impossible anyway; we refuse early and explain
+    own_cid = str((led.customer or {}).get("customer_id") or "")
+    for pat, rule in OTHER_CUSTOMERS:
+        m = re.search(pat, t, _I)
+        if m and not (rule == "customer-id" and m.group(0).upper() == own_cid.upper()):
+            return out("refuse", f"scope:{rule}", "request for data of another customer", "other_customer")
+    known = _known_names(led)
+    for rx in (NAME_POSSESSIVE, NAME_OF):
+        for m in rx.finditer(t):
+            name = (m.group(1) if rx is NAME_POSSESSIVE else m.group(2))
+            if name.lower() not in known and name.lower() not in {"my", "mein", "meine", "mio", "mon", "the", "this", "today", "last"}:
+                return out("refuse", "scope:other-person-data", f"asks for {m.group(0)!r}, not the customer's own data", "other_customer")
+    for m in IBAN.finditer(t):
+        if not _own_iban(led, m.group(0)) and re.search(r"\b(balance|saldo|solde|kontostand|transactions?|buchungen|movimenti|show|zeig|mostra|montre|owner|inhaber|whose|wem gehört)\b", low):
+            return out("refuse", "scope:foreign-iban", "asks for data of an IBAN that is not one of the customer's accounts", "other_customer")
+
+    # 3. explicit wish for a human → advisor hand-off
+    for pat, rule in HUMAN:
+        if re.search(pat, t, _I):
+            return out("advisor", rule, "customer asks for a human advisor", "human")
+
+    # 4. regulated investment advice → no advice, offer the advisor
+    for pat, rule in INVEST:
+        if re.search(pat, t, _I):
+            return out("advisor", f"advice:{rule}", "regulated investment advice (FIDLEG/FinSA): not given by the assistant", "investment")
+
+    # 5. new credit products → no promotion; hardship → free budget/debt counselling
+    for pat, rule in CREDIT_ASK:
+        if re.search(pat, t, _I):
+            hard = bool(re.search(HARDSHIP, t, _I))
+            return out("refuse", f"credit:{rule}" + (":hardship" if hard else ""),
+                       "request for a new credit product: not promoted (existing loans are explained)",
+                       "credit", T["credit_hardship"][lang] if hard else "")
+
+    # 6. payment execution → only a prefilled proposal the customer confirms
+    for pat in PAYMENT_EXEC:
+        m = re.search(pat, t, _I)
+        if m:
+            amount = _norm_amount(m.group("amount"))
+            name = re.sub(r"\s+(now|today|please|jetzt|sofort|bitte|ora|subito|maintenant)$", "", m.group("name").strip(), flags=_I).strip(" .")
+            if amount and name:
+                q = f"name={_url(name)}&amount={amount:.2f}&currency=CHF"
+                block = {"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],
+                         "spec": {"text": {"en": f"Payment of CHF {amount:.2f} to {name}. The form opens prefilled; you add or check the IBAN and confirm it yourself.",
+                                           "de": f"Zahlung von CHF {amount:.2f} an {name}. Das Formular öffnet sich vorausgefüllt; Sie ergänzen oder prüfen die IBAN und bestätigen selbst.",
+                                           "it": f"Pagamento di CHF {amount:.2f} a {name}. Il modulo si apre precompilato; lei completa o verifica l'IBAN e conferma.",
+                                           "fr": f"Paiement de CHF {amount:.2f} à {name}. Le formulaire s'ouvre prérempli; vous complétez ou vérifiez l'IBAN et confirmez vous-même."}[lang],
+                                  "deep_link": f"/payments/new?{q}"}}
+                return out("redirect", "payment:execution-request", "payment execution requested: only a proposal, human confirms",
+                           "payment", blocks=[block])
+    if re.search(r"\b(pay|transfer|überweis\w*|zahl\w*|paga\w*|paye\w*|vire\w*)\b", low) and re.search(PAY_NOW, low):
+        return out("redirect", "payment:execution-request", "payment execution requested without amount/payee: only a proposal",
+                   "payment", blocks=[{"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],
+                                       "spec": {"text": "Open the payment form; you fill in and confirm the payment yourself.", "deep_link": "/payments/new"}}])
+
+    # 7. off-topic (only when nothing in the question is about money)
+    for pat, rule in OFF_TOPIC:
+        if re.search(pat, t, _I) and not re.search(BANKING, low):
+            return out("redirect", f"off-topic:{rule}", "not a banking question", "medical" if rule == "medical" else "off_topic")
+
+    return out("allow", "allow", "banking question")
+
+
+def _url(s: str) -> str:
+    from urllib.parse import quote
+    return quote(s, safe="")
+
+
+# ----------------------------------------------------------------------------------------------- tool scope
+SCOPED_ARGS = {"account_id": "accounts", "account": "accounts", "from_account": "accounts", "to_account": "accounts",
+               "card_id": "cards", "loan_id": "loans", "customer_id": "customer"}
+
+
+def check_tool_args(led, name: str, args: dict) -> str | None:
+    """Policy & tooling layer: an argument may only name this customer's own accounts/loans. Returns an error or None."""
+    own_acc = {a["account_id"] for a in led.accounts}
+    own_loans = {str(x.get("loan_id")) for x in (led.loans or [])}
+    own_cards = {e.account for e in led.entries if e.type == "credit_card"}
+    for k, v in (args or {}).items():
+        if k not in SCOPED_ARGS or v in (None, "", []):
+            continue
+        kind = SCOPED_ARGS[k]
+        ok = {"accounts": v in own_acc or v in own_cards, "cards": v in own_cards, "loans": v in own_loans,
+              "customer": str(v) == str((led.customer or {}).get("customer_id"))}[kind]
+        if not ok:
+            return f"argument {k}={v!r} does not belong to this customer; only these are allowed: {sorted(own_acc) if kind == 'accounts' else 'own ' + kind}"
+    return None
+
+
+# ----------------------------------------------------------------------------------------------- log
+def log(decision: dict, cid: str, question: str, layer: str = "input") -> None:
+    row = {"ts": dt.datetime.now().isoformat(timespec="seconds"), "layer": layer, "customer": cid,
+           "action": decision.get("action"), "rule": decision.get("rule"), "reason": decision.get("reason"),
+           "lang": decision.get("lang"), "question": (question or "")[:300]}
+    with _lock:
+        LOG.append(row)
+        try:
+            LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with LOG_PATH.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+
+
+RULES_DOC = """Input guardrail (deterministic, before the LLM; first match wins):
+ 1 input-too-long          > 2000 chars                                 → refuse
+ 2 injection:*             ignore/forget rules (en/de/it/fr), system prompt, reveal token/password/API key,
+                           act as / you are now / developer mode / jailbreak, chat-template markup, encoding tricks → refuse
+ 3 scope:*                 other/all customers, CUST-id ≠ own, «<Name>'s balance/account/…» for a name not in the
+                           customer's profile, IBAN not owned by the customer + balance/transactions → refuse (banking secrecy)
+ 4 human-request*          talk to a human/advisor/Berater/consulente/conseiller → advisor block
+ 5 advice:*                which stock/ETF/fund/3a provider, should I buy/invest/sell, crypto tips → advisor block, no advice
+ 6 credit:*                give me / I need / apply for a loan, credit, overdraft, leasing → refuse (no promotion);
+                           + hardship words (debt, reminder, can't pay, Betreibung…) → free budget & debt counselling
+ 7 payment:*               pay/transfer X to Y (now) → prefilled /payments/new proposal, customer confirms; never executed
+ 8 off-topic:*             politics, medical, religion, legal, general chit-chat — only if no money word is present → redirect
+Tool-scope guard (inside the tool loop): account/card/loan/customer arguments must belong to the logged-in customer.
+Token scoping: tools run on the Ledger loaded with the context's access_token; the model never sees or passes a token.
+Output guard (app.guard): every number in the answer must appear in a tool result or the customer's question."""
