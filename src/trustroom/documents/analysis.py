@@ -1,4 +1,4 @@
-"""Chat tool `read_document`: the customer's uploaded document (OCR text stored by documents.py), reduced to what the
+"""Chat tool `read_document`: the customer's uploaded document (OCR text cached by uploads.py), reduced to what the
 question needs, plus deterministic facts parsed in code and cross-checks against the customer's own bookings.
 
 Every amount the model may quote is parsed or computed here (regex on the OCR Markdown), so the output guard
@@ -18,15 +18,21 @@ from __future__ import annotations
 import calendar
 import datetime as dt
 import re
+from contextvars import ContextVar
+from dataclasses import dataclass
+from textwrap import wrap
+
+from trustroom.assistant.guardrails import brief_ids
+from trustroom.banking.core import dumps
+from trustroom.persistence import store
 
 from . import uploads as D
-from trustroom.persistence import store
 
 TOOL_DEFS = {
     "read_document": {
         "description": "Text of a document the customer uploaded or attached (payslip, rental contract, reminder, instalment contract, "
                        "mortgage offer or statement), with its amounts parsed and checked against the customer's bookings. "
-                       "Use doc_id 'latest' for the document just attached. Quote amounts and dates exactly as given.",
+                       "Use doc_id 'latest' only when the customer refers to their most recent upload. Quote amounts and dates exactly as given.",
         "parameters": {"type": "object", "properties": {
             "doc_id": {"type": "string", "description": "document id, or 'latest'"},
             "question": {"type": "string", "description": "the customer's question, to pick the relevant part"},
@@ -36,6 +42,7 @@ TOOL_DEFS = {
 }
 
 EXCERPT_MAX = 2500
+MODEL_EVIDENCE_MAX = 6500
 
 # ------------------------------------------------------------------------------------------- parsing helpers
 MONEY_RE = re.compile(r"^[-+]?\d{1,3}(?:['’]\d{3})*\.\d{2}$|^[-+]?\d+\.\d{2}$")
@@ -146,7 +153,22 @@ DEFAULT_KEYS = {
 
 
 def excerpt(text: str, question: str, dtype: str, limit: int = EXCERPT_MAX) -> str:
-    blocks = [b.strip() for b in re.split(r"\n\s*\n", text) if b.strip()]
+    if len(text) <= limit:
+        return text
+    blocks = []
+    for paragraph in re.split(r"\n\s*\n", text):
+        paragraph = paragraph.strip()
+        if not paragraph:
+            continue
+        if len(paragraph) <= limit:
+            blocks.append(paragraph)
+        else:
+            # OCR often emits one large Markdown table or a run of lines without paragraph breaks.
+            for line in paragraph.splitlines():
+                if len(line) <= limit:
+                    blocks.append(line)
+                else:
+                    blocks.extend(wrap(line, width=min(limit, 650), break_on_hyphens=False))
     q = question.lower()
     keys = set(DEFAULT_KEYS.get(dtype, []))
     for w, extra in SYN.items():
@@ -163,12 +185,12 @@ def excerpt(text: str, question: str, dtype: str, limit: int = EXCERPT_MAX) -> s
         if s <= 0 and keep:
             break
         b = blocks[i]
-        if size + len(b) > limit:
+        sep = 2 if keep else 0
+        if size + sep + len(b) > limit:
             continue
         keep.add(i)
-        size += len(b) + 2
-    out = "\n\n".join(blocks[i] for i in sorted(keep))
-    return out[:limit]
+        size += sep + len(b)
+    return "\n\n".join(blocks[i] for i in sorted(keep))
 
 
 # ------------------------------------------------------------------------------------------- payslip
@@ -580,15 +602,21 @@ def interest(text: str, led, q: str) -> dict:
 
 # ------------------------------------------------------------------------------------------- several documents
 # Questions like «am I covered in Japan?» (policy + travel offer) or «how much of my salary goes to rent?»
-# (payslip + contract) need two documents. read_document() puts every attached document here by type; a check
-# that needs another type takes it from here, else from the customer's most recent stored upload of that type.
-_ATTACHED: dict[str, dict] = {}
-_USED: list[str] = []
+# (payslip + contract) need two documents. Keep the selection and citations local to a single read.
+@dataclass
+class DocumentSelection:
+    by_type: dict[str, dict]
+    used: list[str]
+    selected_only: bool
+
+
+_selection: ContextVar[DocumentSelection | None] = ContextVar("document_selection", default=None)
 
 
 def _doc_text(led, dtype: str) -> str | None:
-    d = _ATTACHED.get(dtype)
-    if not d:
+    selection = _selection.get()
+    d = selection.by_type.get(dtype) if selection else None
+    if not d and (not selection or not selection.selected_only):
         try:
             D._ensure()
             r = store._q("SELECT * FROM document_texts WHERE customer_id=? AND doc_type=? ORDER BY created_at DESC, rowid DESC LIMIT 1",
@@ -596,8 +624,8 @@ def _doc_text(led, dtype: str) -> str | None:
             d = r[0] if r else None
         except Exception:
             d = None
-    if d and d["filename"] not in _USED:
-        _USED.append(d["filename"])
+    if d and selection and d["filename"] not in selection.used:
+        selection.used.append(d["filename"])
     return d["text"] if d else None
 
 
@@ -1222,7 +1250,7 @@ def _block(title: str, rows_: list[dict], entries: list) -> dict:
 def read_document(led, doc_id: str | None, question: str = "", doc_ids: list | None = None) -> tuple[dict, list[dict]]:
     cid = store._cid(led)
     docs = []
-    for i in (doc_ids or [doc_id])[:4]:
+    for i in (doc_ids or [doc_id])[:D.MAX_ATTACHMENTS]:
         d = D.get(cid, i, exact=bool(doc_ids))
         if doc_ids and not d:
             return {"error": "A selected document is unavailable. Ask the customer to attach it again."}, []
@@ -1237,30 +1265,56 @@ def read_document(led, doc_id: str | None, question: str = "", doc_ids: list | N
     res = {"doc_id": doc["doc_id"], "document": doc["filename"], "type": D.LABEL.get(doc["doc_type"], "Document")}
     blocks = []
     fn = CHECKS.get(doc["doc_type"])
-    _ATTACHED.clear()
-    _ATTACHED.update({d["doc_type"]: d for d in docs})
-    _USED.clear()
-    _USED.append(doc["filename"])
+    selection = DocumentSelection({d["doc_type"]: d for d in docs}, [doc["filename"]], bool(doc_ids))
     if fn:
+        token = _selection.set(selection)
         try:
             out = fn(doc["text"], led, q)
             table = out.pop("_table", None)
             res.update({k: v for k, v in out.items() if v not in (None, [], {})})
             if table and table[1]:
                 blocks.append(_block(table[0], table[1], table[2]))
-        except Exception as e:  # parsing must never kill the answer: fall back to text
-            res["parse_error"] = str(e)[:120]
-    if len(_USED) > 1 or len(docs) > 1:
-        res["documents_used"] = list(dict.fromkeys(_USED + [d["filename"] for d in docs]))
-    _ATTACHED.clear()
-    room = EXCERPT_MAX if not fn else (1600 if len(docs) == 1 else 1000)
+        except Exception:  # parsing must never kill the answer: fall back to text
+            res["parse_error"] = "This document could not be checked against the banking data."
+        finally:
+            _selection.reset(token)
+    if len(selection.used) > 1 or len(docs) > 1:
+        res["documents_used"] = list(dict.fromkeys(selection.used + [d["filename"] for d in docs]))
+    room = EXCERPT_MAX if len(docs) == 1 else 1600
     res["excerpt"] = excerpt(doc["text"], q, doc["doc_type"], room)
     for d in docs:
         if d is not doc:
-            res.setdefault("other_excerpts", {})[d["filename"]] = excerpt(d["text"], q, d["doc_type"], 600)
+            res.setdefault("other_excerpts", []).append({"doc_id": d["doc_id"], "document": d["filename"],
+                                                        "excerpt": excerpt(d["text"], q, d["doc_type"], 600)})
     if doc["chars_total"] > len(res["excerpt"]):
         res["excerpt_note"] = "Only the relevant part of the document is shown."
     return res, blocks
+
+
+def model_evidence(result: dict) -> str:
+    """Fit selected OCR excerpts and available banking checks into the model's context."""
+    safe = brief_ids(result)
+    evidence = {key: safe[key] for key in ("doc_id", "document", "type", "excerpt", "other_excerpts", "excerpt_note")
+                if key in safe}
+    if safe.get("verdict"):
+        evidence["verdict"] = safe["verdict"][:1000]
+    excerpt_sources = [evidence, *evidence.get("other_excerpts", [])]
+    for source in excerpt_sources:
+        if "document" in source:
+            source["document"] = source["document"][:180]
+    # Escaped quotes and controls can make the serialized JSON longer than the extracted text.
+    while len(dumps(evidence)) > MODEL_EVIDENCE_MAX:
+        source = max(excerpt_sources, key=lambda item: len(item.get("excerpt", "")))
+        source["excerpt"] = source["excerpt"][:len(source["excerpt"]) // 2]
+        evidence["excerpt_note"] = "Only the relevant part of the document is shown."
+    if safe.get("documents_used"):
+        safe["documents_used"] = [name[:180] for name in safe["documents_used"]]
+    for key in ("documents_used", "facts", "check", "checks", "all_checks_ok", "notes", "note", "budget", "error", "parse_error"):
+        if key in safe:
+            candidate = {**evidence, key: safe[key]}
+            if len(dumps(candidate)) <= MODEL_EVIDENCE_MAX:
+                evidence = candidate
+    return dumps(evidence)
 
 
 def run(led, name: str, args: dict) -> tuple[dict, list[dict]]:

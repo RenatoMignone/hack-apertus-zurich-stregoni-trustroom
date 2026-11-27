@@ -27,10 +27,16 @@ Model settings: copy `.env.example` to `.env` (gateway or our fine-tuned 8B).
 | [`assistant/`](assistant/) | `chat.py` runs a turn. `routing.py` classifies scope and selects tools, `guardrails.py` checks input and redacts model-bound data, `output.py` checks replies, and `refinement.py` handles follow-ups. |
 | [`tools/`](tools/README.md) | Tool catalogue, argument validation, execution, and banking features grouped by task. |
 | [`banking/`](banking/) | Token-scoped ledger from the banking API, transaction categorization, and reusable calculations. |
-| [`documents/`](documents/) | `uploads.py` saves documents to the bank and sends them to ti&m OCR. `analysis.py` reads the selected documents and checks figures against bookings. |
+| [`documents/`](documents/) | `uploads.py` reads documents with ti&m OCR and saves the originals to the bank. `analysis.py` selects relevant excerpts and checks supported figures against bookings. |
 | [`tax/`](tax/) | Dossier, PDF and eCH-0196 exports. The form mapping and official schemas live with the code that uses them. |
 | [`persistence/`](persistence/) | SQLite for conversations, artifacts, goals, category overrides, and tool calls. Local data lives in `trustroom/data/`. |
 | [`web/`](web/) | Bank session checks, dashboard confirmation and refresh, alerts, conversation history, voice proxy, and the embedded [frontend](web/static/index.html). |
 | [`tests/`](tests/) | Unit and guardrail regression tests using synthetic fixtures. |
 
 For a chat turn, start at [`assistant/chat.py`](assistant/chat.py) and follow the call to [`tools/execution.py`](tools/execution.py). Dashboard writes start at [`web/widgets.py`](web/widgets.py) after the customer confirms a preview. The [end-to-end evaluation](../eval/README.md) exercises the same HTTP entry points.
+
+## Attach evidence to a question
+
+Use the paperclip to add up to four PDFs, images (PNG, JPEG, TIFF, WebP or BMP), or Word documents. Wait for each file to show **text ready** and ask a question, such as “What is the total on this invoice, and did I pay it?” The file chips stay available for follow-up turns in the open chat. Remove a chip to stop sending its excerpts on later turns. The original stays in the customer's e-banking documents.
+
+OCR runs in ti&m's local container. The model receives relevant Markdown excerpts as untrusted evidence alongside any banking tool results. OCR can miss text in blurry scans, handwriting or QR codes, so verify unclear amounts against the original. [Partner OCR guide](../../starter/docs/ocr.md)

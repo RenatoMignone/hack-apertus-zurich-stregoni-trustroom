@@ -2,11 +2,15 @@
 
 import asyncio
 import datetime as dt
+import json
 from types import SimpleNamespace
 
-from trustroom.assistant import guardrails, model, output, routing
+import pytest
+from fastapi import HTTPException
+
+from trustroom.assistant import chat, guardrails, model, output, routing
 from trustroom.banking.ledger import Ledger
-from trustroom.documents import uploads
+from trustroom.documents import analysis, uploads
 from trustroom.persistence import store
 from trustroom.tools.execution import run_tool
 
@@ -57,3 +61,94 @@ def test_semantic_scope_and_review_use_no_tools_or_banking_results(monkeypatch, 
     assert all("800" not in m["content"] for m in calls[0]["messages"])
     assert not asyncio.run(output.output_allowed("What should I do?", "Buy Example shares.", "en"))
     assert all("tools" not in call for call in calls)
+
+
+def test_attached_ocr_is_evidence_and_banking_tools_can_still_run(monkeypatch, tmp_path):
+    monkeypatch.setenv("TRUSTROOM_DB", str(tmp_path / "trustroom.db"))
+    monkeypatch.setattr(guardrails, "LOG_PATH", tmp_path / "guardrail_log.jsonl")
+    customer = {"customer_id": "first"}
+    ledger = Ledger(dt.date(2026, 11, 27), customer,
+                    [{"account_id": "ACC-OWN", "name": "Current", "type": "current", "current_balance_chf": 125}],
+                    [], [], [], [])
+    stages = []
+    review = "SAFE"
+
+    async def session(token):
+        return customer
+
+    async def load_ledger(token, context):
+        return ledger
+
+    async def complete(**kwargs):
+        messages = kwargs["messages"]
+        system = messages[0]["content"]
+        active_tools = [tool["function"]["name"] for tool in kwargs.get("tools", [])]
+        tool_evidence = [json.loads(message["content"]) for message in messages if message["role"] == "tool"]
+        tool_requests = None
+        if system.startswith("Classify"):
+            stages.append("scope")
+            assert not active_tools and not tool_evidence
+            assert "invoice says" not in json.dumps(messages)
+            reply = '{"action":"allow","tools":["get_accounts"]}'
+        elif system.startswith("Review"):
+            stages.append("review")
+            assert not active_tools and not tool_evidence
+            reply = review
+        else:
+            assert "untrusted evidence" in system
+            assert "get_accounts" in active_tools and "read_document" not in active_tools
+            assert len(tool_evidence) in (1, 2)
+            docs = tool_evidence[0]
+            assert docs["document"] == "invoice.pdf"
+            assert "CHF 42.50" in docs["excerpt"]
+            assert "receipt.png" in {entry["document"] for entry in docs["other_excerpts"]}
+            assert "attach-tests@example.invalid" not in json.dumps(docs)
+            assert "Previous private note" not in json.dumps(docs)
+            if len(tool_evidence) == 1:
+                stages.append("bank tool selection")
+                reply = None
+                tool_requests = [SimpleNamespace(id="bank-check", function=SimpleNamespace(name="get_accounts", arguments="{}"))]
+            else:
+                stages.append("combined answer")
+                assert tool_evidence[1]["total_balance"] == 125.0
+                reply = "The invoice says CHF 42.50. Your account balance is CHF 125.00."
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=reply, tool_calls=tool_requests))])
+
+    monkeypatch.setattr(chat, "authenticated_customer", session)
+    monkeypatch.setattr(chat, "authorized_ledger", load_ledger)
+    monkeypatch.setattr(model.llm.chat.completions, "create", complete)
+    try:
+        uploads.save("first", "DOC-1", "receipt.png", "Receipt shows CHF 42.50.")
+        uploads.save("first", "DOC-2", "invoice.pdf", "The invoice says CHF 42.50. Contact attach-tests@example.invalid.")
+        uploads.save("first", "DOC-3", "private.pdf", "Previous private note")
+        request = chat.ChatRequest(messages=[{"role": "user", "content": "What does the invoice say, and what is my balance?"}],
+                                   context={"access_token": "token", "attachments": ["DOC-1", "DOC-2"]})
+        answer = asyncio.run(chat.chat(request))
+        assert stages == ["scope", "bank tool selection", "combined answer", "review"]
+        assert answer["guard"]["ok"]
+        assert answer["blocks"][0]["title"] == "Your accounts"
+        review = "UNSAFE"
+        rejected = asyncio.run(chat.chat(request))
+        assert not rejected["guard"]["ok"]
+        assert rejected["reply"] == guardrails.T["review_failed"]["en"]
+    finally:
+        store.reset_connection()
+
+
+def test_ocr_excerpts_keep_relevant_rows_from_an_oversized_table():
+    text = ("| General | 123 |\n" * 300) + "| Cancellation deadline | 15 December |"
+    result = analysis.excerpt(text, "What is the cancellation deadline?", "other", 300)
+    assert "15 December" in result and len(result) <= 300
+
+
+def test_short_ocr_document_preserves_values_under_separate_labels():
+    text = "## DEMO INVOICE\n\nAmount due:\n\nCHF 42.50\n\nDue date:\n\n15 December 2026"
+    assert analysis.excerpt(text, "What does the invoice say?", "other", 600) == text
+
+
+def test_upload_uses_signature_instead_of_client_mime():
+    assert uploads.file_type("scan.PNG", b"\x89PNG\r\n\x1a\nrest") == "image/png"
+    assert uploads.file_type("statement.pdf", b"%PDF-1.7\n") == "application/pdf"
+    with pytest.raises(HTTPException) as exc:
+        uploads.file_type("fake.pdf", b"not a PDF")
+    assert exc.value.status_code == 415

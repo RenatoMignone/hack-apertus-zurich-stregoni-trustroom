@@ -14,10 +14,10 @@ from pydantic import BaseModel
 
 from trustroom.banking import core as L
 from trustroom.banking.ledger import Ledger
-from trustroom.documents import uploads
+from trustroom.documents import analysis, uploads
 from trustroom.persistence import calls, store
 from trustroom.tools.execution import run_tool
-from trustroom.tools.registry import PLUGINS, TOOL_DEFS, tool_error
+from trustroom.tools.registry import TOOL_DEFS, tool_error
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
 from . import guardrails as G, periods
@@ -104,10 +104,10 @@ async def chat(req: ChatRequest) -> dict:
             return preview
         return guardrail_answer(identity, cid, conv, scope_reply("clarify", lang), last_user, t0)
 
-    att = req.context.get("attachments") or []
-    if not isinstance(att, list) or len(att) > 4 or any(not isinstance(a, str) or not a for a in att):
+    att = req.context.get("attachments", [])
+    if not isinstance(att, list) or len(att) > uploads.MAX_ATTACHMENTS or any(not isinstance(a, str) or not a for a in att):
         raise HTTPException(400, "Select up to four valid attachments.")
-    if any(not uploads.get(cid, doc_id, exact=True) for doc_id in att):
+    if any(not (uploads.get(cid, doc_id, exact=True) or {}).get("text") for doc_id in att):
         return guardrail_answer(identity, cid, conv, scope_reply("document", lang), last_user, t0)
 
     action, chosen, forced = await route_tools(last_user, prevs, is_refine, history, has_attachment=bool(att))
@@ -118,6 +118,10 @@ async def chat(req: ChatRequest) -> dict:
         G.log(decision, layer="scope")
         return guardrail_answer(identity, cid, conv, decision, last_user, t0)
     led = await authorized_ledger(token, req.context)
+    if att:
+        # The selected files are supplied below. Keep the banking tools available for the customer's question.
+        chosen = [name for name in chosen if name != "read_document"]
+        forced = None
     tools = [{"type": "function", "function": {"name": n, **TOOL_DEFS[n]}} for n in chosen]
     cat_hint = refine_category(last_user, strict=not is_refine)
     msgs = [{"role": "system", "content": system_prompt(led, req.context) + G.redact(refine_context(prevs, is_refine))
@@ -133,7 +137,7 @@ async def chat(req: ChatRequest) -> dict:
     # several questions in one message («…? …?» or «… and also …»): plan each part separately with the 8B
     # (its own routed tools, one call each), so no part is silently dropped
     parts = split_questions(last_user)
-    if len(parts) >= 2 and len(pre) < 2 and not req.context.get("attachments"):
+    if len(parts) >= 2 and len(pre) < 2 and not att:
         pre = []
         for part in parts[:4]:
             try:
@@ -145,7 +149,7 @@ async def chat(req: ChatRequest) -> dict:
     # follow-up that only changes the period («and in September?») or picks an item («the first one»):
     # the same tool as the previous answer, with the period / item resolved in code
     followup = pick_item = False
-    if not pre and prevs and not is_refine and len(last_user.split()) <= 7 and FOLLOW_UP.search(last_user):
+    if not att and not pre and prevs and not is_refine and len(last_user.split()) <= 7 and FOLLOW_UP.search(last_user):
         per = periods.resolve(last_user, led.today)
         p0 = prevs[0]
         props = (TOOL_DEFS.get(p0.get("tool"), {}).get("parameters") or {}).get("properties", {})
@@ -157,7 +161,7 @@ async def chat(req: ChatRequest) -> dict:
             which = "first" if w.startswith(("first", "erst", "prim", "premi")) else "second" if w.startswith(("second", "zweit")) else \
                     "third" if w.startswith("third") else "last"
             pre, followup, pick_item = [(p0["tool"], {**(p0.get("args") or {}), "which": which})], True, True
-    if (len(pre) >= 2 or followup) and not (req.context.get("attachments")):
+    if (len(pre) >= 2 or followup) and not att:
         forced = None
         for i, (tname, targs) in enumerate(pre):
             try:
@@ -174,33 +178,23 @@ async def chat(req: ChatRequest) -> dict:
             msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": cid_, "type": "function", "function": {"name": tname, "arguments": replay_args(tname, json.dumps(targs))}}]},
                      {"role": "tool", "tool_call_id": cid_, "content": brief[:6000]}]
         msgs[0]["content"] += "\nThe question has several parts: answer EVERY part, each with the exact figures and dates from the tool results."
-    # attached document (paperclip): read it in code, as if the model had called read_document, and let the model
-    # answer from it in one call without tools (short prompt, no tool-call loops). Falls back to the normal loop.
-    doc_answered = False
-    if att and "read_document" in PLUGINS:
-        res, bl = run_tool(led, "read_document", {"doc_id": att[-1], "doc_ids": att, "question": last_user})   # all attachments
-        if "error" in res:
+    document_result = {}
+    used_document = False
+    if att:
+        doc_args = {"doc_id": att[-1], "doc_ids": att, "question": last_user}
+        document_result, bl = run_tool(led, "read_document", doc_args)
+        if "error" in document_result:
             return guardrail_answer(led, cid, conv, scope_reply("document", lang), last_user, t0)
         for b in bl:
             b["id"] = uuid.uuid4().hex[:10]
         blocks += bl
-        brief = L.dumps(G.brief_ids(res))
-        sources.append(brief)
+        evidence = analysis.model_evidence(document_result)
+        used_document = True
+        sources.append(evidence)
         msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": "call_doc0", "type": "function", "function": {
-                     "name": "read_document", "arguments": json.dumps({"doc_id": att[-1]})}}]},
-                 {"role": "tool", "tool_call_id": "call_doc0", "content": brief[:12000]}]
-        try:
-            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, temperature=0.2, max_tokens=700)
-            reply = resp.choices[0].message.content or reply
-            doc_answered = bool(resp.choices[0].message.content)
-            if doc_answered and res.get("must_mention") and res.get("must_mention_key", "") not in reply:
-                reply = reply.rstrip() + "\n\n" + res["must_mention"]   # e.g. free debt counselling on a reminder
-            for key, txt in (res.get("must_mention_more") or []) if doc_answered else []:
-                if key.lower() not in reply.lower():   # e.g. «Lina's youth account stays untouched»
-                    reply = reply.rstrip() + "\n\n" + txt
-        except OpenAIError:
-            pass
-    for rnd in range(0 if doc_answered else MAX_ROUNDS):
+                     "name": "read_document", "arguments": replay_args("read_document", L.dumps(doc_args))}}]},
+                 {"role": "tool", "tool_call_id": "call_doc0", "content": evidence}]
+    for rnd in range(MAX_ROUNDS):
         try:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
             resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, tools=tools, temperature=0.2, max_tokens=700, **extra)
@@ -232,7 +226,8 @@ async def chat(req: ChatRequest) -> dict:
             blocks += bl
             if "error" not in res:
                 made.append((c.function.name, args, bl))
-            brief = L.dumps(G.brief_ids(res))
+                used_document = used_document or c.function.name == "read_document"
+            brief = analysis.model_evidence(res) if c.function.name == "read_document" else L.dumps(G.brief_ids(res))
             sources.append(brief)
             msgs.append({"role": "tool", "tool_call_id": c.id, "content": brief[:12000]})
     if not reply.strip() and blocks:
@@ -284,6 +279,11 @@ async def chat(req: ChatRequest) -> dict:
         seen.add(key)
         uniq.append(b)
     blocks[:] = uniq
+    if reply.strip() and document_result.get("must_mention") and document_result.get("must_mention_key", "") not in reply:
+        reply = reply.rstrip() + "\n\n" + document_result["must_mention"]
+    for key, note in document_result.get("must_mention_more", []):
+        if reply.strip() and key.lower() not in reply.lower():
+            reply = reply.rstrip() + "\n\n" + note
     reply = apply_answer_conventions(reply, last_user, lang, sources)
     reply = G.redact(reply.replace("\u202f", " ").replace("\u00a0", " "))
     reply = G.redact(await enforce_language(reply, lang))
@@ -291,11 +291,13 @@ async def chat(req: ChatRequest) -> dict:
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
     text, bad = guard(reply, sources)
     reviewed = await output_allowed(last_user, text, lang)
-    if not reviewed and not bad and not DONE_CLAIM.search(text) and not NO_CREDIT.search(text) and not ADVICE_WORDS.search(text):
+    if not reviewed and not used_document and not bad and not DONE_CLAIM.search(text) and not NO_CREDIT.search(text) and not ADVICE_WORDS.search(text):
         # the 8B reviewer says UNSAFE whenever it is unsure; a text whose every figure is traced to the bookings and that
         # contains no action claim, credit or investment advice is safe by the deterministic checks
         reviewed = True
-    if not reviewed:
+    if not reviewed and used_document:
+        text = G.T["review_failed"][lang]
+    elif not reviewed:
         # the reviewer rejected the model's wording: fall back to the verdicts computed in code by the tools
         # (fixed sentences, no model text); only if there are none, show the generic notice
         vs = []

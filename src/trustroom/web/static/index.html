@@ -312,8 +312,8 @@
       <div class="composer">
         <div class="attach" id="attach" aria-live="polite"></div>
         <form id="ask">
-          <input type="file" id="fileIn" hidden accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.docx">
-          <button type="button" class="round clip" id="clipBtn" title="Attach a document" aria-label="Attach a document">
+          <input type="file" id="fileIn" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.bmp,.docx">
+          <button type="button" class="round clip" id="clipBtn" title="Attach images or documents" aria-label="Attach images or documents">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>
           </button>
           <label class="sr" for="question">Your question</label>
@@ -377,6 +377,7 @@ window.addEventListener("message", (event) => {
   const { type, payload } = event.data;
   if (type === "context" && payload) {
     const firstNameBefore = context?.customer?.first_name;
+    if (context && context.access_token !== payload.access_token) clearAttachments();
     context = payload;
     if (payload.mode) setMode(payload.mode);
     updateWhere();
@@ -1314,6 +1315,7 @@ function scrollToEnd(targetResults) {
 async function ask(question) {
   question = String(question || "").trim();
   if (!question || busy) return;
+  if (uploading) return toast("Wait until the attachments are ready.");
   busy = true;
   $("welcome").hidden = true;
   $("question").value = ""; autosize(); updateSend();
@@ -1364,40 +1366,71 @@ function takeRefine() {
 // ---------------------------------------------------------------- 8. composer + push-to-talk
 const q = $("question");
 function autosize() { if (!q.value) { q.style.height = ""; return; } q.style.height = "auto"; q.style.height = Math.min(120, q.scrollHeight) + "px"; }
-function updateSend() { $("sendBtn").disabled = busy || !q.value.trim(); }
+function updateSend() { $("sendBtn").disabled = busy || uploading || !q.value.trim(); }
 q.addEventListener("input", () => { autosize(); updateSend(); });
 q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(q.value); } });
 $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask(q.value); });
 $("closeBtn").addEventListener("click", () => send("close"));
 
-// ---------------------------------------------------------------- 8b. attach a document (stored in the e-banking, read by OCR)
+// ---------------------------------------------------------------- 8b. attach document evidence to this chat
+const MAX_ATTACHMENTS = 4;
 let attachments = [];
+let uploading = false;
+let attachmentRevision = 0;
+function clearAttachments() {
+  attachmentRevision++;
+  attachments = [];
+  renderAttach();
+}
 function renderAttach() {
   $("attach").replaceChildren(...attachments.map((a, i) => {
     const chip = document.createElement("span");
     const name = document.createElement("b"); name.textContent = a.filename; name.title = a.filename;
     const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remove " + a.filename);
     x.onclick = () => { attachments.splice(i, 1); renderAttach(); };
-    chip.append("📎 ", name, " attached", x);
+    chip.append("📎 ", name, a.truncated ? " · text limit reached" : " · text ready", x);
     return chip;
   }));
 }
-$("clipBtn").addEventListener("click", () => { if (!$("clipBtn").classList.contains("busy")) $("fileIn").click(); });
+$("clipBtn").addEventListener("click", () => { if (!uploading) $("fileIn").click(); });
 $("fileIn").addEventListener("change", async () => {
-  const file = $("fileIn").files[0]; $("fileIn").value = "";
-  if (!file) return;
+  const files = Array.from($("fileIn").files); $("fileIn").value = "";
+  if (uploading || !files.length) return;
+  if (files.length + attachments.length > MAX_ATTACHMENTS) return hint("You can attach up to four files to a chat.");
   const token = currentContext().access_token;
+  const revision = attachmentRevision;
   if (!token) return hint("Please open the TrustRoom from the e-banking to attach documents.");
-  const fd = new FormData(); fd.append("file", file); fd.append("access_token", token);
-  $("clipBtn").classList.add("busy"); hint("Reading " + file.name + "…");
+  uploading = true;
+  $("clipBtn").classList.add("busy");
+  $("clipBtn").setAttribute("aria-busy", "true");
+  updateSend();
+  const failures = [];
   try {
-    const res = await fetch("/api/documents", { method: "POST", body: fd });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Upload failed (${res.status}).`);
-    attachments = [{ doc_id: body.doc_id, filename: body.filename || file.name }];
-    renderAttach(); hint(DEFAULT_HINT); q.focus();
-  } catch (err) { hint(err.message || "The document could not be attached."); }
-  finally { $("clipBtn").classList.remove("busy"); }
+    for (const file of files) {
+      if (attachmentRevision !== revision || currentContext().access_token !== token) return;
+      hint("Reading " + file.name + "…");
+      const fd = new FormData();
+      fd.append("file", file);
+      if (window.__trConv) fd.append("conversation_id", window.__trConv);
+      try {
+        const res = await fetch("/api/documents", { method: "POST", headers: { Authorization: "Bearer " + token }, body: fd });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Upload failed (${res.status}).`);
+        if (attachmentRevision !== revision || currentContext().access_token !== token) return;
+        attachments.push({ doc_id: body.doc_id, filename: body.filename || file.name, truncated: !!body.truncated });
+        renderAttach();
+      } catch (err) {
+        failures.push(file.name + " — " + (err.message || "The document could not be attached."));
+      }
+    }
+    hint(failures.join(" ") || DEFAULT_HINT);
+    q.focus();
+  } finally {
+    uploading = false;
+    $("clipBtn").classList.remove("busy");
+    $("clipBtn").removeAttribute("aria-busy");
+    updateSend();
+  }
 });
 
 const mic = $("mic");
@@ -1522,10 +1555,11 @@ function fmtStamp(v) {
 let loadSeq = 0, histSeq = 0, drawerReturnFocus = null;
 
 function resetConversation() {
-  if (busy) return toast("Please wait until the current answer is ready.");
+  if (busy || uploading) return toast("Wait until the current answer or upload is ready.");
   loadSeq++; // drop a conversation that is still loading
   messages.length = 0; turns.length = 0;
   window.__trConv = null;
+  clearAttachments();
   $("welcome").hidden = false;
   renderWelcome(); renderAll();
   $("scroll").scrollTop = 0; $("results").scrollTop = 0;
@@ -1630,7 +1664,7 @@ function renderHistory(data) {
 }
 
 async function loadConversation(id, trigger) {
-  if (busy) return toast("Please wait until the current answer is ready.");
+  if (busy || uploading) return toast("Wait until the current answer or upload is ready.");
   const seq = ++loadSeq;
   if (trigger) trigger.disabled = true;
   try {
@@ -1657,6 +1691,7 @@ async function loadConversation(id, trigger) {
     messages.splice(0, messages.length, ...nextMessages);
     turns.splice(0, turns.length, ...nextTurns);
     window.__trConv = conv.id ?? id;
+    clearAttachments();
     $("welcome").hidden = turns.length > 0;
     closeDrawer(false);
     renderAll();
