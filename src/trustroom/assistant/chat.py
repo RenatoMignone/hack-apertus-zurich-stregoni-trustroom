@@ -254,7 +254,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     for rnd in range(MAX_ROUNDS):
         try:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
-            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, tools=tools, temperature=0.2, max_tokens=700, **extra)
+            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, tools=tools, temperature=0, max_tokens=700, **extra)
         except OpenAIError as exc:
             print(f"LLM error round {rnd}: {type(exc).__name__}: {str(exc)[:900]!r}", flush=True)
             raise HTTPException(502, "The banking assistant model is unavailable.") from exc
