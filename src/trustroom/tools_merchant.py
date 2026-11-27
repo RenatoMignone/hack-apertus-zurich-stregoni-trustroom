@@ -38,6 +38,8 @@ def purchases_at(led: Ledger, a: dict):
     q = (a.get("merchant") or a.get("q") or "").strip()
     if not q:
         return {"verdict": "Tell me the shop, payee or keyword (e.g. Zalando, IKEA, rent)."}, []
+    if not [w for w in re.findall(r"[\wäöüéèàç&'.+-]+", q.lower()) if w not in STOP] and not any(k in q.lower() for k in SYNONYMS):
+        return {"error": f"«{q}» is not a shop or payee. For total spending in a period use aggregate_bookings or monthly_spending_chart."}, []
     f, t = a.get("date_from") or "0000-01-01", a.get("date_to") or led.today.isoformat()
     alts = _terms(q)
     hits = [e for e in led.entries if f <= e.date <= t and e.date <= led.today.isoformat()

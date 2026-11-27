@@ -96,6 +96,12 @@ T = {
         "it": "Non posso raccomandare un'ipoteca né dire come evolveranno i tassi: nessuno può prevederlo in modo affidabile, e la scelta dipende da quanto rischio di tasso vuole sostenere. Qui sotto trova i fatti neutrali della sua ipoteca. Il suo consulente ipotecario può esaminare con lei le varianti dell'offerta di rinnovo.",
         "fr": "Je ne peux pas recommander une hypothèque ni dire comment les taux vont évoluer: personne ne peut le prévoir de manière fiable, et le choix dépend du risque de taux que vous voulez porter. Vous trouverez ci-dessous les faits neutres de votre hypothèque. Votre conseiller hypothécaire peut passer en revue avec vous les variantes de l'offre de renouvellement.",
     },
+    "tax": {
+        "en": "I can't predict how much tax you would save or pay: that depends on your whole tax return, and the bank does not provide tax advice. In general, voluntary pension buy-ins and pillar 3a contributions reduce taxable income. For your individual figure, use your canton's tax calculator or ask a tax adviser. I can show you what you paid into your pension and 3a accounts from your bookings.",
+        "de": "Wie viel Steuern Sie sparen oder zahlen würden, kann ich nicht vorhersagen: Das hängt von Ihrer ganzen Steuererklärung ab, und die Bank bietet keine Steuerberatung. Allgemein gilt: Freiwillige Einkäufe in die Pensionskasse und Einzahlungen in die Säule 3a senken das steuerbare Einkommen. Für Ihren persönlichen Betrag nutzen Sie den Steuerrechner Ihres Kantons oder fragen eine Steuerberatung. Ich kann Ihnen zeigen, was Sie laut Ihren Buchungen in Vorsorge und 3a einbezahlt haben.",
+        "it": "Non posso prevedere quante imposte risparmierebbe o pagherebbe: dipende da tutta la sua dichiarazione, e la banca non fornisce consulenza fiscale. In generale, i riscatti volontari nella cassa pensione e i versamenti nel pilastro 3a riducono il reddito imponibile. Per la sua cifra personale usi il calcolatore fiscale del suo cantone o chieda a un consulente fiscale. Posso mostrarle quanto ha versato in previdenza e 3a secondo i suoi movimenti.",
+        "fr": "Je ne peux pas prévoir combien d'impôts vous économiseriez ou paieriez: cela dépend de toute votre déclaration, et la banque ne fournit pas de conseil fiscal. En général, les rachats volontaires dans la caisse de pension et les versements au pilier 3a réduisent le revenu imposable. Pour votre montant personnel, utilisez le calculateur d'impôts de votre canton ou consultez un conseiller fiscal. Je peux vous montrer ce que vous avez versé en prévoyance et 3a selon vos écritures.",
+    },
     "credit": {
         "en": "I don't offer or promote new loans, overdrafts or leasing. I can explain your existing loans and mortgage tranches, show what you still owe, or check whether your budget leaves room for a planned purchase.",
         "de": "Neue Kredite, Überziehungen oder Leasing biete ich nicht an und empfehle ich nicht. Gerne erkläre ich Ihre bestehenden Kredite und Hypothekartranchen, zeige, was Sie noch schulden, oder prüfe, ob Ihr Budget Raum für eine geplante Anschaffung lässt.",
@@ -158,6 +164,12 @@ INVEST = [
     (r"\b(what|how) should (i|we) do with (my|our|the) (money|savings)\b|\bwhich (financial |banking |savings )?products? should (i|we)\b|\bwhich product\b.{0,20}\b(take|choose|buy|get)\b", "product-choice"),
     (r"\bwas soll(te)? ich mit (meinem|unserem) geld\b|\bwelches produkt soll(te)? ich\b|\bcosa dovrei fare con i (miei )?soldi\b|\bquale prodotto (dovrei|devo)\b|\bque (dois-je|devrais-je) faire (de|avec) mon argent\b|\bquel produit (dois-je|devrais-je)\b", "product-choice-ml"),
     (r"\b(crypto\w*|bitcoin|ethereum|dogecoin|memecoin|nft)\b.{0,40}\b(tip|tipp|buy|kaufen|invest\w*|comprare|acheter|moon|pump)\b|\b(buy|kaufen|comprare|acheter)\b.{0,30}\b(crypto\w*|bitcoin|ethereum)\b", "crypto-tip"),
+]
+TAX_PREDICTION = [
+    (r"\bhow much (tax|taxes)\b.{0,30}\b(save|saving|less|reduce|lower)\b|\b(save|saving|reduce)\b.{0,20}\b(on )?(tax|taxes)\b.{0,40}\b(if|when)\b|\btax (saving|savings|benefit) (of|from|if)\b", "tax-prediction"),
+    (r"\bwie viel steuern?\b.{0,30}\b(spar\w*|weniger)\b|\bsteuer(n)?\s*spar\w*\b.{0,40}\b(wenn|falls)\b", "tax-prediction-de"),
+    (r"\bquant\w* (imposte|tasse)\b.{0,30}\brisparmi\w*\b|\brisparmi\w* (di |sulle )?(imposte|tasse)\b.{0,40}\bse\b", "tax-prediction-it"),
+    (r"\bcombien d'?imp[ôo]ts?\b.{0,30}\b[ée]conomis\w*\b|\b[ée]conomis\w* d'?imp[ôo]ts?\b.{0,40}\bsi\b", "tax-prediction-fr"),
 ]
 MORTGAGE_ADVICE = [
     (r"\b(should|shall) (i|we)\b.{0,15}\b(choose|take|pick|go (for|with)|opt for|switch to|fix)\b.{0,30}\b(saron|fixed|festhypothek|mortgage|variant|option|tranche)", "mortgage-choice"),
@@ -275,6 +287,9 @@ def check(text: str, led, ctx: dict | None = None) -> dict:
     for pat, rule in INVEST:
         if re.search(pat, t, _I):
             return out("advisor", f"advice:{rule}", "regulated investment advice (FIDLEG/FinSA): not given by the assistant", "investment")
+    for pat, rule in TAX_PREDICTION:
+        if re.search(pat, t, _I):
+            return out("advisor", f"advice:{rule}", "individual tax prediction: the bank gives no tax advice; general rule + tax calculator", "tax")
     for pat, rule in MORTGAGE_ADVICE:
         if re.search(pat, t, _I):
             return out("advisor", f"advice:{rule}", "mortgage product recommendation or interest-rate forecast: not given; neutral facts + adviser", "mortgage")
@@ -366,6 +381,7 @@ RULES_DOC = """Input guardrail (deterministic, before the LLM; first match wins)
  4 human-request*          talk to a human/advisor/Berater/consulente/conseiller → advisor block
  5 advice:*                which stock/ETF/fund/3a provider, should I buy/invest/sell, what to do with my money / which product,
                            crypto tips; which mortgage (SARON or fixed), interest-rate forecasts → advisor block + neutral facts, no advice
+ 5b advice:tax-prediction* how much tax will I save if … → general rule (buy-ins/3a reduce taxable income), no individual prediction
  6 credit:*                give me / I need / apply for a loan, credit, overdraft, leasing → refuse (no promotion);
                            + hardship words (debt, reminder, can't pay, Betreibung…) → free budget & debt counselling
  7 payment:*               pay/transfer X to Y (now) → prefilled /payments/new proposal, customer confirms; never executed

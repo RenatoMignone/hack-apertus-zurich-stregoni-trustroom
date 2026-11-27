@@ -249,6 +249,17 @@ def widget_block(led: Ledger, a: dict) -> dict:
 
 
 def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
+    """Run a tool in code; a period entirely before the first booking is answered with where the data starts."""
+    a = a or {}
+    first = led.entries[0].date if led.entries else None
+    if first and a.get("date_to") and str(a["date_to"]) < first:
+        return {"verdict": f"There is no data for that period: your bookings in the e-banking start on {first} "
+                           f"(36 months of history), so nothing before {first} can be shown or counted.",
+                "data_starts": first}, []
+    return _run_tool(led, name, a)
+
+
+def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     """Run a tool in code. Returns (result for the model, UI blocks)."""
     a = a or {}
     today = led.today
@@ -286,8 +297,20 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                        "spec": {"type": "table", "title": "Your accounts", "currency": "CHF",
                                 "footnote": f"Balances as shown in your e-banking, booked up to {as_of}.",
                                 "columns": [{"key": "name", "label": "Account"}, {"key": "balance", "label": "Balance", "format": "currency"}],
-                                "rows": [{"name": x["name"], "balance": x["balance"]} for x in accs] + [{"name": "Total", "balance": total}]}})
-        return {"balances_booked_up_to": as_of, "accounts": accs, "total_balance": total}, blocks
+                                "rows": [{"name": x["name"], "balance": x["balance"]} for x in accs] + [{"name": "Total accounts", "balance": total}]
+                                        + ([{"name": f"Securities depot (market value {led.portfolio.get('as_of', '')})", "balance": float(led.portfolio.get('total_value_chf') or 0)},
+                                            {"name": "Total incl. securities", "balance": A._chf(A._c(total) + A._c(float(led.portfolio.get('total_value_chf') or 0)))}]
+                                           if float(led.portfolio.get("total_value_chf") or 0) else [])}})
+        depot = float(led.portfolio.get("total_value_chf") or 0)
+        res = {"balances_booked_up_to": as_of, "accounts": accs, "total_balance": total}
+        if depot:
+            tw = A._chf(A._c(total) + A._c(depot))
+            res.update({"securities_depot_value": depot, "securities_as_of": led.portfolio.get("as_of"), "total_incl_securities": tw,
+                        "verdict": f"In total you have CHF {tw:,.2f}".replace(",", "'") + f": CHF {total:,.2f} on your accounts".replace(",", "'")
+                                   + f" and CHF {depot:,.2f} in your securities depot (market value {led.portfolio.get('as_of')}).".replace(",", "'")})
+        else:
+            res["verdict"] = f"In total you have CHF {total:,.2f} on your accounts.".replace(",", "'")
+        return res, blocks
     if name == "get_upcoming_payments":
         f, t = a.get("date_from") or today.isoformat(), a.get("date_to") or (today + dt.timedelta(days=30)).isoformat()
         it = [{"due_date": u["due_date"], "payee": u["payee_name"], "amount": float(u.get("amount_chf") or u["amount"]),
@@ -501,6 +524,28 @@ def import_hint(canton: str | None) -> str:
             "Deductions are entered by hand from the dossier.")
 
 
+YN_QUESTION = re.compile(r"^\s*(did|do|does|is|are|was|were|has|have|had|can|could|will|would|should|am|"
+                         r"habe|hat|hast|ist|sind|war|kann|können|wird|reicht|gibt|ho|ha|è|sono|posso|può|ai|a|est|sont|puis)\b", re.I)
+YN_START = re.compile(r"^\W*(yes|no|ja|nein|sì|si|no|oui|non)\b", re.I)
+YN_WORD = {"en": ("Yes", "No"), "de": ("Ja", "Nein"), "it": ("Sì", "No"), "fr": ("Oui", "Non")}
+FX_SCENARIO = re.compile(r"\b(yen|euro|dollar|usd|eur|jpy|gbp|pound|franc|exchange rate|wechselkurs|cambio|taux de change|währung|valuta|devise)\b.{0,40}"
+                         r"\b(rise|rises|fall|falls|up|down|steig\w*|fäll\w*|sale|scende|monte|baisse|\d+ ?%)", re.I)
+FX_NOTE = {"en": "Exchange rates cannot be predicted: nobody knows how the currency will move, so this is only a what-if, not a forecast.",
+           "de": "Wechselkurse lassen sich nicht vorhersagen: Das ist nur ein Was-wäre-wenn, keine Prognose.",
+           "it": "I tassi di cambio non si possono prevedere: questo è solo uno scenario ipotetico, non una previsione.",
+           "fr": "Les taux de change ne sont pas prévisibles: ce n'est qu'un scénario, pas une prévision."}
+TAX_TOPIC = re.compile(r"\b(tax|taxes|steuer\w*|impost\w*|tasse|imp[ôo]ts?|deduct\w*|abzieh\w*|abzug\w*|dedur\w*|déduire|déductible)\b", re.I)
+TAX_DISCLAIMED = re.compile(r"indication|no tax advice|keine steuerberatung|nur ein(e)? (hinweis|orientierung)|solo indicativ|nessuna consulenza fiscale|à titre indicatif|aucun conseil fiscal", re.I)
+TAX_NOTE = {"en": "This is an indication only: the bank does not provide tax advice.",
+            "de": "Dies ist nur eine Orientierung: Die Bank bietet keine Steuerberatung.",
+            "it": "È solo un'indicazione: la banca non fornisce consulenza fiscale.",
+            "fr": "Ceci est une indication seulement: la banque ne fournit pas de conseil fiscal."}
+
+
+WIDGET_ASK = re.compile(r"\b(create|add|make|build|put)\b.{0,40}\bwidget|\bwidget\b.{0,30}\b(for|with|showing|listing)|"
+                        r"(erstell|füg|mach)\w*.{0,40}widget|crea\w*.{0,40}widget|cré\w*.{0,40}widget", re.I)
+
+
 def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
     """Block numbers that appear in no tool result and not in the customer's messages."""
     answer = expand_abbreviations(answer, sources)
@@ -548,6 +593,7 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any l
     (re.compile(r"save (chf )?\d+|where could i save|wo (könnte|kann) ich .*sparen|dove (potrei|posso) risparmiare", re.I), ["saving_candidates"]),
     (re.compile(r"(subscription|abo)\w*.*(more expensive|teurer|rincar|plus cher)|(more expensive|teurer|rincar|plus cher).*(subscription|abo)", re.I), ["subscription_price_changes"]),
     (re.compile(r"(answer|antwort|rispond|répond).*(offer|angebot|offerta|offre)|(offer|angebot|offerta|offre).*(15\.? ?dec|15\.? ?dez|15 dic)", re.I), ["mortgage_maturities"]),
+    (re.compile(r"\b(19\d\d|20(0\d|1\d|2[0-2]))\b.{0,40}|.{0,60}\b(19\d\d|20(0\d|1\d|2[0-2]))\b", re.I), ["aggregate_bookings"]),  # before the data starts
     (re.compile(r"credit ?card|kreditkarte|carta di credito|carte de crédit|debit ?card", re.I), ["card_spending"]),
     (re.compile(r"salary|paycheck|payday|get paid|lohn\b|gehalt|stipendio|salaire", re.I), ["next_salary"]),
     (re.compile(r"(balance|saldo|kontostand|solde).{0,40}(future|next|coming|end of|in \d+|forecast|will)|(forecast|predict|prognos|prevision|prévision|vorhersage)", re.I), ["liquidity_forecast"]),
@@ -798,6 +844,24 @@ async def chat(req: ChatRequest, request: Request) -> dict:
             if v and v not in vs:
                 vs.append(v)
         reply = " ".join(vs[:3])
+    if YN_QUESTION.search(last_user or "") and reply.strip() and not YN_START.search(reply[:40]):
+        # yes/no question: lead with the yes/no the tool computed, if the model dropped it
+        yn = None
+        for src in sources:
+            try:
+                v = json.loads(src).get("verdict") if src.lstrip().startswith("{") else None
+            except ValueError:
+                v = None
+            if isinstance(v, str) and re.match(r"\s*(yes|no)\b", v, re.I):
+                yn = v.strip()[:3].lower().startswith("yes")
+                break
+        if yn is not None:
+            reply = YN_WORD[lang if lang in YN_WORD else "en"][0 if yn else 1] + ": " + reply[0].lower() + reply[1:]
+    if FX_SCENARIO.search(last_user or "") and reply.strip() and not re.search(r"exchange rate|wechselkurs|cambio|taux de change|predict|forecast", reply, re.I):
+        reply = reply.rstrip() + "\n\n" + FX_NOTE.get(lang, FX_NOTE["en"])
+    if TAX_TOPIC.search(last_user or "") and reply.strip() and not TAX_DISCLAIMED.search(reply):
+        # taxes: the «indication only, no tax advice» sentence is added in code, never left to the model
+        reply = reply.rstrip() + "\n\n" + TAX_NOTE.get(lang, TAX_NOTE["en"])
     reply = reply.replace("\u202f", " ").replace("\u00a0", " ")
     reply = await enforce_language(reply, lang)
     if not reply.strip():
@@ -810,6 +874,11 @@ async def chat(req: ChatRequest, request: Request) -> dict:
         else:
             calls.record(cid, conv, tool_name, args, led.today.isoformat())
     base = public_base(request)
+    if WIDGET_ASK.search(last_user or "") and not target_widget and not any(b.get("auto_pin") for b in blocks):
+        # the customer asked for a widget: pin the first result block, even if the model answered via a data tool
+        first = next((b for b in blocks if b.get("kind") in ("table", "chart", "kpi", "forecast", "daily") and b.get("pinnable", True)), None)
+        if first:
+            first["auto_pin"] = True
     for b in blocks:
         auto = b.pop("auto_pin", False)
         if target_widget and b.get("kind") in ("chart", "table", "kpi", "forecast", "daily"):

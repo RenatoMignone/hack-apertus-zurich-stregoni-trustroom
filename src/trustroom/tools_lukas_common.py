@@ -485,7 +485,8 @@ def subscription_price_changes(led: Ledger) -> tuple[dict, list[dict]]:
                               + (f"Unchanged: {', '.join(x['name'] for x in same[:8])}." if same else "")}}
     if same:
         verdict += f" Unchanged ({len(same)}): {', '.join(x['name'] for x in same[:8])}."
-    return {"verdict": verdict, "decreased": [x["name"] for x in down]}, [b]
+    return {"verdict": verdict, "decreased": [x["name"] for x in down],
+            "note": "Name every subscription that got more expensive WITH its old → new price, exactly as in the verdict."}, [b]
 
 
 # ------------------------------------------------------------------------------------------------ annual bills
@@ -874,7 +875,14 @@ def savings_goal_progress(led: Ledger, goal: str | None = None, target_date: str
     monthly_c = so_c or max(net_c, 0)
     projected_c = bal_c + monthly_c * (months_left or 0)
     pct = round(100 * bal_c / target_c)
-    if bal_c >= target_c:
+    purpose0 = acc.get("purpose") or ""
+    general = bal_c >= 2 * target_c and not re.search(re.escape(name.split()[0]), purpose0, re.I)
+    if general:
+        # a general long-term account: its whole balance is not the goal fund
+        verdict = (f"{acc['name']} is a general account ({purpose0 or acc.get('type')}) that also carries the goal «{name}» ({chf(_chf(target_c))}); "
+                   f"its balance of {chf(_chf(bal_c))} covers the goal amount, but how much of it is set aside for «{name}» is not recorded"
+                   + (f". Your standing order adds {chf(_chf(so_c))} per month." if so_c else "."))
+    elif bal_c >= target_c:
         verdict = (f"Yes, you are on track for «{name}»: {acc['name']} already holds {chf(_chf(bal_c))}, which is {pct} % of the {chf(_chf(target_c))} goal"
                    + (f", and your standing order adds {chf(_chf(so_c))} per month." if so_c else "."))
     elif projected_c >= target_c:
@@ -889,14 +897,15 @@ def savings_goal_progress(led: Ledger, goal: str | None = None, target_date: str
         verdict = (f"{acc['name']} holds {chf(_chf(bal_c))}, {pct} % of the {chf(_chf(target_c))} goal «{name}»"
                    + (f"; at {chf(_chf(monthly_c))} per month you reach it in about {months_to} month{'s' if months_to != 1 else ''}." if months_to else "; nothing was paid in over the last 6 months."))
     purpose = acc.get("purpose") or ""
-    if bal_c > target_c and purpose and not re.search(re.escape(name.split()[0]), purpose, re.I):
+    if bal_c > target_c and purpose and not general and not re.search(re.escape(name.split()[0]), purpose, re.I):
         verdict += f" Note: this account is also «{purpose}», so the trip would use {round(100 * target_c / bal_c)} % of it."
     b = {"kind": "kpi", "title": name, "pinnable": True, "booking_ids": _ids(ins + outs)[:200],
          "spec": {"type": "kpi", "title": name, "value": _chf(bal_c), "currency": "CHF",
                   "subtitle": f"{acc['name']} · goal {chf(_chf(target_c))}" + (f" ({y.group(1)})" if y and not target_date else f" by {dmy(goal_date.isoformat())}" if goal_date else ""),
                   "delta": _chf(bal_c - target_c), "delta_label": "vs. goal",
                   "footnote": f"Paid in per month: {chf(_chf(so_c))} by standing order; net change per month in the last 6 months {chf(_chf(net_c))}."}}
-    res = {"verdict": verdict, "goal": text, "account": acc["name"], "balance": _chf(bal_c), "target": _chf(target_c), "percent": pct,
+    res = {"verdict": verdict, "goal": text, "account": acc["name"], "balance": _chf(bal_c), "target": _chf(target_c),
+           **({} if general else {"percent": pct}),
            "monthly_standing_order": _chf(so_c), "on_track": bool(bal_c >= target_c or projected_c >= target_c)}
     if bal_c < target_c and goal_date:
         res.update({"by": goal_date.isoformat(), "projected": _chf(projected_c)})

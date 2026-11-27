@@ -39,7 +39,10 @@ def savings_goals_status(led: Ledger, a: dict):
         net_c = sum(A._c(e.amount) for e in es)
         per_month = A._chf(net_c // len(months))
         missing = max(target - bal, 0)
-        if bal >= target:
+        if bal >= 2 * target:
+            status = (f"the account holds more than the goal, but it is a general {acc.get('type') or 'savings'} account: "
+                      f"how much of it is meant for «{goal}» is not recorded, so the whole balance should not be counted as the goal fund")
+        elif bal >= target:
             status = f"reached ({_fmt(bal / target * 100)} % of the target)"
         elif per_month > 0:
             n = -(-A._c(missing) // max(A._c(per_month), 1))
@@ -60,7 +63,9 @@ def savings_goals_status(led: Ledger, a: dict):
                                   {"key": "target", "label": "Target", "format": "currency"}, {"key": "balance", "label": "Now", "format": "currency"},
                                   {"key": "per_month_6m", "label": "Per month (6 m)", "format": "currency"}, {"key": "status", "label": ""}],
                       "rows": rows, "footnote": "Goals as set on your accounts. Pace = net change of the account per month over the last 6 full months."}}
-    note = "Be encouraging; never suggest a loan. If a goal is far away, suggest small concrete steps."
+    note = ("Be encouraging; never suggest a loan. If a goal is far away, suggest small concrete steps. "
+            "Exchange rates, interest rates and prices cannot be predicted: for a scenario like «if the yen rises 10 %» say that "
+            "the exchange rate cannot be forecast and only show what a 10 % higher cost of the goal amount would be.")
     return {"verdict": verdict, "goals": [{k: r[k] for k in ("account", "goal", "target", "balance", "per_month_6m", "status")} for r in rows], "note": note}, [block]
 
 

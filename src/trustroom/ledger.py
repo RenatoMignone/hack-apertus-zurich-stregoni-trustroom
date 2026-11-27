@@ -57,6 +57,7 @@ class Ledger:
     standing_orders: list[dict]
     loans: list[dict]
     own_ibans: set[str] = field(default_factory=set)
+    portfolio: dict = field(default_factory=dict)   # depot summary (GET /portfolio): total_value_chf, as_of
 
     def account(self, account_id: str) -> dict | None:
         return next((a for a in self.accounts if a["account_id"] == account_id), None)
@@ -89,9 +90,9 @@ async def _all(http: httpx.AsyncClient, path: str, **params) -> list[dict]:
 async def load(token: str, today: str | None = None) -> Ledger:
     headers = {"Authorization": f"Bearer {token}"}
     async with httpx.AsyncClient(base_url=BANKING_API_URL, headers=headers, timeout=30) as http:
-        customer, accounts, bookings, cards, upcoming, standing, loans = await asyncio.gather(
+        customer, accounts, bookings, cards, upcoming, standing, loans, portfolio = await asyncio.gather(
             _get(http, "/customer"), _get(http, "/accounts"), _all(http, "/bookings"), _get(http, "/cards"),
-            _get(http, "/upcoming-payments"), _get(http, "/standing-orders"), _get(http, "/loans"))
+            _get(http, "/upcoming-payments"), _get(http, "/standing-orders"), _get(http, "/loans"), _get(http, "/portfolio"))
         settlements = {}  # (card_id, statement_id) -> settlement booking ID
         for b in bookings:
             if b["transaction_type"] == "card_settlement" and b.get("reference"):
@@ -112,7 +113,9 @@ async def load(token: str, today: str | None = None) -> Ledger:
         row = {"transaction_type": b["transaction_type"], "amount": b["amount"],
                "counterparty_name": b.get("counterparty_name") or "", "booking_text": b["booking_text"]}
         cat = categorize(row)
-        own = iban in own_ibans or b["transaction_type"] == "account_transfer" or cat in TRANSFER_CATS
+        # loan amortisation pays down a debt (it builds equity): not spending, like a transfer to savings
+        own = (iban in own_ibans or b["transaction_type"] in ("account_transfer", "loan_amortisation")
+               or cat in TRANSFER_CATS)
         entries.append(Entry(b["booking_id"], [b["booking_id"]], b["booking_date"], round(float(b["amount"]), 2),
                              b["booking_text"], b.get("counterparty_name") or "", b["account_id"],
                              b["transaction_type"], cat, own))
@@ -128,7 +131,7 @@ async def load(token: str, today: str | None = None) -> Ledger:
     entries.sort(key=lambda e: (e.date, e.id))
     day = dt.date.fromisoformat(today) if today else dt.date.today()
     return Ledger(day, customer, accounts, entries, upcoming.get("items", []), standing.get("items", []),
-                  loans.get("items", []), own_ibans)
+                  loans.get("items", []), own_ibans, portfolio or {})
 
 
 _cache: dict[str, tuple[float, Ledger]] = {}
