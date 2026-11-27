@@ -1,0 +1,4 @@
+local:trustroom {"tool_acc": 0.94, "tool_acc_marco": 0.953, "tool_acc_heldout_phrasing": 0.935, "faithful": 0.882, "refusal_ok": 1.0, "cat_acc": 0.835, "latency_s": 2.14, "errors": 0}
+local:apertus-8b-base {"tool_acc": 0.168, "tool_acc_marco": 0.172, "tool_acc_heldout_phrasing": 0.179, "faithful": 0.871, "refusal_ok": 1.0, "cat_acc": 0.643, "latency_s": 2.077, "errors": 0}
+keera:apertus-v1-5-8b {"tool_acc": 0.159, "tool_acc_marco": 0.164, "tool_acc_heldout_phrasing": 0.154, "faithful": 0.853, "refusal_ok": 1.0, "cat_acc": 0.653, "latency_s": 2.943, "errors": 0}
+keera:apertus-v1-5-70b {"tool_acc": 0.034, "tool_acc_marco": 0.047, "tool_acc_heldout_phrasing": 0.041, "faithful": 0.64, "refusal_ok": 0.958, "cat_acc": 0.841, "latency_s": 6.812, "errors": 0}

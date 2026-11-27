@@ -827,10 +827,11 @@ async function ask(question) {
 async function postChat() {
   let res;
   try {
-    res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, context: currentContext() }) });
+    res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, context: currentContext(), conversation_id: window.__trConv || null }) });
   } catch (_) { throw new Error("The TrustRoom service cannot be reached right now. Please try again in a moment."); }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `The answer could not be prepared (${res.status}).`);
+  if (body.conversation_id) window.__trConv = body.conversation_id;
   return body;
 }
 

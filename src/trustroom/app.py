@@ -33,6 +33,7 @@ from pydantic import BaseModel
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from finetune import trustroom_lib as L  # noqa: E402
 from trustroom import analytics as A  # noqa: E402
+from trustroom import store  # noqa: E402
 from trustroom.ledger import BANKING_API_URL, Ledger, forget, ledger_for  # noqa: E402
 
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://127.0.0.1:18020/v1")
@@ -48,6 +49,12 @@ llm = AsyncOpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY, timeout=90)
 class ChatRequest(BaseModel):
     messages: list[dict]
     context: dict
+    conversation_id: int | None = None
+
+
+class CtxRequest(BaseModel):
+    context: dict
+    conversation_id: int | None = None
 
 
 class PinRequest(BaseModel):
@@ -76,6 +83,8 @@ TOOL_DEFS = {
                             {"target_chf": {"type": "number"}, "months": {"type": "integer"}, "name": {"type": "string", "description": "goal name, e.g. Greece holiday"}}, ["target_chf", "months"]),
     "split_bill": _p("Split one payment equally with friends. First find the booking with search_bookings to get its id. Returns each person's share and who has already paid back (incoming TWINT).",
                      {"booking_id": {"type": "string"}, "people": {"type": "array", "items": {"type": "string"}}}, ["booking_id", "people"]),
+    "search_past_conversations": _p("Search the customer's earlier TrustRoom conversations (questions, answers, created charts and widgets). Use when the customer refers to something discussed before.",
+                                    {"query": {"type": "string", "description": "keyword(s)"}}, ["query"]),
     "tax_dossier": _p("Collect the items of the customer's own transactions that belong in the Swiss tax return (commute, childcare, pillar 3a, medical costs, premiums, donations, debt interest, child support), with the form line of the canton. Never computes tax.",
                       {"year": {"type": "integer"}}),
 }
@@ -225,6 +234,10 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                     "rows": [{**{k: x[k] for k in ("from", "owed", "received", "open")}, "_booking_ids": x["ids"]} for x in r["rows"]],
                                     "footnote": "Payment requests are a mock-up: nothing is sent."}})
         return r, blocks
+    if name == "search_past_conversations":
+        hits = store.search_history(store._cid(led), a.get("query", ""), 8)
+        arts = store.list_artifacts(store._cid(led), limit=20)
+        return {"matches": hits, "created_items": [{k: x.get(k) for k in ("kind", "title", "created_at")} for x in arts]}, blocks
     if name == "tax_dossier":
         try:
             from trustroom import tax
@@ -240,7 +253,11 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                 "rows": [{"item": i["item_key"].replace("_", " "), "line": f"{i.get('form', '')} {i.get('line', '')}".strip(),
                                           "total": i["total"], "status": i["status"], "_booking_ids": i.get("ids", [])[:100]} for i in items],
                                 "footnote": r.get("note", "No tax is calculated.")}})
-        return r, blocks
+        # compact view for the model (8k context): totals per item, no entry lists
+        brief = {"year": r.get("year"), "canton": r.get("canton"), "note": r.get("note"),
+                 "items": [{k: i.get(k) for k in ("item_key", "form", "line", "total", "total_to_confirm", "count", "count_to_confirm", "status")} for i in items],
+                 "controls_ok": (r.get("controls") or {}).get("status", (r.get("controls") or {}).get("ok"))}
+        return brief, blocks
     return {"error": f"unknown tool {name}"}, blocks
 
 
@@ -288,6 +305,13 @@ async def chat(req: ChatRequest) -> dict:
         led = await ledger_for(token, req.context.get("today"))
     except httpx.HTTPError as e:
         raise HTTPException(502, f"banking API: {e}")
+    store.apply_overrides(led)
+    cid = store._cid(led)
+    conv = req.conversation_id if req.conversation_id and store.get_conversation(cid, req.conversation_id) else None
+    last_user = next((m.get("content", "") for m in reversed(req.messages) if m.get("role") == "user"), "")
+    if conv is None:
+        conv = store.new_conversation(cid, last_user[:60])
+    store.add_message(conv, "user", last_user, cid=cid)
     tools = [{"type": "function", "function": {"name": n, **d}} for n, d in TOOL_DEFS.items()]
     msgs = [{"role": "system", "content": system_prompt(led, req.context)}, *req.messages[-12:]]
     sources = [m.get("content", "") for m in req.messages if m.get("role") == "user"]
@@ -329,7 +353,11 @@ async def chat(req: ChatRequest) -> dict:
     if not reply.strip():
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
     text, bad = guard(reply, sources)
-    return {"reply": text, "blocks": blocks, "guard": {"ok": not bad, "blocked_numbers": bad},
+    store.add_message(conv, "assistant", text, blocks=blocks, guard={"ok": not bad, "blocked_numbers": bad}, model=LLM_NAME, cid=cid)
+    for b in blocks:
+        if b["kind"] in ("chart", "forecast", "table", "kpi"):
+            store.add_artifact(cid, "chart", b.get("title"), b.get("id"), conversation_id=conv)
+    return {"reply": text, "conversation_id": conv, "blocks": blocks, "guard": {"ok": not bad, "blocked_numbers": bad},
             "model": LLM_NAME, "seconds": round(time.time() - t0, 1)}
 
 
@@ -355,7 +383,21 @@ async def pin(req: PinRequest) -> dict:
     if r.status_code >= 400:
         raise HTTPException(r.status_code, r.text[:300])
     forget(token)
+    try:
+        led = await ledger_for(token, req.context.get("today"))
+        store.add_artifact(store._cid(led), "widget", b.get("title"), r.json().get("id"), meta={"dashboard_id": dash})
+    except Exception:
+        pass
     return {"widget_id": r.json().get("id"), "dashboard_id": dash}
+
+
+@app.post("/api/conversations")
+async def conversations(req: CtxRequest) -> dict:
+    led = await ledger_for(req.context.get("access_token"), req.context.get("today"))
+    cid = store._cid(led)
+    if req.conversation_id:
+        return {"conversation": store.get_conversation(cid, req.conversation_id)}
+    return {"conversations": store.list_conversations(cid), "artifacts": store.list_artifacts(cid, limit=50)}
 
 
 @app.post("/api/transcribe")
