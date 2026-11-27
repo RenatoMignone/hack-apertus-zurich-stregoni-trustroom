@@ -238,7 +238,7 @@ def monthly_spending(led: Ledger, months: int = 6) -> tuple[dict, list[dict]]:
 
 
 # ------------------------------------------------------------------------------------------------ online shops
-ONLINE_SHOP_RE = re.compile(r"galaxus|digitec|zalando|amazon|brack|aliexpress|temu|vinted|ricardo|microspot|etsy|shein|"
+ONLINE_SHOP_RE = re.compile(r"galaxus|digitec|zalando|amazon|brack|aliexpress|temu|ricardo|microspot|etsy|shein|"
                             r"blacksocks|tutti\.ch|ebay|wish\.com|interdiscount\.ch|ikea online|store online|qoqa|bonprix|"
                             r"westwing|nespresso\.com|asos|about you|mytheresa|veepee|manor\.ch|lego\.com|ochsner sport online", re.I)
 NOT_SHOP_RE = re.compile(r"airbnb|booking\.com|hotel|airline|air lines|easyjet|klm|edelweiss|vueling|tap air|swiss int|alamo|hertz|"
@@ -293,7 +293,7 @@ def online_shopping(led: Ledger, date_from: str | None = None, date_to: str | No
                   "columns": [{"key": "shop", "label": "Shop"}, {"key": "count", "label": "Purchases", "format": "number"},
                               {"key": "amount", "label": "Amount", "format": "currency"}],
                   "rows": rows, "footer": {"shop": "Total", "count": len(buys), "amount": tot},
-                  "footnote": "Online shops = online retailers and marketplaces (Galaxus, Digitec, Zalando, Amazon, Brack, Ricardo, Vinted, AliExpress, Temu, …) and other online card purchases of goods. Streaming, travel, tickets and food delivery are not counted."}}
+                  "footnote": "Online shops = online retailers and marketplaces (Galaxus, Digitec, Zalando, Amazon, Brack, Ricardo, AliExpress, Temu, …) and other online card purchases of goods. Streaming, travel, tickets, food delivery and second-hand purchases from private persons (e.g. Vinted) are not counted."}}
     return {"period": period, "verdict": verdict, "total": tot, "purchases": len(buys), "refunds": ref,
             "shops": [{k: r[k] for k in ("shop", "count", "amount")} for r in rows[:8]]}, [b]
 
@@ -925,7 +925,7 @@ TOOL_DEFS = {
     "monthly_spending_chart": _p("«Show me my monthly spending over the last 6 months as a chart.» One bar per MONTH (total spending), average, highest and lowest month. "
                                  "Use this, not spending_by_category, for spending per month.",
                                  {"months": {"type": "integer", "description": "number of full months, default 6"}}),
-    "online_shopping": _p("«How much did I spend at online shops last month?» Galaxus, Digitec, Zalando, Amazon, Brack, Ricardo, Vinted, AliExpress, Temu… per shop. "
+    "online_shopping": _p("«How much did I spend at online shops last month?» Galaxus, Digitec, Zalando, Amazon, Brack, Ricardo, AliExpress, Temu… per shop. "
                           "Without dates: the last full calendar month.",
                           {"date_from": DATE, "date_to": DATE}),
     "going_out_vs_last_year": _p("«What do I spend on going out compared to last year?» Restaurants, bars, cinema, concerts: this year so far vs the same period last year, chart per month."),

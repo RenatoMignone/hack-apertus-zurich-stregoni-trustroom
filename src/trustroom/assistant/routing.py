@@ -52,6 +52,7 @@ def replay_args(name: str, arguments: str | None) -> str:
 # catalogue (multilingual, ~1.5k tokens). Step 2: the real call gets only those + a small core set.
 CORE_TOOLS = ["financial_overview", "purchases_at", "search_bookings", "aggregate_bookings", "get_accounts"]  # overview = safety net
 ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any language)
+    (re.compile(r"online.?(shop|store|purchas|order|einkäuf|einkauf|bestell|acquist|achat)|\bonline\b.{0,20}(spent|spend|ausgegeben|speso|dépensé)|e-?commerce|onlineshop", re.I), ["online_shopping"]),
     (re.compile(r"(last|enough|reach|get me|stretch).{0,30}(until|till|to).{0,15}(next )?(salary|pay ?day|paycheck)|"
                 r"(reicht|langt).{0,30}bis.{0,15}(lohn|zahltag|gehalt)|bast(a|ano).{0,30}fino.{0,15}(stipendio)|"
                 r"suffi\w*.{0,30}jusqu.{0,15}(salaire|paie)|left.{0,30}(until|before).{0,15}(next )?salary", re.I), ["left_until_next_salary"]),
