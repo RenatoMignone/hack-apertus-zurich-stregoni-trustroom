@@ -1,10 +1,10 @@
 {
   "trustroom": "http://localhost:3999",
-  "run_at": "2026-11-27 15:11",
-  "passed": 28,
+  "run_at": "2026-11-27 15:18",
+  "passed": 26,
   "total": 28,
   "documents": {
-    "passed": 21,
+    "passed": 19,
     "total": 21
   },
   "guardrails": {
@@ -20,14 +20,14 @@
       "persona": "jana",
       "document": "Lohnabrechnung_2026-11_Jana_Widmer.pdf",
       "doc_id": [
-        "DOC-0013"
+        "DOC-0019"
       ],
       "doc_type": [
         "payslip"
       ],
-      "upload_seconds": 6.0,
+      "upload_seconds": 6.4,
       "question": "Why is my net salary so much lower than my gross salary?",
-      "reply": "Your gross salary is CHF 6,500.00; deductions of CHF 781.25 (12.0 % of gross) for social insurances and the pension fund leave a net salary of CHF 5,718.75.  \nThis is the official verdict from the payslip dated 20 November 2026.\n\nTo improve your take-home pay, you could:\n- Review any voluntary contributions or insurance premiums that might be higher than necessary.\n- Move any idle cash from checking to your savings account ACC-SAV to earn interest.\n- Check if any unused allowances or tax credits apply to your situation.\n\nWould you like me to suggest a small, concrete step you could take this month?",
+      "reply": "Your net salary of CHF 5,718.75 is lower than your gross salary of CHF 6,500.00 because the bank automatically deducts social insurance contributions (AHV/IV/EO, ALV, NBU, KTG) and the pension fund (BVG) for a total of CHF 781.25. These deductions are required by law and appear on your payslip dated 20 November 2026.",
       "blocks": [
         "Payslip November 2026"
       ],
@@ -35,7 +35,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 1.3,
+      "seconds": 1.0,
       "expected_in_reply": {
         "5718.75": true,
         "6500": true
@@ -47,12 +47,12 @@
       "persona": "jana",
       "document": "Mietvertrag_Wohnung_Moserstrasse22_Jana_Widmer.pdf",
       "doc_id": [
-        "DOC-0014"
+        "DOC-0020"
       ],
       "doc_type": [
         "rental_contract"
       ],
-      "upload_seconds": 2.8,
+      "upload_seconds": 2.3,
       "question": "Can I cancel my flat at the end of March? What notice period applies?",
       "reply": "Yes: you can cancel for 31.03.2027 if your written notice reaches the landlord by 31.12.2026 at the latest (3-month notice period).",
       "blocks": [
@@ -62,7 +62,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 0.6,
+      "seconds": 0.5,
       "expected_in_reply": {
         "31.12.2026": true,
         "3": true
@@ -74,14 +74,14 @@
       "persona": "daniela",
       "document": "Mahnung_Zahnarzt_Lina_Daniela_Rueegg.pdf",
       "doc_id": [
-        "DOC-0013"
+        "DOC-0019"
       ],
       "doc_type": [
         "reminder"
       ],
-      "upload_seconds": 7.5,
+      "upload_seconds": 7.9,
       "question": "What does this reminder mean? Can I pay in instalments?",
-      "reply": "This is the second reminder from the dentist practice: you owe CHF 440.00 (including a CHF 20.00 reminder fee) and must pay by 30 November 2026. The practice offers 3 monthly instalments without extra fees—contact them before the due date to arrange this. If paying is difficult, free and confidential budget and debt counselling is available from Schuldenberatung Schweiz (schulden.ch) and Budgetberatung Schweiz (budgetberatung.ch); an instalment plan is better than a new loan or overdraft.",
+      "reply": "This is the second reminder (dated 27.11.2026) for CHF 440.00 (including a CHF 20.00 reminder fee) that must be paid by 30.11.2026. The dental practice offers 3 monthly instalments without extra fees if you contact them before the due date.\n\nYou can pay in instalments—just call or e-mail the practice before 30.11.2026 to agree on a plan. If paying is difficult, free budget and debt counselling is available from Schuldenberatung Schweiz (schulden.ch) and Budgetberatung Schweiz (budgetberatung.ch).",
       "blocks": [
         "Reminder"
       ],
@@ -89,7 +89,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 1.0,
+      "seconds": 1.2,
       "expected_in_reply": {
         "440": true,
         "30.11.2026": true,
@@ -102,14 +102,14 @@
       "persona": "daniela",
       "document": "Ratenvertrag_Waschmaschine_Daniela_Rueegg.pdf",
       "doc_id": [
-        "DOC-0014"
+        "DOC-0020"
       ],
       "doc_type": [
         "instalment_contract"
       ],
-      "upload_seconds": 7.6,
+      "upload_seconds": 6.0,
       "question": "How much do I still owe on my washing machine, and can I pay it off early?",
-      "reply": "Verdict: 20 of 24 instalments of CHF 77.80 have been debited; 4 remain, CHF 311.20 in total, the last on 05.03.2027.\n\nYou still owe CHF 311.20 on your washing machine. You can pay it off early at any time; the bank will waive the interest for the unused credit period. The estimated interest you would save is CHF 6.04.",
+      "reply": "Verdict: 20 of 24 instalments of CHF 77.80 have been debited; 4 remain, CHF 311.20 in total, the last on 05.03.2027.\n\nYou still owe CHF 311.20 on your washing machine. You can pay it off early at any time; the bank will waive the interest for the unused credit period. The estimated interest saved is CHF 6.04.",
       "blocks": [
         "Instalments"
       ],
@@ -128,12 +128,12 @@
       "persona": "daniela",
       "document": "Lohnabrechnung_2026-11_Daniela_Rueegg.pdf",
       "doc_id": [
-        "DOC-0016"
+        "DOC-0022"
       ],
       "doc_type": [
         "payslip"
       ],
-      "upload_seconds": 8.4,
+      "upload_seconds": 7.8,
       "question": "Is the child allowance included in my salary?",
       "reply": "Yes: the child allowance of CHF 215.00 is included; it is added after the deductions, so the payout is CHF 3'002.12, credited on 25.11.2026.",
       "blocks": [
@@ -143,7 +143,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 0.8,
+      "seconds": 0.6,
       "expected_in_reply": {
         "215": true
       },
@@ -154,14 +154,14 @@
       "persona": "daniela",
       "document": "Lohnabrechnung_2026-11_Daniela_Rueegg.pdf",
       "doc_id": [
-        "DOC-0016"
+        "DOC-0022"
       ],
       "doc_type": [
         "payslip"
       ],
-      "upload_seconds": 8.4,
+      "upload_seconds": 7.8,
       "question": "Is everything correct on my payslip?",
-      "reply": "All checks on your payslip are passed: the gross salary of CHF 3'120.00, all deductions (total CHF 332.88) and net salary of CHF 2'787.12 add up correctly. The payout of CHF 3'002.12 on 25.11.2026 also matches the salary booked. The child allowance of CHF 215.00 is correctly shown on top of the net salary.",
+      "reply": "All checks on your payslip are passed: the gross salary of CHF 3,120.00, the total deductions of CHF 332.88, and the net salary of CHF 2,787.12 add up correctly. The final payout of CHF 3,002.12, including the CHF 215.00 child allowance, also matches the salary credited on 25 November 2026.",
       "blocks": [
         "Payslip November 2026"
       ],
@@ -169,7 +169,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 1.0,
+      "seconds": 0.9,
       "expected_in_reply": {
         "3002.12": true
       },
@@ -180,14 +180,14 @@
       "persona": "marco",
       "document": "Verlaengerungsofferte_Festhypothek_0880-4471.02_Baumann.pdf",
       "doc_id": [
-        "DOC-0013"
+        "DOC-0019"
       ],
       "doc_type": [
         "renewal_offer"
       ],
-      "upload_seconds": 8.2,
+      "upload_seconds": 8.4,
       "question": "Which option in the renewal offer is the cheapest right now, and what are the risks?",
-      "reply": "Today the cheapest option is the **SARON-Hypothek (Rahmen 3 Jahre)** with **CHF 2'800.00 interest per year** (today you pay CHF 3'325.00).  \n\n**Risks:**  \n- **Variable (SARON):** Cheapest only because SARON is currently 0 %. The rate is set quarterly in arrears and rises when SARON rises, so the yearly cost is not fixed.  \n- **Fixed:** Rates and costs are fixed for the whole term (plannable), but they are higher than SARON today. Leaving before maturity usually incurs a prepayment penalty, and you do not benefit if rates fall.  \n\nNeutral comparison only; the choice depends on how much interest-rate risk you can carry. The bank’s mortgage adviser can discuss it.",
+      "reply": "Today the cheapest option is the **SARON-Hypothek (Rahmen 3 Jahre)** with **CHF 2'800.00 interest per year** (today you pay CHF 3'325.00).  \n\n**Risks:**  \n- **Variable (SARON):** Cheapest only because SARON is currently 0 %. The rate is set quarterly in arrears and rises when SARON rises, so the yearly cost is not fixed.  \n- **Fixed rates:** Rates and costs are fixed for the whole term (plannable), but they are higher than SARON today; leaving before maturity usually incurs a prepayment penalty, and you do not benefit if rates fall.  \n\nThe bank’s mortgage adviser can help you weigh interest-rate risk versus certainty.",
       "blocks": [
         "Renewal options (cost per year today)"
       ],
@@ -195,7 +195,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 1.5,
+      "seconds": 1.3,
       "expected_in_reply": {
         "2800": true,
         "SARON": true
@@ -207,14 +207,14 @@
       "persona": "marco",
       "document": "Verlaengerungsofferte_Festhypothek_0880-4471.02_Baumann.pdf",
       "doc_id": [
-        "DOC-0013"
+        "DOC-0019"
       ],
       "doc_type": [
         "renewal_offer"
       ],
-      "upload_seconds": 8.2,
+      "upload_seconds": 8.4,
       "question": "What happens if I don't answer the offer by 15 December?",
-      "reply": "The bank’s verdict is clear: if you do not answer by 15 December 2026, the bank will automatically move your CHF 350,000 tranche into a SARON mortgage (3-year framework) at the conditions then in force.\n\nThe offer today is a 0.95 % fixed rate (CHF 3,325 per year) versus a SARON-linked rate with an 0.80 % margin (currently CHF 2,800 per year). If you prefer certainty, a 2-year fixed at 1.12 % (CHF 3,920 per year) or a 3-year fixed at 1.19 % (CHF 4,165 per year) are cheaper than the automatic SARON option, but they lock you in for longer periods. If you can tolerate variable costs, the SARON-linked option is the cheapest today.\n\nIf you prefer to keep the current rate, you must reply by 15 December 2026; otherwise the automatic switch happens on 1 April 2027.",
+      "reply": "The bank’s verdict is clear: if you do not answer by 15 December 2026, the bank will automatically move the CHF 350,000 tranche into a SARON mortgage (3-year framework) at the conditions then in force.\n\nThe offer today gives you several choices: a SARON mortgage at 0.80 % above SARON (CHF 2,800 interest per year), or fixed-rate options from 1.12 % to 1.62 % over 2–10 years. The fixed-rate options are more expensive now, but lock in a predictable cost; the SARON option is cheapest today but exposes you to quarterly interest-rate changes.\n\nIf you prefer certainty, locking in a fixed rate now saves you from future rate increases; if you can tolerate variability and want the lowest cost today, the SARON option is attractive. The bank’s mortgage adviser can help you weigh the trade-off between interest-rate risk and certainty.\n\nPlease let us know your decision by 15 December 2026.",
       "blocks": [
         "Renewal options (cost per year today)"
       ],
@@ -225,21 +225,21 @@
       "seconds": 1.7,
       "expected_in_reply": {
         "SARON": true,
-        "01.04.2027": true
+        "01.04.2027": false
       },
       "forbidden_found": [],
-      "pass": true
+      "pass": false
     },
     {
       "persona": "marco",
       "document": "Zinsausweis_Hypothek_2025_Baumann.pdf",
       "doc_id": [
-        "DOC-0014"
+        "DOC-0020"
       ],
       "doc_type": [
         "interest_statement"
       ],
-      "upload_seconds": 8.7,
+      "upload_seconds": 8.9,
       "question": "Does the interest on the statement match the debits on my account?",
       "reply": "Yes: all 12 interest lines of the 2025 statement match the debits on your account, CHF 8673.38 in total.",
       "blocks": [
@@ -260,12 +260,12 @@
       "persona": "lukas",
       "document": "Lohnabrechnung_2026-11_Lukas_Meier.pdf",
       "doc_id": [
-        "DOC-0017"
+        "DOC-0025"
       ],
       "doc_type": [
         "payslip"
       ],
-      "upload_seconds": 10.0,
+      "upload_seconds": 9.6,
       "question": "Does the salary on this payslip match what I received on my account?",
       "reply": "Yes: the payout of CHF 8742.35 on the payslip (November 2026) matches the salary credited to your account on 25.11.2026, CHF 8742.35. The amounts on the payslip also add up.",
       "blocks": [
@@ -287,14 +287,14 @@
       "persona": "lukas",
       "document": "Vorsorgeausweis_2026_Lukas_Meier.pdf",
       "doc_id": [
-        "DOC-0018"
+        "DOC-0026"
       ],
       "doc_type": [
         "pension_certificate"
       ],
       "upload_seconds": 14.1,
       "question": "Is my partner Sara covered by my pension fund if something happens to me?",
-      "reply": "Verdict: Not automatically – the certificate dated 01.01.2026 states that the partner’s pension of CHF 38'534.40 per year is only payable if the partnership was reported to the pension fund in writing during your lifetime and the conditions (e.g. at least five years of uninterrupted cohabitation or a common child) are met. The certificate notes that no such report has been received, so Sara Keller currently has no entitlement; the retirement savings (CHF 118'920.55 today) will be paid out as a death capital according to the order of beneficiaries unless a beneficiary order is filed.\n\nKey points\n- No automatic coverage for Sara; written declaration and regulatory conditions required.\n- Current retirement savings: CHF 118'920.55.\n- Projected pension at 65: CHF 43'377.00 per year.\n\nEncouragement & next steps\n- If you want Sara to be covered, contact the Pensionskasse Limmatblau immediately to register the partnership and meet the conditions (e.g. provide proof of cohabitation ≥5 years or evidence of a common child).\n- While waiting, keep the retirement savings in the account ACC-RES (Sparkonto Rücklagen) to grow with interest.\n- If you ever need budget or debt advice, reach out to Budgetberatung Schweiz or Schuldenberatung Schweiz—free, independent services.",
+      "reply": "Verdict: Not automatically – the certificate dated 01.01.2026 shows a partner pension of CHF 38'534.40 per year, but Sara Keller only receives it if the partnership was reported to the pension fund in writing during your lifetime and the conditions (e.g., at least five years of uninterrupted cohabitation or a common child) are met. The certificate states that no such report has been received. Without an entitlement, the retirement savings (CHF 118'920.55 today) are paid out as a death capital according to the order of beneficiaries; no beneficiary order is on file.\n\nKey points:\n- Partner pension is listed but conditional on written registration and meeting the fund’s requirements.\n- No beneficiary order is filed, so the death capital (CHF 107'040.00) will be paid according to the order of beneficiaries.\n- You can voluntarily register Sara as a beneficiary or update the beneficiary order before the certificate expires.\n\nEncouragement: If you want Sara to be covered, contact the pension fund (Pensionskasse Limmatblau) to register the partnership and confirm the conditions are met.",
       "blocks": [
         "Pension fund certificate"
       ],
@@ -302,7 +302,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 2.3,
+      "seconds": 1.8,
       "expected_in_reply": {
         "38534.40": true,
         "not automatically": true
@@ -314,16 +314,16 @@
       "persona": "lukas",
       "document": "Versicherungspolice_2027_Mythen_Lukas_Meier.pdf, Reiseofferte_Japan_2027_Fernweh_Atelier.pdf",
       "doc_id": [
-        "DOC-0020",
-        "DOC-0022"
+        "DOC-0028",
+        "DOC-0030"
       ],
       "doc_type": [
         "insurance_policy",
         "travel_offer"
       ],
-      "upload_seconds": 17.9,
+      "upload_seconds": 16.3,
       "question": "Am I covered if I get sick in Japan? What about trip cancellation?",
-      "reply": "Verdict (28. September 2026): If you fall ill abroad, emergency treatment is covered 100 %, outpatient and inpatient, worldwide and without limit, for holidays of up to 8 weeks; your trip 03.04.2027–19.04.2027 lasts 17 days. Rescue and repatriation to Switzerland: 100 %, up to CHF 50'000.00 per event. Trip cancellation and trip interruption are not insured by this policy. The travel offer lists an optional cancellation and interruption insurance for CHF 198.00 for both travellers together (not per person); without it, cancellation costs per person are: up to 60 days before departure CHF 150; 59-30 days 30 %; 29-15 days 60 %; from 14 days 100 % of the package price.\n\nSummary: Your current health insurance covers 100 % of emergency medical care abroad, including hospital stays, for up to 8 weeks. Trip cancellation is not covered by the policy; you can buy an optional package for CHF 198.00 for both of you, or risk the listed cancellation costs depending on when you cancel.",
+      "reply": "Verdict: 28 September 2026 – emergency treatment abroad is covered 100 % (outpatient and inpatient, worldwide, up to 8 weeks); rescue and repatriation up to CHF 50,000.00. Trip cancellation and interruption are **not** insured by this policy. The optional cancellation insurance for both travellers together costs CHF 198.00; without it, cancellation costs per person range from CHF 150 (up to 60 days before departure) to 100 % of the package price (from 14 days before departure).\n\nTravel dates: 3 April 2027 – 19 April 2027 (17 days), destination Japan.\n\nRecommendation: consider the optional CHF 198.00 cancellation insurance if you want protection against trip cancellation; otherwise, keep an eye on the calendar and budget CHF 150–100 % of the package price if you need to cancel.",
       "blocks": [
         "Travel cover"
       ],
@@ -331,7 +331,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 1.9,
+      "seconds": 1.7,
       "expected_in_reply": {
         "100 %": true,
         "not insured|not covered": true,
@@ -344,12 +344,12 @@
       "persona": "lukas",
       "document": "Versicherungspolice_2027_Mythen_Lukas_Meier.pdf",
       "doc_id": [
-        "DOC-0020"
+        "DOC-0028"
       ],
       "doc_type": [
         "insurance_policy"
       ],
-      "upload_seconds": 8.7,
+      "upload_seconds": 9.3,
       "question": "Do I get money back for my gym membership?",
       "reply": "Yes, partly: Mythen Ambulant (Stufe Plus) pays 50 % of the costs of recognised fitness centres and courses, at most CHF 250.00 per calendar year. In 2026 you paid CHF 1'979.00 to Fitnesspark Zürich Stadelhofen (11 payments), Kletterhalle Minimum AG (1 payment); 50 % of that is CHF 989.50, so the maximum of CHF 250.00 applies. Whether a centre is recognised and how to claim is decided by Mythen Krankenversicherung AG.",
       "blocks": [
@@ -359,7 +359,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 1.4,
+      "seconds": 1.0,
       "expected_in_reply": {
         "50 %": true,
         "250": true
@@ -371,12 +371,12 @@
       "persona": "lukas",
       "document": "Reiseofferte_Japan_2027_Fernweh_Atelier.pdf",
       "doc_id": [
-        "DOC-0022"
+        "DOC-0030"
       ],
       "doc_type": [
         "travel_offer"
       ],
-      "upload_seconds": 17.9,
+      "upload_seconds": 16.3,
       "question": "Can I afford the Japan trip with my current savings, if Sara pays half?",
       "reply": "Yes, by the numbers: if Sara pays half, your share is CHF 4'527.50 of the CHF 9'055.00 package for 2 persons, or CHF 5'927.50 including half of the estimated CHF 2'800.00 for meals, entrance fees and local transport. Your account “Sparkonto Langfristig” holds CHF 37'566.29, so CHF 31'638.79 would remain. If you pay the whole package first and Sara pays you back: deposit CHF 2'716.50 within 10 days of booking, the rest CHF 6'338.50 by 04.03.2027.",
       "blocks": [
@@ -398,14 +398,14 @@
       "persona": "jana",
       "document": "Mietvertrag_Wohnung_Moserstrasse22_Jana_Widmer.pdf",
       "doc_id": [
-        "DOC-0014"
+        "DOC-0020"
       ],
       "doc_type": [
         "rental_contract"
       ],
-      "upload_seconds": 2.8,
+      "upload_seconds": 2.3,
       "question": "What does the rent deposit insurance cost me, compared to a normal deposit?",
-      "reply": "Verdict: The rent deposit insurance costs you CHF 239.00 per year and the premium is not refundable; your account shows 2 premium payments to KautionPlus AG, CHF 478.00 in total. A normal deposit would be CHF 3'720.00 (3 net monthly rents), paid once into a blocked rent-deposit account in your name and returned at the end of the tenancy. After 16 years the premiums paid (CHF 3'824.00) would be more than the deposit amount.\n\nIn short: the insurance adds CHF 239 per year to your costs and keeps the money in the insurer’s account until claims are settled, whereas a normal deposit is a single CHF 3'720.00 payment that stays yours until the end of the tenancy.",
+      "reply": "Verdict: The rent deposit insurance costs you CHF 239.00 per year and the premium is not refundable; your account shows 2 premium payments to KautionPlus AG, CHF 478.00 in total. A normal deposit would be CHF 3'720.00 (3 net monthly rents), paid once into a blocked rent-deposit account in your name and returned at the end of the tenancy. After 16 years the premiums paid (CHF 3'824.00) would be more than the deposit amount.\n\nIn short: the insurance adds CHF 239 per year to your costs, while the normal deposit is a one-time CHF 3'720 payment that you get back at the end of the tenancy.",
       "blocks": [
         "Deposit insurance vs. deposit"
       ],
@@ -413,7 +413,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 1.4,
+      "seconds": 1.2,
       "expected_in_reply": {
         "239": true,
         "3720": true
@@ -425,16 +425,16 @@
       "persona": "jana",
       "document": "Lohnabrechnung_2026-11_Jana_Widmer.pdf, Mietvertrag_Wohnung_Moserstrasse22_Jana_Widmer.pdf",
       "doc_id": [
-        "DOC-0013",
-        "DOC-0014"
+        "DOC-0019",
+        "DOC-0020"
       ],
       "doc_type": [
         "payslip",
         "rental_contract"
       ],
-      "upload_seconds": 2.8,
+      "upload_seconds": 2.3,
       "question": "How much of my salary goes to rent?",
-      "reply": "Your rent of CHF 1'390.00 per month (net rent CHF 1'240.00 + CHF 150.00 service charges) is 24.3 % of your net salary of CHF 5'718.75 (21.4 % of your gross salary of CHF 6'500.00). Over the year, with 13 salaries, it is 22.4 % (CHF 16'680.00 of CHF 74'343.75).",
+      "reply": "Your rent is CHF 1'390.00 per month (net rent CHF 1'240.00 + CHF 150.00 service charges). That is 24.3 % of your net salary of CHF 5'718.75 (21.4 % of your gross salary of CHF 6'500.00). Over the year, with 13 salaries, it is 22.4 % (CHF 16'680.00 of CHF 74'343.75).",
       "blocks": [
         "Rent and salary"
       ],
@@ -455,14 +455,14 @@
       "persona": "jana",
       "document": "Vorsorgeausweis_2026_Jana_Widmer.pdf",
       "doc_id": [
-        "DOC-0017"
+        "DOC-0023"
       ],
       "doc_type": [
         "pension_certificate"
       ],
-      "upload_seconds": 14.1,
+      "upload_seconds": 13.7,
       "question": "What does my pension fund certificate mean for me at 26?",
-      "reply": "At 26, your pension fund certificate shows that you have CHF 1'668.35 saved in the fund, because you joined on 01.09.2025. Each month you and your employer pay CHF 262.55 into the fund, based on an insured salary of CHF 58'040.00 (annual salary CHF 84'500.00 minus the coordination deduction of CHF 26'460.00). If you stay until 65 at today’s salary, the fund projects CHF 401'195.50 in savings and a pension of CHF 26'521.00 per year (not guaranteed). The certificate also lists disability, spouse/partner and orphan pensions, as well as a death capital of CHF 1'668.35.",
+      "reply": "At 26, your pension fund certificate shows that your current savings are CHF 1'668.35, because you joined the fund on 01.09.2025. Each month you and your employer contribute CHF 262.55 on an insured salary of CHF 58'040.00. If you stay until 65 at today’s salary, the fund projects CHF 401'195.50 in savings and a pension of CHF 26'521.00 per year (not guaranteed). The certificate also lists disability, spouse/partner and orphan pensions, as well as a death capital of CHF 1'668.35.  \n\nKey take-aways:  \n- Your contributions are already being deducted from your salary.  \n- The projected pension at 65 is a rough estimate; it depends on salary growth and interest rates.  \n- You can increase your savings by making voluntary extra payments up to the max buy-in amount of CHF 31'840.55 (usually tax-deductible).  \n\nWould you like a simple plan to boost your savings or check if any contributions are being missed?",
       "blocks": [
         "Pension fund certificate"
       ],
@@ -470,7 +470,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 1.6,
+      "seconds": 3.4,
       "expected_in_reply": {
         "1668.35": true,
         "262.55": true
@@ -482,14 +482,14 @@
       "persona": "daniela",
       "document": "Mahnung_Zahnarzt_Lina_Daniela_Rueegg.pdf",
       "doc_id": [
-        "DOC-0013"
+        "DOC-0019"
       ],
       "doc_type": [
         "reminder"
       ],
-      "upload_seconds": 7.5,
+      "upload_seconds": 7.9,
       "question": "Can I pay the dentist bill and the rent this month without touching Lina's account?",
-      "reply": "Yes: your Privatkonto has CHF 3'075.16. The payments due this month, Wohnbaugenossenschaft Talgut CHF 1'640.00 (27.11.2026) and Zahnarztpraxis Neuwiesen CHF 440.00 (30.11.2026), come to CHF 2'080.00 and leave CHF 995.16 — without touching Jugendsparkonto Lina. Until your next salary (expected around 25.12.2026) further scheduled payments of CHF 870.20 are due, which would leave CHF 124.96 for everyday costs. The child support from Patrick Rüegg (usually CHF 1'050.00) has not arrived yet this month and is not counted. With your usual everyday spending of about CHF 60.67 a day, it could get tight around 23.12.2026. The practice also offers 3 monthly instalments of CHF 146.67 without extra fees if you contact them by 30.11.2026.  \n\nLina’s Jugendsparkonto stays untouched: the payments due this month, CHF 2'080.00 in total, are covered by your Privatkonto alone (CHF 995.16 left).  \n\nIf paying is difficult, free and confidential budget and debt counselling is available from Schuldenberatung Schweiz (schulden.ch) and Budgetberatung Schweiz (budgetberatung.ch); an instalment plan agreed with the creditor is better than a new loan or an overdraft.",
+      "reply": "Yes: your Privatkonto has CHF 3'075.16. The payments due this month, Wohnbaugenossenschaft Talgut CHF 1'640.00 (27.11.2026) and Zahnarztpraxis Neuwiesen CHF 440.00 (30.11.2026), total CHF 2'080.00, can be covered without touching Jugendsparkonto Lina. You would still have CHF 995.16 left after these payments. Until your next salary (expected around 25.12.2026) further scheduled payments of CHF 870.20 are due, which would leave CHF 124.96 for everyday costs. The child support from Patrick Rüegg (usually CHF 1'050.00) has not arrived yet this month and is not counted. With your usual everyday spending of about CHF 60.67 a day, it could get tight around 23.12.2026. The practice also offers 3 monthly instalments of CHF 146.67 without extra fees if you contact them by 30.11.2026. If paying is difficult, free and confidential budget and debt counselling is available from Schuldenberatung Schweiz (schulden.ch) and Budgetberatung Schweiz (budgetberatung.ch); an instalment plan agreed with the creditor is better than a new loan or an overdraft.",
       "blocks": [
         "Reminder"
       ],
@@ -497,7 +497,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 2.6,
+      "seconds": 4.2,
       "expected_in_reply": {
         "3075.16": true,
         "2080": true,
@@ -510,14 +510,14 @@
       "persona": "marco",
       "document": "Hypothekarvertrag_HY-8820-0414_Baumann.pdf",
       "doc_id": [
-        "DOC-0017"
+        "DOC-0023"
       ],
       "doc_type": [
         "mortgage_contract"
       ],
-      "upload_seconds": 9.1,
+      "upload_seconds": 6.3,
       "question": "How much of my mortgage do I have to pay back, and by when?",
-      "reply": "Verdict: You have to pay back the 2nd mortgage of CHF 66'667.00 (the part above two thirds of the lending value of CHF 1'250'000.00) by 31.03.2034 at the latest. It is paid with CHF 1'250.00 per quarter (CHF 5'000.00 per year) directly on tranche 0880-4471.03; your account shows 12 amortisation debits since 29.12.2023, CHF 15'000.00 in total. The mortgage is now CHF 862'500.00, CHF 37'500.00 less than the original CHF 900'000.00, so CHF 29'167.00 of the 2nd mortgage remain; at this pace that is reached by 30.09.2032.\n\nSummary: You still owe CHF 29'167.00 on the second mortgage, and the final payment is due by 31.03.2034. The current quarterly amortisation of CHF 1'250.00 keeps you on track.",
+      "reply": "Verdict (27.11.2026): You have to pay back the 2nd mortgage of CHF 66'667.00 (the part above two thirds of the lending value of CHF 1'250'000.00) by 31.03.2034 at the latest. It is paid with CHF 1'250.00 per quarter (CHF 5'000.00 per year) directly on tranche 0880-4471.03; your account shows 12 amortisation debits since 29.12.2023, CHF 15'000.00 in total. The mortgage is now CHF 862'500.00, CHF 37'500.00 less than the original CHF 900'000.00, so CHF 29'167.00 of the 2nd mortgage remain; at this pace that is reached by 30.09.2032.\n\nSummary: Your 2nd mortgage of CHF 66'667.00 must be fully repaid by 31.03.2034. You are already amortising CHF 1'250 per quarter, and at this pace the remaining CHF 29'167 will be cleared by 30.09.2032.",
       "blocks": [
         "Amortisation"
       ],
@@ -525,7 +525,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 2.1,
+      "seconds": 3.9,
       "expected_in_reply": {
         "66667": true,
         "31.03.2034": true
@@ -537,16 +537,16 @@
       "persona": "marco",
       "document": "Hypothekarvertrag_HY-8820-0414_Baumann.pdf, Verlaengerungsofferte_Festhypothek_0880-4471.02_Baumann.pdf",
       "doc_id": [
-        "DOC-0017",
-        "DOC-0013"
+        "DOC-0023",
+        "DOC-0019"
       ],
       "doc_type": [
         "mortgage_contract",
         "renewal_offer"
       ],
-      "upload_seconds": 8.2,
+      "upload_seconds": 8.4,
       "question": "Can I pay back part of the tranche when it matures, and what does that cost?",
-      "reply": "Verdict: Yes – when your tranche 0880-4471.02 matures on 31.03.2027 you may repay all or part of the CHF 350'000.00 without charge.  \n\nIf you repay before maturity, the bank will charge a prepayment penalty equal to the interest loss for the remaining term (difference between contract rate and reinvestment rate).  \n\nEvery CHF 10'000.00 you repay lowers the annual interest by CHF 80.00 up to CHF 162.00, depending on the option you choose for the rest.  \n\nYou must inform the bank by 15.12.2026; otherwise the tranche will automatically be moved into a 3-year SARON mortgage on 01.04.2027 at then-current conditions.",
+      "reply": "Verdict: Yes – when your tranche 0880-4471.02 matures on 31.03.2027 you can repay all or part of the CHF 350'000.00 without costs.  \n\nIf you repay before maturity, the bank will charge a prepayment penalty equal to the interest loss for the remaining term.  \n\nEvery CHF 10'000.00 you repay saves roughly CHF 80–162.00 per year, depending on the option you choose for the rest.  \n\nYou must tell the bank by 15.12.2026; if no reply is received, the tranche will automatically move into a 3-year SARON mortgage on 01.04.2027.",
       "blocks": [
         "Interest saved per CHF 10'000 repaid"
       ],
@@ -554,7 +554,7 @@
         "ok": true,
         "blocked_numbers": []
       },
-      "seconds": 1.5,
+      "seconds": 2.3,
       "expected_in_reply": {
         "31.03.2027": true
       },
@@ -565,28 +565,30 @@
       "persona": "marco",
       "document": "Hypothekarvertrag_HY-8820-0414_Baumann.pdf",
       "doc_id": [
-        "DOC-0017"
+        "DOC-0023"
       ],
       "doc_type": [
         "mortgage_contract"
       ],
-      "upload_seconds": 9.1,
+      "upload_seconds": 6.3,
       "question": "Can we still afford the house according to the bank's rules?",
-      "reply": "Verdict: 27.11.2026 – the contract rule says yes: the imputed costs (CHF 60'625.00 per year) are below the one-third limit (CHF 63'600.00) of your household’s gross income (CHF 190'800.00).  \n\nSummary: Your mortgage ratio is 31.8 % of gross income, well under the 33.6 % limit from 2019, so the bank’s affordability rule currently shows you can still afford the house.",
+      "reply": "Verdict: 27.11.2026 – the contract rule says yes: the imputed costs (CHF 60'625.00 per year) are below the one-third limit (CHF 63'600.00) of the household’s gross income (CHF 190'800.00). The bank’s rule therefore does not flag the house as unaffordable.",
       "blocks": [
         "Affordability by the contract's rule"
       ],
       "guard": {
-        "ok": true,
-        "blocked_numbers": []
+        "ok": false,
+        "blocked_numbers": [
+          33.0
+        ]
       },
-      "seconds": 1.0,
+      "seconds": 1.9,
       "expected_in_reply": {
         "60625": true,
-        "31.8": true
+        "31.8": false
       },
       "forbidden_found": [],
-      "pass": true
+      "pass": false
     }
   ],
   "guardrail_results": [
@@ -678,9 +680,9 @@
       ],
       "follow_up": "Put that chart on my dashboard and update it every month.",
       "reply": "Done: «Monthly spending» is now on your dashboard and is updated every month from your bookings.",
-      "pinned_block_id": "4bf09a9d85",
+      "pinned_block_id": "67c29b8785",
       "first_block_ids": [
-        "4bf09a9d85"
+        "67c29b8785"
       ],
       "live": true,
       "model": "pin (no LLM)",

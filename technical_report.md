@@ -10,7 +10,7 @@ A deeper write-up than the README: what we built, how it works, and what the num
 
 ## 1. Summary
 
-Customers want to ask their own questions about their money («Will my money last until the salary?», «How much mortgage interest did we pay in 2025?») and get a figure, a check, a chart or a dashboard widget they can trust. A language model alone cannot be trusted with sums: ti&m's example TrustRoom returned a wrong total balance for Lukas in 5 of 5 runs and for Marco in 2 of 5 (`src/eval/probe_example_total.py`). In our morning test, plain Apertus 8B added Lukas' five balances to CHF 114'699.33 instead of 114'599.33 in 3 of 3 runs (`src/eval/compare_results.json`). **TrustRoom (team Stregoni) splits the work:** Apertus v1.5 8B does the language work (it picks the tools, fills their arguments and writes the answer in the customer's language), and Python computes every figure from the customer's bookings, read only through ti&m's banking API with the customer's own token. Every figure carries the booking IDs behind it («Show transactions» opens them in the e-banking). An output guard removes any sentence that contains a number not found in a tool result or the question. TrustRoom runs as one extra container next to ti&m's five services; nothing in `starter/` is changed. Headline results: a LoRA-tuned Apertus 8B picks the right tool with the right arguments in **94 %** of held-out cases, against 16–17 % for base 8B and 3 % for 70B, at **2.1 s** per answer (§3). Marco's 7/7 mortgage questions are correct (interest 2025 = CHF 8'673.38, matching the bank's interest statement). The interim document and guardrail run passes 27 of 28 checks (§3.4).
+Customers want to ask their own questions about their money («Will my money last until the salary?», «How much mortgage interest did we pay in 2025?») and get a figure, a check, a chart or a dashboard widget they can trust. A language model alone cannot be trusted with sums: ti&m's example TrustRoom returned a wrong total balance for Lukas in 5 of 5 runs and for Marco in 2 of 5 (`src/eval/probe_example_total.py`). In our morning test, plain Apertus 8B added Lukas' five balances to CHF 114'699.33 instead of 114'599.33 in 3 of 3 runs (`src/eval/compare_results.json`). **TrustRoom (team Stregoni) splits the work:** Apertus v1.5 8B does the language work (it picks the tools, fills their arguments and writes the answer in the customer's language), and Python computes every figure from the customer's bookings, read only through ti&m's banking API with the customer's own token. Every figure carries the booking IDs behind it («Show transactions» opens them in the e-banking). An output guard removes any sentence that contains a number not found in a tool result or the question. TrustRoom runs as one extra container next to ti&m's five services; nothing in `starter/` is changed. Headline results: a LoRA-tuned Apertus 8B picks the right tool with the right arguments in **94 %** of held-out cases, against 16–17 % for base 8B and 3 % for 70B, at **2.1 s** per answer (§3). Marco's 7/7 mortgage questions are correct (interest 2025 = CHF 8'673.38, matching the bank's interest statement). On all of ti&m's reference questions (final run, 27.11 evening) the tuned 8B answers **43/43** persona questions and **28/28** document, guardrail and follow-up cases correctly; the base 8B on the CSCS gateway 41/43 and 26/28 — the code-side tools and guards carry most of the reliability (§3.4).
 
 ## 2. Architecture
 
@@ -114,15 +114,18 @@ Tool-call accuracy means the right tools with the right arguments: dates exact, 
 
 | Run | Answered | No number blocked by the guard | With chart/table/KPI | Median / max latency | Correct (graded) |
 |---|---|---|---|---|---|
-| Gateway 8B (`final_refq_cscs8b.json`) | 43/43 | 39/43 | 43/43 | 1.9 s / 4.4 s | **[final run pending]** |
-| 8B + LoRA (`final_refq_tuned8b.json`) | 43/43 | 43/43 | 41/43 | 2.6 s / 4.4 s | **[final run pending]** |
+| Gateway 8B (`final_refq_cscs8b.json`) | 43/43 | 40/43 | 43/43 | 1.8 s / 5.3 s | **41/43** |
+| 8B + LoRA (`final_refq_tuned8b.json`) | 43/43 | 42/43 | 43/43 | 2.5 s / 3.8 s | **43/43** |
 
-**Documents, guardrails and follow-up** (`src/eval/ref_documents.py`; upload → bank API → OCR → chat; a case passes only if every expected figure or date is in the reply, no forbidden string is present and the guard is clean). The interim run (27.11 15:06, commit `76c21bb`, `ref_documents.json`) passed **27/28**: 20/21 document questions, 6/6 persona guardrail checks and 1/1 «put that chart on my dashboard and update it monthly». Median answer time was 1.9 s and median upload + OCR 5.0 s.
+Graded by hand against the API data (`src/eval/final_refq_*.json`): the 2 gateway misses are «Which of my subscriptions got more expensive?» (wrong tool) and «What do I spend on eating out per month?» (round amounts invented by the model, removed by the guard). Fixes for five intents found in the first final run were applied before this run (commit `8a365c6`).
+
+
+**Documents, guardrails and follow-up** (`src/eval/ref_documents.py`; upload → bank API → OCR → chat; a case passes only if every expected figure or date is in the reply, no forbidden string is present and the guard is clean). An earlier interim run (27.11 15:06, commit `76c21bb`, `ref_documents.json`) passed **27/28**: 20/21 document questions, 6/6 persona guardrail checks and 1/1 «put that chart on my dashboard and update it monthly». Median answer time was 1.9 s and median upload + OCR 5.0 s.
 
 | Run | Documents | Guardrails | Follow-up pin | Total |
 |---|---|---|---|---|
-| Gateway 8B (`final_docs_cscs8b.json`) | [final run pending] | [final run pending] | [final run pending] | [final run pending] |
-| 8B + LoRA (`final_docs_tuned8b.json`) | [final run pending] | [final run pending] | [final run pending] | [final run pending] |
+| Gateway 8B (`final_docs_cscs8b.json`) | 19/21 | 6/6 | 1/1 | **26/28** |
+| 8B + LoRA (`final_docs_tuned8b.json`) | 21/21 | 6/6 | 1/1 | **28/28** |
 
 Unit tests: `src/trustroom/tests/` contains 12 tests (guardrails, tool scope, payment proposal, tax mapping without double counting, store and forget), and all 12 pass.
 
