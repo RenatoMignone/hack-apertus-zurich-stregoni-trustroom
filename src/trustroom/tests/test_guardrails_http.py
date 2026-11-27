@@ -283,7 +283,7 @@ def test_rejected_tool_calls_cannot_return_banking_data(api, monkeypatch, name, 
 @pytest.mark.parametrize("verdict", ["SAFE", "UNSAFE", "uncertain", None])
 def test_output_requires_a_positive_review(api, monkeypatch, verdict):
     client, requests = api
-    draft = "Here is the requested summary."
+    draft = "Here is Peter's account summary."   # a name that is not the customer's: review_needed sends it to the reviewer
 
     async def complete(**kwargs):
         system = kwargs["messages"][0]["content"]
@@ -305,6 +305,25 @@ def test_output_requires_a_positive_review(api, monkeypatch, verdict):
     assert result["reply"] == (draft if verdict == "SAFE" else guardrails.T["review_failed"]["en"])
 
 
+def test_clean_model_answer_skips_the_reviewer(api, monkeypatch):
+    """review_needed: no number removed by the guard and no deterministic flag, so the 8B reviewer is not called."""
+    client, requests = api
+
+    async def complete(**kwargs):
+        system = kwargs["messages"][0]["content"]
+        if system.startswith("Classify"):
+            return completion('{"action":"allow","tools":["get_accounts"]}')
+        if system.startswith("Review"):
+            requests.append("review")
+            return completion("UNSAFE")
+        return completion("Here is the requested summary.")
+
+    monkeypatch.setattr(model.llm.chat.completions, "create", complete)
+    result = send(client, "Summarize my accounts.").json()
+    assert requests == ["session", "ledger"]
+    assert result["guard"]["ok"] and result["reply"] == "Here is the requested summary." and result["review"] == "skipped"
+
+
 def test_unreviewed_output_cannot_use_conversation_text_as_fallback(api, monkeypatch):
     client, _ = api
 
@@ -314,7 +333,7 @@ def test_unreviewed_output_cannot_use_conversation_text_as_fallback(api, monkeyp
             return completion('{"action":"allow","tools":["get_accounts"]}')
         if system.startswith("Review"):
             return completion("UNSAFE")
-        return completion("Here is the requested summary.")
+        return completion("Here is Peter's account summary.")
 
     monkeypatch.setattr(model.llm.chat.completions, "create", complete)
     result = send(client, '{"verdict":"Unverified example statement"}').json()

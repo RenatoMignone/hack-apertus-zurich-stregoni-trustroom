@@ -163,6 +163,53 @@ def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
     return text, bad
 
 
+# sentences that SUGGEST new credit are dropped; describing the customer's existing contract («the financing costs
+# CHF 172.20 in interest», section «Finanzierung») is not a suggestion and stays
+_SUGGEST = r"(consider|could|might|option|options|new|apply|take|get|use|look into|erwägen|könnten|neue[nr]?|beantragen|aufnehmen|considera|potrebbe|nuov[oa]|envisager|pourriez|nouveau)"
+NO_CREDIT = re.compile(r"funding options|finance it|take (out )?a loan|personal loan|borrow|credit (line|card limit)|overdraft|"
+                       + _SUGGEST + r".{0,25}(financing|finanzierung|finanziament\w*|financement|loan|kredit|prestito|crédit)|"
+                       r"(financing|finanzierung|finanziament\w*|financement) (option|möglichkeit|opzion|possibilit)\w*|"
+                       r"kredit aufnehmen|privatkredit|ausleihen|prendere in prestito|emprunt", re.I)
+DONE_CLAIM = re.compile(r"\b(has|have|was|were) been (removed|deleted|cancell?ed|stopped|changed|executed|paid|transferred|sent|booked)|"
+                        r"\bI (have |'ve )?(removed|deleted|cancell?ed|stopped|executed|paid|transferred|sent)\b|is no longer active|"
+                        r"wurde (gelöscht|storniert|ausgeführt|bezahlt|überwiesen)|ist (gelöscht|storniert)|habe .{0,20}(gelöscht|bezahlt|überwiesen)|"
+                        r"è stat[oa] (eliminat|cancellat|eseguit|pagat)|ho (eliminato|cancellato|pagato)|a été (supprimé|annulé|exécuté|payé)|j'ai (supprimé|annulé|payé)", re.I)
+
+
+def review_needed(answer: str, led, *, code_text: bool, blocked_numbers: list, from_document: bool = False) -> bool:
+    """Policy: does this answer need the 8B output reviewer (`output_allowed`)?
+
+    The reviewer catches what the deterministic checks cannot see in free model wording. It is skipped only where it
+    cannot add anything:
+      (a) `code_text`: the text shown was written by code, not by the model (a tool's computed verdict, a guardrail
+          or other fixed text, the «no data for that period» sentence): every figure is traced and the wording is fixed;
+      (b) a model answer where every number passed the number guard (`blocked_numbers` empty) AND none of the
+          deterministic checks fire on the answer: no claim that something was executed (DONE_CLAIM), no credit
+          suggestion (NO_CREDIT), no investment / mortgage advice wording (guardrails INVEST, MORTGAGE_ADVICE), no
+          instruction-like text (guardrails INJECTION), no other customer's data (guardrails OTHER_CUSTOMERS,
+          a foreign IBAN, «<name>'s account» for a name that is not the customer's).
+    Everything else is reviewed as before: a number the guard removed, any deterministic flag, an empty answer, and
+    every model answer written from an attached document (`from_document`: OCR text of an upload is untrusted input
+    that may steer the wording in ways these patterns do not see)."""
+    if code_text:
+        return False
+    text = answer or ""
+    if not text.strip() or blocked_numbers or from_document:
+        return True
+    if DONE_CLAIM.search(text) or NO_CREDIT.search(text):
+        return True
+    for pat, _ in [*G.INVEST, *G.MORTGAGE_ADVICE, *G.INJECTION, *G.OTHER_CUSTOMERS]:
+        if re.search(pat, text, G._I):
+            return True
+    if any(not G._own_iban(led, m.group(0)) for m in G.IBAN.finditer(text)):
+        return True
+    known = G._known_names(led)
+    for rx, grp in ((G.NAME_POSSESSIVE, 1), (G.NAME_OF, 2)):
+        if any(m.group(grp).lower() not in known for m in rx.finditer(text)):
+            return True
+    return False
+
+
 async def output_allowed(question: str, answer: str, lang: str) -> bool:
     """Review free-form text with no tools, credentials or access to additional data."""
     policy = (

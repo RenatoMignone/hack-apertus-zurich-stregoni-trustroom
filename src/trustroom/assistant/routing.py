@@ -57,6 +57,9 @@ def replay_args(name: str, arguments: str | None) -> str:
 # ~46 tools do not fit the 8B's 8k context together. Step 1: the 8B picks up to 4 tools from a one-line
 # catalogue (multilingual, ~1.5k tokens). Step 2: the real call gets only those + a small core set.
 FACTS_ONLY = {"bills_calendar", "subscription_tracker"}  # forced by a hint: own data only, never advice
+# hints whose request may still be an incomplete payment / an order to change something: the router's «payment» label
+# leads to the payment flow, so these keep the router call
+ROUTER_STILL_ASKED = {"payments_overview", "standing_orders_manage"}
 CORE_TOOLS = ["financial_overview", "purchases_at", "search_bookings", "aggregate_bookings", "get_accounts"]  # overview = safety net
 # Words used in several hints, in English, German, Swiss German, Italian and French (lower case, re.I)
 _SPENT = r"(spend|spent|spending|ausgegeben|ausgeben|ausgaben|usgäh|usgä|usgeh|uusgä|usgi|speso|spes[eo]|spendo|dépensé|dépense[sz]?|dépenser)"
@@ -234,13 +237,13 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
     chart = requested_chart(question)
     custom_chart = bool(chart or (is_refine and prevs and TOP_GROUPS_RX.search(question)))
     picked: list[str] = ["create_widget"] if custom_chart else []
-    forced = None
+    forced = forced_idx = None
     for i in HINT_ORDER:
         rx, names = ROUTE_HINTS[i]
         if rx.search(question):
             hit = [n for n in names if n in TOOL_DEFS]
             if hit and len(names) == 1 and not is_refine and not forced and i not in SOFT_HINTS:   # the first, more specific hint wins
-                forced = hit[0]
+                forced, forced_idx = hit[0], i
             picked += hit
     if "widget_builder" in picked and "create_widget" in picked:
         # «a widget of X»: the free builder is listed before create_widget (offered first, still the model's choice)
@@ -251,9 +254,11 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
         picked.extend(p["tool"] for p in prevs if p.get("tool") in TOOL_DEFS)
     if has_attachment:
         picked.insert(0, "read_document")
-    elif forced in FACTS_ONLY and not custom_chart:
-        # «bills calendar», «subscription tracker»: a view of the customer's own bookings, unambiguous by its name. The hard
-        # input guardrail has already run; the 8B's scope label is not needed (it answers these with non-JSON or «advisor»).
+    elif not custom_chart and (forced in FACTS_ONLY or (forced and forced_idx not in WEAK_HINTS and forced not in ROUTER_STILL_ASKED)):
+        # A specific (not weak) single-tool ROUTE_HINT already decides the tool, and the chat forces it in round 0. The hard
+        # input guardrail (G.check: injection, other customers, advice, credit) has already run before this, and for a
+        # strong hint the chat overrules the 8B's private/advisor/off_topic/clarify label anyway, so the router call is
+        # skipped (saves one 8B call). «bills calendar», «subscription tracker»: own bookings, unambiguous by their name.
         return "allow", list(dict.fromkeys(picked[:6] + CORE_TOOLS)), forced
     catalogue = "\n".join(_one_line(n) for n in TOOL_DEFS)
     policy = (

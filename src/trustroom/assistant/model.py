@@ -8,6 +8,7 @@ import re
 from openai import AsyncOpenAI, OpenAIError
 
 from . import guardrails as G
+from .timing import stage
 
 
 # Default = Apertus 8B on the CSCS / Keera gateway (what main and the jury use). The key must come from src/trustroom/.env.
@@ -28,9 +29,10 @@ async def enforce_language(reply: str, lang: str) -> str:
     if len(re.findall(r"\w+", reply)) < 6 or G.detect_language(reply, lang) == lang:
         return reply
     try:
-        resp = await llm.chat.completions.create(model=LLM_NAME, temperature=0, max_tokens=700, messages=[
-            {"role": "system", "content": f"You translate. Output only the translation in {LANG_NAME[lang]}."},
-            {"role": "user", "content": f"Translate your answer to {LANG_NAME[lang]}, keep every number exactly (same digits, same separators):\n\n{reply}"}])
+        with stage("language"):
+            resp = await llm.chat.completions.create(model=LLM_NAME, temperature=0, max_tokens=700, messages=[
+                {"role": "system", "content": f"You translate. Output only the translation in {LANG_NAME[lang]}."},
+                {"role": "user", "content": f"Translate your answer to {LANG_NAME[lang]}, keep every number exactly (same digits, same separators):\n\n{reply}"}])
         out = (resp.choices[0].message.content or "").strip()
         return out if out and G.detect_language(out, lang) == lang else reply
     except OpenAIError:
