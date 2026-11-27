@@ -1,0 +1,119 @@
+[
+ {
+  "user": "jana",
+  "q": "How much did I spend at online shops last month?",
+  "s": 2.3,
+  "reply": "From 01.10.2026 to 31.10.2026 you spent CHF 494.65 at online shops across 6 purchases. The largest amount was CHF 231.80 at Galaxus, followed by CHF 106.75 at Zalando. No refunds were recorded for this period.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 2.4,
+  "reply": "Your rent has been paid for each of the last three months: CHF 1'390.00 on 28.08.2026, CHF 1'390.00 on 28.09.2026, and CHF 1'390.00 on 28.10.2026. The next payment of CHF 1'390.00 is scheduled for 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 2.2,
+  "reply": "Your spending over the last six months ranged from CHF 4'454.57 in September to CHF 6'116.82 in June, with an average of CHF 5'511.93 per month. So far this November, you've spent CHF 3'744.96. Compared to the monthly average, your current November spending is lower.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "How much did I spend at online shops last month?",
+  "s": 1.6,
+  "reply": "From 1 October 2026 to 31 October 2026, no purchases were found at online shops. The total amount spent was CHF 0.00, with zero purchases recorded.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 2.0,
+  "reply": "Your rent was paid for each of the last three months: CHF 1'640.00 on 28.08.2026, CHF 1'640.00 on 28.09.2026, and CHF 1'640.00 on 28.10.2026. The December rent of CHF 1'640.00 is scheduled for today, 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 2.4,
+  "reply": "Your spending over the last six months (May to October 2026) totalled CHF 26'807.36, with an average of CHF 4'467.89 per month. August saw the highest spending at CHF 4'793.17, while June was the lowest at CHF 3'994.05. So far this month (November), your spending is CHF 2'440.22, which is below the monthly average.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much did I spend at online shops last month?",
+  "s": 2.2,
+  "reply": "Based on your account activity from 1 October 2026 to 31 October 2026, I found no purchases at online shops during that period. The total amount spent at online shops last month was CHF 0.00. If you expect to have made purchases, please double-check the dates or contact the relevant online shop for assistance.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 1.9,
+  "reply": "You do not pay rent: there is no rent payment in your accounts. You own your home; the last mortgage interest was CHF 2'108.75 on 30.09.2026, the next is due on 31.12.2026.",
+  "blocks": [
+   "table:Mortgage interest and amortisation"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 2.6,
+  "reply": "Your spending over the last six months (May 2026 to October 2026) totalled CHF 70'300.19, with an average of CHF 11'716.69 per month. August 2026 saw the highest spending at CHF 18'496.99, while May 2026 was the lowest at CHF 6'849.10. For November so far (up to 27.11.2026), you've spent CHF 6'244.83.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ }
+]
