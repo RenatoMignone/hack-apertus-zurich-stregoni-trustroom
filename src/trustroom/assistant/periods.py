@@ -9,8 +9,8 @@ import re
 MONTHS = {
     1: "january|januar|jänner|gennaio|janvier", 2: "february|februar|febbraio|février|fevrier", 3: "march|märz|marz|marzo|mars",
     4: "april|aprile|avril", 5: "may|mai|maggio", 6: "june|juni|giugno|juin", 7: "july|juli|luglio|juillet",
-    8: "august|agosto|août|aout", 9: "september|settembre|septembre", 10: "october|oktober|ottobre|octobre",
-    11: "november|novembre", 12: "december|dezember|dicembre|décembre|decembre",
+    8: "august|agosto|août|aout|auguscht", 9: "september|settembre|septembre|septämber", 10: "october|oktober|ottobre|octobre",
+    11: "november|novembre|novämber", 12: "december|dezember|dicembre|décembre|decembre|dezämber",
 }
 LAST_MONTH = r"last month|previous month|letzten monat|vormonat|vergangenen monat|mese scorso|scorso mese|mois dernier|mois passé"
 THIS_MONTH = r"this month|diesen monat|in diesem monat|questo mese|ce mois"
@@ -41,11 +41,12 @@ SEASONS = [  # (pattern, first month, length in months); winter starts in Decemb
 _YEAR = r"(?:year|yaer|yeer|jahr|johr|anno|année|an)"
 LAST_YEAR_RX = (r"last " + _YEAR + r"|previous " + _YEAR + r"|letzte[sn]? jahr|letscht\w* johr|vergangenen jahr|vorjahr|anno scorso|l'anno scorso|"
                 r"anno passato|année dernière|année passée|l'an dernier|l'an passé|a year (ago|before)|year before")
-THIS_YEAR_RX = r"this " + _YEAR + r"|dieses jahr|in diesem jahr|das jahr|quest'?anno|cette année|cet année|dies johr|das johr"
-LAST_N = re.compile(r"(?:last|past|previous|recent|letzte[nm]?|vergangene[nm]?|letschte[nm]?|ultim[ie]|scors[ie]|passat[ie]|derni(?:er|ère)s?|"
+THIS_YEAR_RX = r"so far this year|this year so far|year so far|year to date|\bytd\b|seit jahresbeginn|seit anfang jahr|bisher dieses jahr|" \
+               r"da inizio anno|dall'inizio dell'anno|depuis le début de l'année|depuis le debut de l'annee|this " + _YEAR + r"|dieses jahr|in diesem jahr|das jahr|quest'?anno|cette année|cet année|dies johr|das johr"
+LAST_N = re.compile(r"(?:last|past|previous|recent|letzte[nm]?|vergangene[nm]?|letschte[nm]?|letschti|letschi|letzschte[nm]?|letschtä|seit|since|depuis|ultim[ie]|scors[ie]|passat[ie]|derni(?:er|ère)s?|"
                     r"passé(?:e)?s)\s+(\d{1,3})\s*(months?|monate?n?|mönet|monet|mesi|mois|weeks?|wochen?|wuche|settimane|semaines|days?|tage?n?|täg|giorni|jours|years?|jahre?n?|anni|ans)\b|"
                     r"\b(\d{1,3})\s*(?:derniers|dernières|letzte[nm]?|ultimi|ultime)\s*(mois|semaines|jours|ans|monate?n?|wochen|tage?n?|mesi|settimane|giorni|anni)\b|"
-                    r"\b(?:in den|i de|nei|negli|dans les|over the|in the|during the)\s+(?:letzten|letschte|ultimi|ultime|derniers|dernières|last|past)?\s*(\d{1,3})\s*"
+                    r"\b(?:in den|i de|nei|negli|dans les|over the|in the|during the)\s+(?:letzten|letschte|letschti|ultimi|ultime|derniers|dernières|last|past)?\s*(\d{1,3})\s*"
                     r"(months?|monate?n?|mönet|mesi|mois|weeks?|wochen|settimane|semaines|days|tagen?|giorni|jours)\s*(?:zurück|back)?\b", re.I)
 _UNIT = {"m": "month", "w": "week", "d": "day", "y": "year"}
 
@@ -93,7 +94,8 @@ DATE_TOKEN = re.compile(
     r"(?P<num>\b(?P<nd>\d{1,2})\.(?P<nm>\d{1,2})\.(?:(?P<ny>(?:20)?\d\d)\b)?)|"
     r"(?P<txt>\b(?P<td>\d{1,2})(?:\.|st|nd|rd|th|er|e)?\s*(?:of\s+)?(?P<tm>" + "|".join(f"{n}|{n.split('|')[0][:3]}" for n in MONTHS.values()) + r")(?![a-zäöüéûè])\.?(?:\s+(?P<ty>20\d\d))?)|"
     r"(?P<us>\b(?P<um>" + "|".join(f"{n}|{n.split('|')[0][:3]}" for n in MONTHS.values()) + r")(?![a-zäöüéûè])\.?\s+(?P<ud>\d{1,2})(?:st|nd|rd|th)?,?(?:\s+(?P<uy>20\d\d))?)", re.I)
-RANGE_SEP = r"\s*(?:–|—|-|to|till|until|through|and|bis(?: zum| am)?|und|al|e|a|au|et|jusqu'au|jusqu’au)\s*"
+RANGE_SEP = (r"\s*(?:–|—|-|to|till|until|through|and|bis(?: zum| am| und mit)?|und|al|all'|alla|e|a|au|et|jusqu'au|jusqu’au|jusqu'à|jusqu’à)"
+             r"(?:\s+(?:the|le|la|il|l'|zum|am|den|dem))?\s*")
 
 
 def _mon_num(word: str) -> int | None:
@@ -152,8 +154,33 @@ def _year_ctx(t: str, today: dt.date) -> int | None:
     return None
 
 
+SINCE_RX = re.compile(r"\b(?:since|seit|seitdem|sit|dalla|dal|dall'|da|depuis|à partir de|a partire da|ab)\b((?:\s+[\w'’.]+){0,3}?)\s+(?:le |la |l'|l’|dem |der |the |il |lo )?"
+                      r"(?P<w>" + "|".join([rx for rx, _ in SEASONS] + [n for n in MONTHS.values()]) + r")(?![a-zäöüéèûç])", re.I)
+
+
+def since(t: str, today: dt.date) -> tuple[str, str] | None:
+    """«seit Frühling», «since spring», «dalla primavera», «depuis le printemps»: from the first day of the latest such season
+    (or month: «seit August», «since March», «dal marzo», «depuis mars», «seit Schulbeginn im August») until today."""
+    for m in SINCE_RX.finditer(t):
+        w = m.group("w").lower()
+        first = next((f for rx, f in SEASONS if re.fullmatch(rf"(?:{rx})", w, re.I)), None)
+        if first is None:
+            first = _mon_num(w)
+            if first is None:
+                continue
+        if re.search(r"\d", m.group(1) or ""):
+            continue   # «seit 3 Monaten»: LAST_N
+        y = _year_ctx(t[m.end():m.end() + 12], today) or (today.year if dt.date(today.year, first, 1) <= today else today.year - 1)
+        if first == 12 and (y == today.year and today.month < 12):
+            y -= 1
+        return dt.date(y, first, 1).isoformat(), today.isoformat()
+    return None
+
+
 def _single(t: str, today: dt.date) -> tuple[str, str] | None:
     if r := explicit_range(t, today):
+        return r
+    if r := since(t, today):
         return r
     n = LAST_N.search(t)
     if n:

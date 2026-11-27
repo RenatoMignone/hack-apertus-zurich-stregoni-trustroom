@@ -307,8 +307,70 @@ def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
                 vs.append(v)
         if vs:
             return " ".join(vs[:3]), bad
-    text = " ".join(keep).strip() or "I could not verify the figures for this answer against your transactions, so I am not showing them. The charts below are computed directly from your bookings."
+    text = " ".join(keep).strip() or computed_template(sources) or \
+        "I could not verify the figures for this answer against your transactions, so I am not showing them. The charts below are computed directly from your bookings."
     return text, bad
+
+
+_TPL = {
+    "total": {"en": "Total", "de": "Total", "it": "Totale", "fr": "Total"},
+    "period": {"en": "Period", "de": "Zeitraum", "it": "Periodo", "fr": "Période"},
+    "lead": {"en": "Computed from your bookings", "de": "Aus Ihren Buchungen berechnet", "it": "Calcolato dalle sue registrazioni",
+             "fr": "Calculé à partir de vos écritures"},
+}
+_LABEL_KEYS = ("label", "category", "merchant", "counterparty", "name", "month", "account", "payee", "title", "date")
+_VALUE_KEYS = ("value", "amount", "total", "chf", "amount_chf", "balance", "sum", "spent")
+
+
+def _num(x) -> float | None:
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+
+
+def _chf(x: float) -> str:
+    return f"{x:,.2f}".replace(",", "'")
+
+
+def computed_template(sources: list[str], lang: str | None = None) -> str:
+    """When the model's wording is withheld (number guard / reviewer), a fixed sentence built from the tool results
+    themselves, in the customer's language: what was computed, the total, the period, the top rows. Every figure is
+    copied from a tool result, so it passes the number guard; empty when no result carries figures."""
+    lang = lang or (G.TURN_LANG.get() if hasattr(G, "TURN_LANG") else None) or "en"
+    out = []
+    for src in sources or []:
+        if not isinstance(src, str) or not src.lstrip().startswith("{"):
+            continue
+        try:
+            d = json.loads(src)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or d.get("error"):
+            continue
+        parts = []
+        title = next((str(d[k]) for k in ("title", "label", "name") if isinstance(d.get(k), str) and len(d[k]) < 80), "")
+        tot = next((_num(d[k]) for k in ("total", "total_chf", "sum", "total_spent", "spent") if _num(d.get(k)) is not None), None)
+        if tot is not None:
+            parts.append(f"{_TPL['total'][lang]}: CHF {_chf(abs(tot))}")
+        per = d.get("period")
+        if not isinstance(per, str):
+            f, t = d.get("date_from"), d.get("date_to")
+            per = f"{f} – {t}" if isinstance(f, str) and isinstance(t, str) else None
+        if per and len(per) < 40:
+            parts.append(f"{_TPL['period'][lang]}: {per}")
+        rows = next((v for v in d.values() if isinstance(v, list) and v and all(isinstance(r, dict) for r in v[:3])), None)
+        if rows:
+            items = []
+            for r in rows[:5]:
+                lab = next((str(r[k]) for k in _LABEL_KEYS if isinstance(r.get(k), (str, int)) and str(r.get(k)).strip()), None)
+                val = next((_num(r[k]) for k in _VALUE_KEYS if _num(r.get(k)) is not None), None)
+                if lab and val is not None:
+                    items.append(f"{lab[:40]}: CHF {_chf(val)}")
+            if items:
+                parts.append("; ".join(items))
+        if parts and (tot is not None or len(parts) > (1 if per and len(per) < 40 else 0)):   # a figure, not only a period
+            out.append((title + " — " if title else "") + ". ".join(parts) + ".")
+        if len(out) >= 2:
+            break
+    return (_TPL["lead"][lang] + ": " + " ".join(out)) if out else ""
 
 
 # sentences that SUGGEST new credit are dropped; describing the customer's existing contract («the financing costs

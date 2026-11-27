@@ -28,7 +28,7 @@ from . import query as Q
 from .timing import stage
 from .timing import begin as begin_timings
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
-from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, instruction_texts, strip_instruction_leaks, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
+from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, computed_template, instruction_texts, strip_instruction_leaks, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX,
     code_refine_call, enforce_refine, prepare_widget_args, preview_previous, refine_category, refine_context, refined_text, requested_view, unwrap_prev, wants_refinement,
@@ -459,8 +459,37 @@ async def chat_turn(req: ChatRequest) -> dict:
     explicit = EARLIER_DOC.search(last_user) and not att
     uploads.SCOPE.set(None if explicit else uploads.conversation_scope(
         cid, saved["id"] if saved else None, att, [last_user, *(m["content"] for m in history)]))
+    if not att and not req.refine_block_id and prevs and any(Q.spec_from_tool(p) for p in prevs[:1]):
+        # a follow-up of a computed banking answer («mach ein Säulendiagramm draus», «und das Leasing dazugerechnet?»,
+        # «e rispetto all'anno scorso?») is a patch of the previous QuerySpec: the deterministic G.check above already ran,
+        # the router's semantic clarify / off-topic label does not get to drop the conversation's state
+        try:
+            with stage("query"):
+                qa = await query_answer(req, token, cid, conv, last_user, lang, decision, prevs, t0, early=True)
+        except Exception as exc:
+            print(f"query follow-up error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+            qa = None
+        if qa:
+            return qa
     with stage("router"):
         action, chosen, forced = await route_tools(last_user, prevs, is_refine, history, has_attachment=bool(att))
+    if action in ("clarify", "unverified") and not att and prevs and len(last_user.split()) <= 14 \
+            and prevs[0].get("tool") in TOOL_DEFS:
+        # a short follow-up of a previous banking result (any tool): it continues that tool, never «what do you want to check?»
+        action, chosen = "allow", list(dict.fromkeys([prevs[0]["tool"]] + (chosen or []) + CORE_TOOLS))
+    if action in ("clarify", "off_topic", "unverified") and not att and not req.refine_block_id \
+            and Q.SPEND_VERB.search(Q.norm(last_user)) and (Q.HOW_MUCH.search(Q.norm(last_user))
+                                                             or re.match(r"\W*(was|what|wieso|quanto|combien|wie)\b", Q.norm(last_user))):
+        # «Wie vill hämmer 2025 a d Musikschuel zahlt?»: a how-much question that names one of the customer's own payees
+        try:
+            led_q = await authorized_ledger(token, req.context)
+            code_q = Q.extract(last_user, led_q)
+            if code_q["merchants"] and Q.is_query_question(last_user, code_q):
+                qa = await query_answer(req, token, cid, conv, last_user, lang, decision, prevs, t0, led=led_q, early=True)
+                if qa:
+                    return qa
+        except Exception as exc:
+            print(f"query named-payee error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
     if FAMILY_ACCOUNT.search(last_user) and not OWN_SAVINGS_FOR_CHILD.search(last_user) and not att:
         action = "private"   # «what is my daughter's account balance»: her own account, banking secrecy (not off-topic)
     elif (action in ("private", "advisor", "off_topic", "clarify", "unverified") and not att
@@ -982,6 +1011,12 @@ async def chat_turn(req: ChatRequest) -> dict:
                 text = G.T["review_failed"][lang]
         else:
             text = G.T["review_failed"][lang]
+        if text == G.T["review_failed"][lang]:
+            # never an empty answer when a computed result exists: the figures of the tool results, in fixed wording
+            tpl = computed_template([x for x in sources if isinstance(x, str) and x.lstrip().startswith("{")], lang)
+            tpl_text, tpl_bad = guard(tpl, sources) if tpl else ("", [1])
+            if tpl and not tpl_bad and not NO_CREDIT.search(tpl) and not third_party_owner(tpl_text, led):
+                text, bad = tpl_text, []
     for tool_name, args, bl in made:   # remember which tool call produced which block (refine + live widgets)
         if bl:
             for i, b in enumerate(bl):
@@ -1009,7 +1044,8 @@ async def chat_turn(req: ChatRequest) -> dict:
             "model": LLM_NAME, "seconds": round(time.time() - t0, 1), "review": review}
 
 # ------------------------------------------------------------------------------------------- question → QuerySpec → code
-async def query_answer(req, token, cid: str, conv: int, question: str, lang: str, decision: dict, prevs: list[dict], t0: float, led=None) -> dict | None:
+async def query_answer(req, token, cid: str, conv: int, question: str, lang: str, decision: dict, prevs: list[dict], t0: float, led=None,
+                       early: bool = False) -> dict | None:
     """Spending / income / count / list questions with a merchant, category, counterparty or period filter, and the
     follow-ups of such an answer: the spec is extracted (code + one 8B call, code wins), executed in code, and the answer
     names the filters and the period applied. None when the question is not one of these (the general path answers)."""
@@ -1017,8 +1053,15 @@ async def query_answer(req, token, cid: str, conv: int, question: str, lang: str
     voc = Q.vocabulary(led)
     code = Q.extract(question, led, voc)
     base = next((b for b in (Q.spec_from_tool(p) for p in prevs[:1]) if b), None)
+    if base is not None and prevs and prevs[0].get("tool") == "query":
+        # the newest query of the conversation, also when it found nothing and left no block («und 2026 bis jetzt?» → 0)
+        newest = max((r for r in calls.last_calls(cid, conv, 8)), key=lambda r: r.get("id") or 0, default=None)
+        if newest and newest.get("tool") == "query" and newest.get("args"):
+            base = newest["args"]
     spec = None
-    if Q.is_query_question(question, code):
+    if early and not (base or code["merchants"]):
+        return None
+    if Q.is_query_question(question, code) and not (early and not code["merchants"] and base and Q.followup(question, base, led, voc)):
         model = await Q.model_spec(question, led.today)
         spec = Q.merge(code, model, question, voc)
         if base and "period" not in code["detected"] and base.get("period") and Q.FOLLOW_MARK.search(Q.norm(question)):
@@ -1027,9 +1070,12 @@ async def query_answer(req, token, cid: str, conv: int, question: str, lang: str
         if Q.slot_check(spec, Q.named_slots(code)):
             spec = {**spec, **{k: code[k] for k in ("merchants", "slots", "categories", "counterparty_text", "types", "unknown", "period")}}
     elif base:
-        spec = Q.followup(question, base, led, voc)
-        if spec and len(question.split()) <= 4 and base.get("lang"):
-            lang = base["lang"]   # «nur Coop», «as a chart»: too short to tell the language, the conversation's language stays
+        older = [p.get("args") or {} for p in calls.last_calls(cid, conv, 8) if p.get("tool") == "query"]
+        spec = Q.followup(question, base, led, voc, older=older)
+        if spec:   # the reply is in the language of this message; too short to tell: the conversation's language stays
+            lang = Q.message_lang(question) or (base.get("lang") if len(question.split()) <= 4 and base.get("lang") else lang)
+    elif early:
+        return None
     if not spec:
         return None
     res, bl = Q.execute(led, spec, lang)

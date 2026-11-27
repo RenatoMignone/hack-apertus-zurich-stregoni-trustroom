@@ -114,3 +114,26 @@ def test_param_followups():
     assert param_followup("et en 6 mensualités?", prev)[1]["instalments"] == 6
     assert param_followup("and if Sara pays half?", prev)[1]["amount"] == 6000
     assert param_followup("and in October?", prev) is None
+
+
+@pytest.mark.parametrize("q,exp", [
+    # explicit day + month ranges, every language
+    ("Combien entre le 15 juin et le 15 septembre 2026 ?", ("2026-06-15", "2026-09-15")),
+    ("Wie viel vom 15. Juni bis 15. September?", ("2026-06-15", "2026-09-15")),
+    ("Quanto dal 15 giugno al 15 settembre?", ("2026-06-15", "2026-09-15")),
+    ("How much from 15 June to 15 September?", ("2026-06-15", "2026-09-15")),
+    ("between the 15th of June and the 15th of September", ("2026-06-15", "2026-09-15")),
+    # since a season / month: from its first day until today
+    ("seit Frühling", ("2026-03-01", "2026-11-27")),
+    ("since spring", ("2026-03-01", "2026-11-27")),
+    ("dalla primavera", ("2026-03-01", "2026-11-27")),
+    ("depuis le printemps", ("2026-03-01", "2026-11-27")),
+    ("seit Schulbeginn im August", ("2026-08-01", "2026-11-27")),
+    ("since March", ("2026-03-01", "2026-11-27")),
+    # Swiss German / weeks
+    ("letschi 6 mönet", ("2026-05-28", "2026-11-27")),
+    ("the last 8 weeks", ("2026-10-03", "2026-11-27")),
+    ("seit 3 Monaten", ("2026-08-28", "2026-11-27")),
+])
+def test_ranges_and_since(q, exp):
+    assert P.resolve(q, T) == exp

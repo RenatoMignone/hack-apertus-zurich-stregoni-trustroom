@@ -126,4 +126,65 @@ def test_model_fill_cannot_invent_merchants_or_override_code():
     code = spec("Wie viel habe ich zwischen März und Juni 2025 bei Coop und Migros ausgegeben?")
     merged = Q.merge(code, {"merchants": ["Aldi"], "categories": ["shopping"], "group_by": "merchant", "chart": "donut",
                             "measure": "income"}, "Wie viel habe ich zwischen März und Juni 2025 bei Coop und Migros ausgegeben?", Q.vocabulary(LED))
-    assert merged["merchants"] == ["Coop", "Migros"] and merged["slots"] == [] and merged["group_by"] == "none"
+    assert merged["merchants"] == ["Coop", "Migros"] and merged["slots"] == [] and merged["group_by"] == "merchant"   # one row per named payee
+
+
+def ledger2():
+    entries = [
+        e("C-1", "2026-03-02", -20.00, "Pizzeria da Angelo", cat="Restaurant & Ausgang"),
+        e("C-2", "2026-03-05", -35.00, "Pizzeria Napoli", cat="Restaurant & Ausgang"),
+        e("C-3", "2026-04-01", -12.00, "Too Good To Go"),
+        e("C-4", "2026-04-02", -15.00, "Tom Keller", typ="twint", text="TWINT über «Znacht»"),
+        e("C-5", "2026-04-03", -18.00, "Uber", typ="debit_card"),
+        e("C-6", "2026-05-03", -50.00, "Kaufleuten", cat="Restaurant & Ausgang"),
+        e("C-7", "2026-05-04", -70.00, "Bar Rossi", cat="Restaurant & Ausgang"),
+        e("C-8", "2025-05-04", -40.00, "Bar Rossi", cat="Restaurant & Ausgang"),
+        e("C-9", "2026-01-25", 5000.00, "Arbeitgeber AG", cat="Einkommen", typ="salary", text="Lohn Januar 2026"),
+        e("C-10", "2026-06-10", -489.00, "Leasing AG", cat="Mobilität", typ="standing_order", text="Leasingvertrag SAL-1 Skoda"),
+    ]
+    return Ledger(dt.date(2026, 11, 27), {"customer_id": "CUST-TEST"},
+                  [{"account_id": "ACC-PRIV", "name": "Privatkonto", "type": "current"}], entries, [], [], [])
+
+
+LED2 = ledger2()
+
+
+def test_named_payees_exact_no_category_no_prefix():
+    s = Q.extract("Compare what I spent at Pizzeria da Angelo and Kaufleuten in 2026", LED2)
+    assert s["merchants"] == ["Pizzeria da Angelo", "Kaufleuten"] and s["slots"] == [] and s["group_by"] == "merchant"
+    res, _ = Q.execute(LED2, s, "en")
+    assert res["total"] == 70.00 and {g["label"]: g["value"] for g in res["groups"]} == {"Kaufleuten": 50.0, "Pizzeria da Angelo": 20.0}
+    assert "30.00" in res["verdict"] and "%" in res["verdict"]
+    s2 = Q.extract("Too Good To Go: wie oft im Q2 2026?", LED2)
+    assert s2["merchants"] == ["Too Good To Go"]
+    s3 = Q.extract("wie viel han ich für Ausgang (Kaufleuten, Bar Rossi) 2026 usgeh?", LED2)
+    assert s3["merchants"] == ["Kaufleuten", "Bar Rossi"] and s3["slots"] == []
+
+
+def test_umlaut_word_is_not_a_payee():
+    s = Q.extract("Wie viel habe ich über das Jahr bei Uber ausgegeben?", LED2)
+    assert s["merchants"] == ["Uber"]
+    assert Q.execute(LED2, s, "de")[0]["total"] == 18.00   # the TWINT «über» booking is not Uber
+
+
+def test_since_job_start_and_average():
+    s = Q.extract("How much did I spend at Bar Rossi since I started my job, on average per month?", LED2)
+    assert s["period"] == ["2026-01-25", "2026-11-27"] and s["avg"] and s["group_by"] == "none"
+    res, _ = Q.execute(LED2, s, "en")
+    assert res["avg_per_month"] == 7.00   # 25.01.–27.11.: 10 months of 30.44 days
+
+
+def test_followup_patch_add_compare_and_language():
+    base = Q.storable(Q.extract("Wie viel bei Bar Rossi 2026 ausgegeben?", LED2))
+    add = Q.followup("und das Leasing dazugerechnet?", base, LED2)
+    assert add["merchants"][0] == "Bar Rossi" and "leasing" in [m.lower() for m in add["merchants"]] + add["slots"] and Q.execute(LED2, add, "de")[0]["total"] == 559.00
+    cmp_ = Q.followup("mach ein Säulendiagramm draus und vergleich mit 2025", {**base, "group_by": "month", "chart": "line"}, LED2)
+    assert cmp_["chart"] == "bar" and cmp_["period"] == base["period"] and cmp_["compare_period"] == ["2025-01-01", "2025-12-31"]
+    res, bl = Q.execute(LED2, cmp_, "de")
+    assert {d["series"] for d in bl[0]["spec"]["data"]} == {"2025", "2026"}
+    both = Q.followup("mach ein Balkendiagramm pro Monat für beide Zeiträume", {**base, "period": ["2026-03-01", "2026-05-31"]}, LED2,
+                      older=[{"period": ["2026-09-01", "2026-11-27"]}])
+    assert both["compare_period"] == ["2026-09-01", "2026-11-27"]
+    avg = Q.followup("wie viel ist das pro Monat im Schnitt, mehr oder weniger als 2025?", base, LED2)
+    assert avg["avg"] and avg["compare_period"] == ["2025-01-01", "2025-12-31"]
+    assert Q.message_lang("e rispetto alle stesse 8 settimane dell'anno scorso?") == "it"
