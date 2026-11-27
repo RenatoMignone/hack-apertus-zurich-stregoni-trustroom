@@ -278,11 +278,13 @@ def payslip(text: str, led, q: str) -> dict:
         if rs["verdict"]:
             rs["facts"] = {**rs["facts"], "payslip_checks": checks}
             return rs
+    match_q = None
     if allowances and re.search(r"child|kinder|allocation|assegn|zulage", ql):
         a = allowances[0]
         verdict = (f"Yes: the child allowance of CHF {a['amount']:.2f} is included; it is added after the deductions, "
                    f"so the payout is CHF {payout:.2f}" + (f", credited on {booking and _entry(booking)['date']}." if booking else "."))
-    elif re.search(r"match|received|credited|on my account|erhalten|gutgeschrieben|überein|ricevut|corrispond|reçu|correspond", ql) and payout is not None:
+    elif (match_q := re.search(r"match|received|credited|arrived|on my account|erhalten|gutgeschrieben|überein|angekommen|eingegangen|auf meinem konto|"
+                               r"ricevut|arrivat|corrispond|reçu|arrivé|correspond", ql)) and payout is not None:
         if booking and checks.get("payout_matches_salary_booking"):
             verdict = (f"Yes: the payout of CHF {payout:.2f} on the payslip ({f['period']}) matches the salary credited to your account on "
                        f"{_entry(booking)['date']}, CHF {booking.amount:.2f}." + (" The amounts on the payslip also add up." if all_ok else ""))
@@ -291,6 +293,10 @@ def payslip(text: str, led, q: str) -> dict:
                        f"(difference CHF {f['difference_booking_minus_payout']:.2f}).")
         else:
             verdict = f"The payslip shows a payout of CHF {payout:.2f}, but no salary credit was found in your account for that month yet."
+        if re.search(r"prozent|percent|%|per ?cento|pour ?cent|abzüg|deduct|ded[uo]z|déduct|brutto|gross|lordo|brut", ql) and gross and total is not None and net is not None:
+            # two questions in one («what share goes to deductions? and did the payout really arrive?»): both answers
+            verdict = (f"Your gross salary is CHF {gross:.2f}; deductions of CHF {-total:.2f} are {f['deductions_share_of_gross_pct']} % of gross, "
+                       f"leaving a net salary of CHF {net:.2f}. " + verdict)
     elif re.search(r"lower|gross|brutto|why|warum|net", ql) and gross and net is not None:
         verdict = (f"Your gross salary is CHF {gross:.2f}; deductions of CHF {-total:.2f} ({f['deductions_share_of_gross_pct']} % of gross) "
                    f"for social insurances and the pension fund leave a net salary of CHF {net:.2f}.")
@@ -301,6 +307,7 @@ def payslip(text: str, led, q: str) -> dict:
     else:
         verdict = None
     return {"facts": f, "checks": checks, "all_checks_ok": all_ok, "notes": notes, "verdict": verdict,
+            "verdict_keys": re.findall(r"\d\d\.\d\d\.\d{4}", verdict or "")[:1] if match_q else [],
             "_table": ("Payslip " + (f["period"] or ""), [{"item": "Gross salary", "amount": gross}] + deductions +
                        [{"item": "Net salary", "amount": net}] + allowances + [{"item": "Payout", "amount": payout}],
                        [booking] if booking else [])}
@@ -342,6 +349,39 @@ def rental(text: str, led, q: str) -> dict:
     every, options = options, options[:5]
     f["next_possible_termination_dates"] = options
     ql = q.lower()
+    yearly = re.search(r"(pro|per|im|a|par|all') ?(jahr|year|anno|an)\b|annual|jährlich|jaehrlich|annu\w*|yearly", ql)
+    order = re.search(r"überweis\w*|dauerauftrag|standing order|each month|every month|jeden monat|monatlich|ogni mese|chaque mois|"
+                      r"ordine permanente|ordre permanent|stimmt|match|übereinstimm\w*|überein|corrispond\w*|correspond\w*", ql)
+    gross_m = f.get("gross_rent_month") or (r2((f.get("net_rent_month") or 0) + (f.get("service_charges_month") or 0)) or None)
+    if (yearly or order) and gross_m:
+        # «what does the flat cost per year in total, incl. the deposit insurance? does my monthly transfer match the contract?»
+        prem_y = f.get("deposit_insurance_premium_year") or 0
+        rent_y = r2(gross_m * 12)
+        f["rent_year"] = rent_y
+        f["total_year"] = r2(rent_y + prem_y)
+        rent_pay = [e for e in led.entries if e.amount < 0 and led.today.isoformat() >= e.date >= (led.today - dt.timedelta(days=100)).isoformat()
+                    and re.search(r"miete|mietzins|loyer|affitto|rent\b|wohnung|liegenschaft|verwaltung|immobil|wohnbau", f"{e.text} {e.counterparty}", re.I)
+                    and 0.5 * gross_m <= -e.amount <= 1.5 * gross_m and not re.search(r"steuer|tax|impôt|impost", f"{e.text} {e.counterparty}", re.I)]
+        exact = [e for e in rent_pay if abs(-e.amount - gross_m) < 0.011]
+        rent_pay = exact or rent_pay
+        parts = [f"By the contract the flat costs CHF {_chf(gross_m)} per month (rent incl. service charges), i.e. 12 × CHF {_chf(gross_m)} = CHF {_chf(rent_y)} per year"
+                 + (f"; with the rent-deposit insurance premium (Kautionsversicherung) of CHF {_chf(prem_y)} per year the total is CHF {_chf(f['total_year'])} per year." if prem_y else ".")]
+        keys = [f"{f['total_year']:.2f}"]
+        if rent_pay:
+            last = rent_pay[-1]
+            f["monthly_payment_found"] = _entry(last)
+            same = abs(-last.amount - gross_m) < 0.011
+            parts.append((f"Your monthly payment matches the contract: CHF {_chf(-last.amount)} to {last.counterparty} on {_entry(last)['date']}"
+                          + (f" (also {len(rent_pay) - 1} earlier months with the same amount)" if len(rent_pay) > 1 and all(abs(-e.amount - gross_m) < 0.011 for e in rent_pay) else "") + ".")
+                         if same else
+                         f"Your monthly payment does not match: CHF {_chf(-last.amount)} to {last.counterparty} on {_entry(last)['date']}, "
+                         f"the contract says CHF {_chf(gross_m)} (difference CHF {_chf(r2(-last.amount - gross_m))}).")
+        elif order:
+            parts.append("I found no rent payment in your account in the last three months to compare with.")
+        return {"facts": f, "verdict": " ".join(parts), "verdict_keys": keys, "_table": ("Rent by the contract", [
+            {"item": "Gross rent per month", "amount": gross_m}, {"item": "Rent per year (12 ×)", "amount": rent_y}]
+            + ([{"item": "Deposit insurance premium per year", "amount": prem_y}, {"item": "Total per year", "amount": f["total_year"]}] if prem_y else []),
+            [e for e in rent_pay[-3:]])}
     if re.search(r"deposit|kaution|caution|cauzione|garantie", ql) and f.get("deposit"):
         return _deposit(text, led, f)
     if re.search(r"salary|income|earn|lohn|gehalt|einkommen|stipendio|salaire|revenu", ql):
@@ -621,6 +661,31 @@ def renewal(text: str, led, q: str) -> dict:
                       f"{three['option']} CHF {_chf(r2(three['interest_per_year'] * 3))}. " if three else "")
                    + "A neutral calculation with the offer's own margin, not a forecast or a recommendation.")
         keys = [f"{sr['interest_per_year']:.2f}"]
+    term_q = re.search(r"(\d+)\s*(?:-\s*)?(?:jahre?s?|years?|yrs?|anni|anno|ans?)\b", q, re.I)
+    if (term_q or re.search(r"laufzeit|over the (whole |full )?term|whole term|ganze[nr]? (laufzeit|dauer)|durata|durée|total\w* (interest|zins)", q, re.I)) \
+            and sar and not scen:
+        # «with the 5-year fixed, how much more interest over the whole term than SARON at today's rate?»: both over the same
+        # years, from the offer's own yearly figures (SARON kept at today's rate: a what-if, not a forecast)
+        fixed_rows = []
+        for v in ranked:
+            yrs = re.search(r"(\d+)\s*Jahre", v["option"])
+            if yrs and "SARON" not in v["type"]:
+                fixed_rows.append((int(yrs[1]), v))
+        n_want = int(term_q[1]) if term_q else None
+        pick = next((x for x in fixed_rows if x[0] == n_want), None) or (max(fixed_rows, key=lambda x: x[0]) if fixed_rows and not n_want else None)
+        if pick:
+            n, fv = pick
+            tot_f, tot_s = r2(fv["interest_per_year"] * n), r2(sar["interest_per_year"] * n)
+            diff = r2(tot_f - tot_s)
+            f["term_comparison"] = {"years": n, "fixed_option": fv["option"], "fixed_per_year": fv["interest_per_year"], "fixed_total": tot_f,
+                                    "saron_per_year_today": sar["interest_per_year"], "saron_total_at_today_rate": tot_s, "difference": diff}
+            verdict = (f"Over {n} years {fv['option']} costs {n} × CHF {_chf(fv['interest_per_year'])} = CHF {_chf(tot_f)} interest. "
+                       f"The SARON mortgage at today's rate costs {n} × CHF {_chf(sar['interest_per_year'])} = CHF {_chf(tot_s)}. "
+                       + (f"The fixed rate would cost CHF {_chf(diff)} more over the {n} years" if diff >= 0 else f"The fixed rate would cost CHF {_chf(-diff)} less over the {n} years")
+                       + (f" ((CHF {_chf(fv['interest_per_year'])} − CHF {_chf(sar['interest_per_year'])}) × {n})." if diff >= 0 else ".")
+                       + " This assumes SARON stays at today's level for the whole term; nobody can predict that, and the SARON rate is reset quarterly. "
+                         "A neutral calculation from the offer's own figures, not a recommendation.")
+            keys = [f"{abs(diff):.2f}"]
     if re.search(r"answer|don.t|no reply|15|deadline|reagier|antwort|répond|rispond|nothing|nichts|niente|nulla|rien|do nothing|nichts machen|nichts tun", q.lower()) and f["if_no_answer"]:
         verdict = (f"{f['if_no_answer']}"
                    + (f" Today that SARON option would cost CHF {_chf(sar['interest_per_year'])} per year (SARON 0 % + margin {mg:.2f} %); "

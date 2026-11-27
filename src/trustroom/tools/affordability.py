@@ -23,19 +23,163 @@ def _month_add(d: dt.date, n: int) -> dt.date:
 
 
 CHILD_ACCOUNT = re.compile(r"jugend|youth|junior|kinder|kid|child|enfant|jeunesse|giovan|ragazz", re.I)
+DO_NOT_TOUCH = re.compile(r"nicht antasten|nicht anrühren|do not touch|don't touch|not to be touched|non toccare|da non toccare|ne pas toucher|intouchable", re.I)
+FLOOR_TEXT = re.compile(r"(?:mind(?:estens)?\.?|minimum|min\.|at least|almeno|au moins|nicht unter|not below|non sotto|pas en dessous de)\s*(?:chf|fr\.?)?\s*(\d{1,3}(?:['’ ]\d{3})+|\d+)", re.I)
+# «without dropping below 50k there», «nicht unter 50'000», «senza scendere sotto 50'000», «sans descendre sous 50'000»
+FLOOR_ASKED = re.compile(r"(?:below|under|unter|sotto|au-dessous de|en dessous de|en-dessous de|sous)\s*(?:chf|fr\.?)?\s*(\d{1,3}(?:['’ ]\d{3})+|\d+(?:\.\d+)?)\s*(?:chf|fr\.?|franken|franchi|francs)?", re.I)
+NO_SAVINGS = re.compile(r"(ohne|without|senza|sans)\b.{0,30}\b(spar\w*|savings?|erspart\w*|risparm\w*|épargne|epargne|reserve|notgroschen)", re.I)
+# «can I afford …» in every language: the question the one computation below answers
+AFFORD_Q = re.compile(r"\bafford\b|\bleist(en|e)\b|\bpermett\w*|\bpermettre\b|\bles moyens\b|\b(reicht|langt|reichen)\b.{0,40}\b(für|fürs|um)\b", re.I)
+YEARISH = re.compile(r"^20[1-4]\d$")
+
+
+def _num(x: str) -> float:
+    return float(re.sub(r"['’ ]", "", x))
+
+
+def _excluded_acc(x: dict) -> bool:
+    text = f"{x.get('name') or ''} {x.get('product') or ''}"
+    return x.get("type") in ("pillar3a",) or bool(CHILD_ACCOUNT.search(text)) or bool(DO_NOT_TOUCH.search(x.get("purpose") or ""))
+
+
+def _floor(x: dict) -> float:
+    """A minimum balance the customer set on the account («Rücklage mind. CHF 20'000»), else 0."""
+    m = FLOOR_TEXT.search(f"{x.get('savings_goal') or ''} {x.get('purpose') or ''}")
+    return _num(m.group(1)) if m else 0.0
 
 
 def _liquid(led: Ledger) -> list:
-    """The customer's own spendable money: no pillar 3a, no savings account held for a child (Jugendsparkonto)."""
-    return [x for x in led.accounts if x.get("type") not in ("pillar3a",)
-            and not CHILD_ACCOUNT.search(f"{x.get('name') or ''} {x.get('product') or ''}")]
+    """The customer's own spendable money: no pillar 3a, no savings account held for a child (Jugendsparkonto), nothing
+    marked «do not touch»."""
+    return [x for x in led.accounts if not _excluded_acc(x)]
 
 
 def _excluded(led: Ledger) -> str:
     """The accounts not counted, by their real names (never a «child's account» the customer does not have)."""
-    names = [x.get("name") or x.get("account_id") for x in led.accounts
-             if x.get("type") in ("pillar3a",) or CHILD_ACCOUNT.search(f"{x.get('name') or ''} {x.get('product') or ''}")]
+    names = [x.get("name") or x.get("account_id") for x in led.accounts if _excluded_acc(x)]
     return f" ({', '.join(names)} not counted)" if names else ""
+
+
+def cost_in(question: str) -> float | None:
+    """The cost named in the question («Winterschuhe für 80.-», «6000 CHF holiday … below 50k»): the first amount that
+    is not a year, a date or the floor the customer named."""
+    q = question or ""
+    floors = {m.span(1) for m in FLOOR_ASKED.finditer(q)}
+    for m in re.finditer(r"(?<![\d.'’])(\d{1,3}(?:['’]\d{3})+|\d+)(?:\.(\d{1,2})|\.-|\.–)?(?![\d.]\d)", q):
+        if m.span(1) in floors or (q[m.end():m.end() + 1] == "." and q[m.end() + 1:m.end() + 2].isdigit()) \
+                or re.match(r"\.\s+[a-zäöüA-ZÄÖÜ]", q[m.end():m.end() + 3]) and _num(m.group(1)) < 32:   # «die 2. Mahnung»: an ordinal
+            continue
+        if re.match(r"\s*(%|prozent|percent|jahr|year|anni|ans|monat|month|mesi|mois|tag|day|giorn|jour)", q[m.end():], re.I):
+            continue
+        raw = m.group(1)
+        if YEARISH.match(raw) and not re.match(r"\s*(chf|fr|franken|franchi|francs|\.-)", q[m.end():], re.I) \
+                and not re.search(r"(chf|fr\.?)\s*$", q[:m.start()], re.I):
+            continue
+        val = _num(raw) + (float("0." + m.group(2)) if m.group(2) else 0)
+        if val > 0:
+            return val
+    return None
+
+
+def spendable(led: Ledger, question: str = "") -> dict:
+    """ONE computation behind every «can I afford …»: the main account today minus the bills already scheduled until the
+    next salary and the usual day-to-day spending until then (the same figures as left_until_next_salary and the balance
+    forecast), plus the customer's own savings above any stated floor. Never counted: pillar 3a, a child's account,
+    accounts marked «do not touch», expected income that has not arrived."""
+    from .household_budget import left_until_next_salary
+    q = (question or "").lower()
+    main = led.main_account()
+    out: dict = {"main_account": main.get("name"), "main_balance": round(float(main.get("current_balance_chf") or 0), 2)}
+    try:
+        fc, _ = left_until_next_salary(led, {})
+    except Exception:
+        fc = {}
+    if fc.get("next_salary_expected"):
+        daily, days = float(fc.get("usual_daily_spending_90d") or 0), int(fc.get("days_until_salary") or 0)
+        out.update(next_salary=fc["next_salary_expected"], days=days, fixed_costs=fc.get("fixed_costs_until_salary") or 0.0,
+                   fixed_cost_items=fc.get("fixed_costs") or [], daily=daily,
+                   left_after_fixed=fc.get("left_after_fixed_costs"), below_zero_around=fc.get("below_zero_around"),
+                   not_counted_income=fc.get("income_not_arrived_this_month") or [])
+        out["main_before_salary"] = round(float(fc.get("left_after_fixed_costs") or 0) - daily * days, 2)
+    else:
+        out["main_before_salary"] = out["main_balance"]
+        out.update(below_zero_around=None, not_counted_income=[], fixed_costs=0.0, fixed_cost_items=[], daily=0.0, days=0)
+    asked_floor = None
+    if (fm := FLOOR_ASKED.search(question or "")):
+        asked_floor = _num(fm.group(1))
+    named = [x for x in led.accounts if x is not main and (x.get("name") or "").lower() and (x.get("name") or "").lower() in q]
+    reserves = []
+    for x in led.accounts:
+        if x is main or _excluded_acc(x):
+            continue
+        bal = round(float(x.get("current_balance_chf") or 0), 2)
+        floor = asked_floor if (asked_floor is not None and (x in named or not named)) else _floor(x)
+        reserves.append({"account": x.get("name"), "balance": bal, "floor": floor, "usable": round(max(bal - floor, 0), 2),
+                         "purpose": x.get("purpose"), "named": x in named})
+    out["reserves"] = reserves
+    out["excluded"] = [x.get("name") for x in led.accounts if _excluded_acc(x)]
+    out["only_account"] = named[0].get("name") if len(named) == 1 else None
+    out["no_savings"] = bool(NO_SAVINGS.search(question or ""))
+    return out
+
+
+def afford_cashflow(led: Ledger, cost: float, what: str | None, question: str) -> tuple[dict, list]:
+    """«Can I afford X?» with a cost: the one consistent answer from spendable() (no buffer rule of thumb on top)."""
+    sp = spendable(led, question)
+    label = f" for {what}" if what else ""
+    excl = (f" Not counted: {', '.join(sp['excluded'])}." if sp["excluded"] else "")
+    missing = "".join(f" Not counted either: {m['source']} CHF {_fmt(m['usual_amount'])}, which has not arrived yet this month."
+                      for m in sp["not_counted_income"][:2])
+    res = {"cost": cost, **{k: v for k, v in sp.items() if k != "fixed_cost_items"}, "fixed_costs_until_salary": sp["fixed_cost_items"][:8],
+           "note": "This verdict is computed in code from the account forecast; never say «without restriction» if the forecast goes "
+                   "below zero; never count income that has not arrived; never suggest a loan. Be calm and kind if it is tight."}
+    if sp["only_account"]:
+        r = next(x for x in sp["reserves"] if x["account"] == sp["only_account"])
+        after = round(r["balance"] - cost, 2)
+        ok = after >= r["floor"]
+        lim = f"your limit of CHF {_fmt(r['floor'])}" if r["floor"] else "zero"
+        verdict = ((f"Yes: {r['account']} has CHF {_fmt(r['balance'])} today. After CHF {_fmt(cost)}{label} it would have CHF {_fmt(after)}, "
+                    f"which is CHF {_fmt(after - r['floor'])} above {lim}.") if ok else
+                   (f"Not from {r['account']} alone: it has CHF {_fmt(r['balance'])} today; after CHF {_fmt(cost)}{label} it would have "
+                    f"CHF {_fmt(after)}, CHF {_fmt(r['floor'] - after)} below {lim}. Without going below it you can use CHF {_fmt(r['usable'])}."))
+        return {**res, "verdict": verdict, "affordable": ok, "left_on_account_after": after}, []
+    before = sp["main_before_salary"]
+    sal = sp.get("next_salary")
+    sal_txt = f"{sal[8:10]}.{sal[5:7]}.{sal[:4]}" if sal else None
+    flow = (f"Your {sp['main_account']} has CHF {_fmt(sp['main_balance'])} today. Until your next salary (around {sal_txt}) "
+            f"CHF {_fmt(sp['fixed_costs'])} of bills are already scheduled and you usually spend about CHF {_fmt(sp['daily'])} a day, "
+            f"so about CHF {_fmt(before)} would be left just before the salary." if sal_txt else
+            f"Your {sp['main_account']} has CHF {_fmt(sp['main_balance'])} today.")
+    reserves = [] if sp["no_savings"] else [r for r in sp["reserves"] if r["usable"] > 0]
+    res_total = round(sum(r["usable"] for r in reserves), 2)
+    all_res = round(sum(r["usable"] for r in sp["reserves"]), 2)
+    res_txt = ", ".join(f"{r['account']} CHF {_fmt(r['usable'])}" + (f" (above your minimum of CHF {_fmt(r['floor'])})" if r["floor"] else "")
+                        for r in reserves)
+    tight = bool(sp.get("below_zero_around")) or before < 0
+    if not tight and before - cost >= 0:
+        verdict = (f"Yes: {flow} After CHF {_fmt(cost)}{label} about CHF {_fmt(before - cost)} would still be left before the salary, "
+                   "without touching your savings." + excl)
+        ok = True
+    elif not tight and before + res_total - cost >= 0 and not sp["no_savings"]:
+        verdict = (f"Only with your savings: {flow} CHF {_fmt(cost)}{label} is more than that, so CHF {_fmt(cost - max(before, 0))} "
+                   f"would have to come from your savings ({res_txt}). After that CHF {_fmt(before + res_total - cost)} of usable savings would be left." + excl)
+        ok = True
+    elif tight:
+        bz = sp.get("below_zero_around")
+        when = f" around {bz[8:10]}.{bz[5:7]}.{bz[:4]}" if bz else ""
+        verdict = (f"It is tight at the moment, so I would not count on it right now: {flow} With your usual spending the account could go "
+                   f"below zero{when}, before the salary arrives; CHF {_fmt(cost)}{label} would add to that."
+                   + (f" Your own savings that could step in: {res_txt}." if res_txt else
+                      (" Your savings could cover it, but you asked without touching them." if sp["no_savings"] and all_res >= cost - before else ""))
+                   + missing + excl
+                   + (" Small steps can help: postponing what can wait until after payday, and the free, confidential budget counselling "
+                      "(Budgetberatung Schweiz, budgetberatung.ch; not a service of the bank)." if all_res < cost - before else ""))
+        ok = False
+    else:
+        verdict = (f"Not at the moment: {flow} CHF {_fmt(cost)}{label} is CHF {_fmt(cost - before - (0 if sp['no_savings'] else res_total))} more "
+                   + ("than that without your savings." if sp["no_savings"] else f"than that plus your usable savings ({res_txt or 'none'}).") + missing + excl)
+        ok = False
+    return {**res, "verdict": verdict, "affordable": ok, "usable_savings": res_total}, []
 
 
 def _free_after_bills(led: Ledger) -> dict | None:
@@ -123,6 +267,21 @@ def afford_plan(led: Ledger, a: dict):
     keep = (f"one month of spending (CHF {_fmt(spend_avg)}) plus your extra buffer of CHF {_fmt(A._chf(extra_c))}" if extra_c
             else f"one month of spending (CHF {_fmt(spend_avg)})")
     n_inst = int(a.get("instalments") or 0)
+    if not extra_c:
+        # the one computation for «can I afford X»: today's balance, the bills and usual spending until the next salary,
+        # own savings above their floors (same figures as left_until_next_salary and the balance forecast)
+        what_cf = None if what == "your plan" else what
+        cfres, cfbl = afford_cashflow(led, cost, what_cf, str(a.get("_question") or ""))
+        if n_inst <= 1 and (cfres["affordable"] or cfres.get("below_zero_around") or cfres["main_before_salary"] < 0 or cfres.get("only_account")
+                            or not a.get("months")):
+            if not cfres["affordable"] and not (cfres.get("below_zero_around") or cfres["main_before_salary"] < 0) and not cfres.get("only_account") and left > 0:
+                need = cost - max(cfres["main_before_salary"], 0) - (0 if cfres["no_savings"] else cfres["usable_savings"])
+                cfres["verdict"] += (f" At your average of the last 6 months (CHF {_fmt(left)} left over per month) the missing "
+                                     f"CHF {_fmt(need)} would take about {-(-A._c(need) // A._c(left))} months.")
+            return cfres, cfbl
+        usable_c = A._c(max(cfres["main_before_salary"], 0) + (0 if cfres["no_savings"] else cfres["usable_savings"]))
+        need_c = max(A._c(cost) - usable_c, 0)
+        keep = "the bills and usual spending until your next salary"
     if n_inst > 1:
         # «and if I pay it in 12 instalments?»: the instalment against what is left over per month (no interest assumed or suggested)
         per_c = -(-A._c(cost) // n_inst)
