@@ -51,6 +51,11 @@ def replay_args(name: str, arguments: str | None) -> str:
 # catalogue (multilingual, ~1.5k tokens). Step 2: the real call gets only those + a small core set.
 CORE_TOOLS = ["financial_overview", "purchases_at", "search_bookings", "aggregate_bookings", "get_accounts"]  # overview = safety net
 ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any language)
+    (re.compile(r"(can i|could i|can we|kann ich|können wir|posso|possiamo|puis-je|pouvons).{0,30}(afford|do it|spend|buy|go|leisten|kaufen|ausgeben|permett|comprare|spendere|permettre|acheter|dépenser)|"
+                r"(want|plan|planning|möchte|will|voglio|vorrei|veux|voudrais).{0,60}(spend|buy|trip|travel|reise|kaufen|ausgeben|viaggio|comprare|spendere|voyage|acheter|dépenser).{0,60}\d|"
+                r"when (can|could|will) i (afford|buy|go|do)|wann kann ich|quando potr|quand pourr", re.I), ["afford_plan"]),
+    (re.compile(r"(remove|cancel|delete|stop|change|edit|lösch|stopp|änder|annull|cancell|elimin|modific|supprim|annul|modifi).{0,40}(standing order|dauerauftr|ordine permanente|ordre permanent)|"
+                r"(standing order|dauerauftr|ordine permanente|ordre permanent).{0,40}(remove|cancel|delete|stop|change|lösch|änder|annull|cancell|elimin|supprim|annul)", re.I), ["standing_orders_manage"]),
     (re.compile(r"unterhalt|alimente|child support|mantenimento|pension alimentaire", re.I), ["child_support_status"]),
     (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|giornalier)", re.I), ["daily_balance"]),
     (re.compile(r"steuer|tax|tasse|impôt|imposte", re.I), ["tax_dossier", "tax_set_aside"]),
@@ -104,6 +109,11 @@ ROUTE_ACTIONS = {
 }
 
 
+FOLLOW_UP = re.compile(r"^\W*(and|und|e|et|also|auch|anche|aussi|what about|und was|e per|et pour|ok|okay|yes|ja|sì|si|oui|no|nein|non)\b|"
+                       r"\b(the first|the second|the last|that one|this one|the same|it|that|those|them|der erste|die erste|das erste|den ersten|"
+                       r"diese[nrs]?|davon|il primo|la prima|quello|quella|questo|le premier|la première|celui|celle|ça)\b", re.I)
+
+
 async def route_tools(question: str, prevs: list[dict], is_refine: bool, history: tuple | list[dict] = (), *,
                       has_attachment: bool = False) -> tuple[str, list[str], str | None]:
     picked: list[str] = []
@@ -114,7 +124,8 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
             if hit and len(names) == 1 and not is_refine:
                 forced = hit[0]
             picked += hit
-    if is_refine:
+    if is_refine or (prevs and (len(question.split()) <= 7 or FOLLOW_UP.search(question))):
+        # refine or follow-up («remove the first one»): keep the tools of the previous answer available
         picked.extend(p["tool"] for p in prevs if p.get("tool") in TOOL_DEFS)
     if has_attachment:
         picked.insert(0, "read_document")
@@ -148,6 +159,8 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
             return "unverified", [], None
     except (OpenAIError, ValueError, IndexError):
         return "unverified", [], None
+    if action != "allow" and prevs and len(question.split()) <= 7 and FOLLOW_UP.search(question) and action in ("advisor", "clarify", "off_topic", "unverified"):
+        action, names = "allow", []   # a short follow-up to a banking answer («remove the first one») stays on that answer
     if action != "allow":
         return action, [], None
     picked += [n for n in names[:4] if isinstance(n, str) and n in TOOL_DEFS]

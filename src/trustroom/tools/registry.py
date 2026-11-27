@@ -48,6 +48,8 @@ PLUGIN_MODULES = (
     "trustroom.tools.mortgages",
     "trustroom.tools.overview",
     "trustroom.tools.payments",
+    "trustroom.tools.affordability",
+    "trustroom.tools.standing_orders",
 )
 PLUGINS = {}
 for module_name in PLUGIN_MODULES:

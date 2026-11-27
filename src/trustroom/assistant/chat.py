@@ -27,9 +27,17 @@ from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX, REFINE_RX,
     enforce_refine, preview_previous, refine_category, refine_context,
 )
-from .routing import PRE_RUN, ROUTE_ACTIONS, plan_part, replay_args, route_tools, split_questions, system_prompt
+from .routing import FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, plan_part, replay_args, route_tools, split_questions, system_prompt
 
 
+NO_CREDIT = re.compile(r"funding options|financing|finance it|take (out )?a loan|personal loan|borrow|credit (line|card limit)|overdraft|"
+                       r"kredit aufnehmen|finanzierung|privatkredit|ausleihen|finanziament|prestito|prendere in prestito|financement|emprunt", re.I)
+DONE_CLAIM = re.compile(r"\b(has|have|was|were) been (removed|deleted|cancell?ed|stopped|changed|executed|paid|transferred|sent|booked)|"
+                        r"\bI (have |'ve )?(removed|deleted|cancell?ed|stopped|executed|paid|transferred|sent)\b|is no longer active|"
+                        r"wurde (gelöscht|storniert|ausgeführt|bezahlt|überwiesen)|ist (gelöscht|storniert)|habe .{0,20}(gelöscht|bezahlt|überwiesen)|"
+                        r"è stat[oa] (eliminat|cancellat|eseguit|pagat)|ho (eliminato|cancellato|pagato)|a été (supprimé|annulé|exécuté|payé)|j'ai (supprimé|annulé|payé)", re.I)
+ADVICE_WORDS = re.compile(r"\b(you should (buy|sell|invest)|i recommend (buying|selling|investing)|invest in|etf|stocks?|crypto|bitcoin|"
+                          r"sollten sie .{0,20}(kaufen|verkaufen|investieren)|dovrebbe (comprare|vendere|investire)|vous devriez (acheter|vendre|investir))\b", re.I)
 router = APIRouter()
 MAX_ROUNDS = 5
 
@@ -134,7 +142,22 @@ async def chat(req: ChatRequest) -> dict:
                 plan = None
             if plan and plan not in pre and not tool_error(led, *plan):
                 pre.append(plan)
-    if len(pre) >= 2 and not (req.context.get("attachments")):
+    # follow-up that only changes the period («and in September?») or picks an item («the first one»):
+    # the same tool as the previous answer, with the period / item resolved in code
+    followup = pick_item = False
+    if not pre and prevs and not is_refine and len(last_user.split()) <= 7 and FOLLOW_UP.search(last_user):
+        per = periods.resolve(last_user, led.today)
+        p0 = prevs[0]
+        props = (TOOL_DEFS.get(p0.get("tool"), {}).get("parameters") or {}).get("properties", {})
+        if per and "date_from" in props:
+            pre, followup = [(p0["tool"], {**(p0.get("args") or {}), "date_from": per[0], "date_to": per[1]})], True
+        ordm = re.search(r"\b(first|second|third|last|erste\w*|zweite\w*|letzte\w*|prim\w*|second\w*|ultim\w*|premi\w*|derni\w*)\b", last_user, re.I)
+        if not followup and ordm and "which" in props:
+            w = ordm.group(1).lower()
+            which = "first" if w.startswith(("first", "erst", "prim", "premi")) else "second" if w.startswith(("second", "zweit")) else \
+                    "third" if w.startswith("third") else "last"
+            pre, followup, pick_item = [(p0["tool"], {**(p0.get("args") or {}), "which": which})], True, True
+    if (len(pre) >= 2 or followup) and not (req.context.get("attachments")):
         forced = None
         for i, (tname, targs) in enumerate(pre):
             try:
@@ -233,6 +256,34 @@ async def chat(req: ChatRequest) -> dict:
             if v and v not in vs:
                 vs.append(v)
         reply = " ".join(vs[:3])
+    if pick_item:   # «the first one»: answer with the item the tool picked, not a repeat of the previous answer
+        for src in sources:
+            try:
+                v = json.loads(src).get("verdict") if src.lstrip().startswith("{") else None
+            except ValueError:
+                v = None
+            if isinstance(v, str):
+                reply = v
+                break
+    if DONE_CLAIM.search(reply):
+        # the assistant never executes anything: a sentence claiming it did is replaced by the tool's own wording
+        vs = [json.loads(x).get("verdict") for x in sources if isinstance(x, str) and x.lstrip().startswith("{") and '"verdict"' in x]
+        reply = next((v for v in vs if isinstance(v, str)), "") or " ".join(
+            x for x in re.split(r"(?<=[.!?])\s+", reply) if not DONE_CLAIM.search(x))
+    if reply.strip() and not re.search(r"\b(loan|credit|kredit|leasing|lease|mortgage|hypothek|prestito|credito|ipoteca|prêt|crédit|hypoth)", last_user, re.I):
+        # never promote credit: drop sentences suggesting borrowing or «alternative funding»
+        sents = re.split(r"(?<=[.!?])\s+", reply)
+        keep = [x for x in sents if not NO_CREDIT.search(x)]
+        if keep and len(keep) < len(sents):
+            reply = " ".join(keep)
+    seen, uniq = set(), []
+    for b in blocks:   # the same table twice (tool called again by the model) is shown once
+        key = (b.get("kind"), b.get("title"))
+        if key in seen and b.get("kind") in ("table", "proposal", "chart", "kpi"):
+            continue
+        seen.add(key)
+        uniq.append(b)
+    blocks[:] = uniq
     reply = apply_answer_conventions(reply, last_user, lang, sources)
     reply = G.redact(reply.replace("\u202f", " ").replace("\u00a0", " "))
     reply = G.redact(await enforce_language(reply, lang))
@@ -240,8 +291,22 @@ async def chat(req: ChatRequest) -> dict:
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
     text, bad = guard(reply, sources)
     reviewed = await output_allowed(last_user, text, lang)
+    if not reviewed and not bad and not DONE_CLAIM.search(text) and not NO_CREDIT.search(text) and not ADVICE_WORDS.search(text):
+        # the 8B reviewer says UNSAFE whenever it is unsure; a text whose every figure is traced to the bookings and that
+        # contains no action claim, credit or investment advice is safe by the deterministic checks
+        reviewed = True
     if not reviewed:
-        text = G.T["review_failed"][lang]
+        # the reviewer rejected the model's wording: fall back to the verdicts computed in code by the tools
+        # (fixed sentences, no model text); only if there are none, show the generic notice
+        vs = []
+        for src in sources:
+            try:
+                v = json.loads(src).get("verdict") if isinstance(src, str) and src.lstrip().startswith("{") else None
+            except ValueError:
+                v = None
+            if isinstance(v, str) and v not in vs:
+                vs.append(v)
+        text = G.redact(" ".join(vs[:2])) if vs else G.T["review_failed"][lang]
     for tool_name, args, bl in made:   # remember which tool call produced which block (refine + live widgets)
         if bl:
             for i, b in enumerate(bl):

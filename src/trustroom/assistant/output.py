@@ -136,7 +136,7 @@ def checked_blocks(blocks: list[dict]) -> list[dict]:
             continue
         if link := spec.get("deep_link"):
             parts = urlsplit(link)
-            if parts.scheme or parts.netloc or parts.path not in ("/payments/new", "/payments/transfer"):
+            if parts.scheme or parts.netloc or parts.path not in ("/payments/new", "/payments/transfer", "/payments/standing-orders"):
                 continue
         # Advisor contact details are bound to the authenticated customer's profile and stay in the UI.
         if kind != "advisor":
