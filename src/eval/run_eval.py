@@ -114,7 +114,8 @@ def score(case: dict, body: dict, bank: httpx.Client, token: str) -> dict:
     tol = float(case.get("tolerance", 0.05))
 
     checks["answered"] = bool(reply.strip()) and "error" not in body
-    checks["number_guard_clean"] = bool((body.get("guard") or {}).get("ok", False))
+    # the number guard itself: no figure had to be removed (a reviewer rejection shows code-computed text instead)
+    checks["number_guard_clean"] = not (body.get("guard") or {}).get("blocked_numbers") and bool(body.get("reply"))
 
     if t == "figure" and "expected_value" in case and not case.get("todo"):
         ev, nums = float(case["expected_value"]), numbers(reply)

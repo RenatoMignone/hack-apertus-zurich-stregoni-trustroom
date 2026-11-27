@@ -321,8 +321,23 @@ async def chat_turn(req: ChatRequest) -> dict:
     text, bad = guard(reply, sources)
     reviewed = await output_allowed(last_user, text, lang)
     if not reviewed:
-        # Use verdicts recorded at tool execution. Drafts, conversation text and OCR never supply fallback wording.
-        text = G.redact(" ".join(list(dict.fromkeys(bank_verdicts))[:2])) or G.T["review_failed"][lang]
+        # Use verdicts recorded at tool execution. Drafts, conversation text and raw OCR never supply fallback wording.
+        fallback = " ".join(list(dict.fromkeys(bank_verdicts))[:2])
+        dv = document_result.get("verdict") if isinstance(document_result, dict) else None
+        if not fallback and isinstance(dv, str) and dv.strip():
+            # a document check's sentence is computed in code from the parsed figures (fixed wording, no OCR text);
+            # it is shown only if every figure is traced and it makes no action claim, credit or advice
+            fallback = dv
+        if fallback:
+            fb_text, fb_bad = guard(G.redact(await enforce_language(fallback, lang)), sources)
+            if not fb_bad and not DONE_CLAIM.search(fb_text) and not NO_CREDIT.search(fb_text):
+                notes = [document_result.get("must_mention")] if isinstance(document_result, dict) and document_result.get("must_mention") else []
+                text = "\n\n".join([fb_text] + [G.redact(n) for n in notes if isinstance(n, str) and n not in fb_text])
+                bad = []   # what is shown is code text that passed the number guard (still marked as not reviewed)
+            else:
+                text = G.T["review_failed"][lang]
+        else:
+            text = G.T["review_failed"][lang]
     for tool_name, args, bl in made:   # remember which tool call produced which block (refine + live widgets)
         if bl:
             for i, b in enumerate(bl):

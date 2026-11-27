@@ -190,7 +190,7 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                             {"key": "amount", "label": "Amount", "format": "currency"}],
                                 "rows": [{"due_date": x["due_date"], "payee": x["payee"], "amount": x["amount"]} for x in it],
                                 "footnote": "Scheduled in your e-banking: standing orders, eBills, direct debits and QR bills."}})
-        verdict = (f"{len(it)} payments are due from {f} to {t}, CHF {tot:,.2f} in total: ".replace(",", "'")
+        verdict = (f"{len(it)} payments are due from {f} to {t}: CHF {tot:,.2f} in total. ".replace(",", "'")
                    + "; ".join(f"{x['due_date']} {x['payee']} CHF {x['amount']:,.2f}".replace(",", "'") for x in it[:12]) + ".")
         return {"verdict": verdict, "count": len(it), "total": tot, "payments": it[:20]}, blocks
     if name == "get_standing_orders":
