@@ -219,16 +219,10 @@ def monthly_spending(led: Ledger, months: int = 6, date_from: str | None = None,
         if e.amount > 0 and e.type not in ("salary", "account_transfer", "securities_sell") and (
                 e.id.startswith("CTX") or REFUND_TEXT.search(f"{e.text} {e.counterparty}")):
             refund_c[e.date[:7]] += _c(e.amount)
-    # mortgage amortisation leaves the customer (to the bank, not to an own account): counted as spending, shown as
-    # «Mortgage repayment» (team definition in src/eval/ground_truth.py)
-    amort_c: dict[str, int] = defaultdict(int)
-    for e in led.entries:
-        if e.type == "loan_amortisation" and e.amount < 0 and e.own_transfer and e.date <= led.today.isoformat():
-            amort_c[e.date[:7]] += -_c(e.amount)
-    rows = [dict(m, spending=_chf(_c(m["spending"]) - refund_c.get(m["month"], 0) + amort_c.get(m["month"], 0))) for m in r["months"]]
+    rows = [dict(m, spending=_chf(_c(m["spending"]) - refund_c.get(m["month"], 0))) for m in r["months"]]
     cur = led.today.strftime("%Y-%m")
     cur_es = [e for e in _ext(led) if e.amount < 0 and e.date[:7] == cur]
-    cur_c = -sum(_c(e.amount) for e in cur_es) - refund_c.get(cur, 0) + amort_c.get(cur, 0)
+    cur_c = -sum(_c(e.amount) for e in cur_es) - refund_c.get(cur, 0)
     total_c = sum(_c(m["spending"]) for m in rows)
     avg = _chf(total_c // len(rows))
     hi = max(rows, key=lambda m: m["spending"])
@@ -265,7 +259,7 @@ def monthly_spending(led: Ledger, months: int = 6, date_from: str | None = None,
 
 # ------------------------------------------------------------------------------------------------ online shops
 ONLINE_SHOP_RE = re.compile(r"galaxus|digitec|zalando|amazon|brack|aliexpress|temu|ricardo|microspot|etsy|shein|"
-                            r"blacksocks|tutti\.ch|ebay|wish\.com|interdiscount\.ch|ikea online|store online|qoqa|bonprix|"
+                            r"blacksocks|tutti\.ch|vinted|ebay|wish\.com|interdiscount\.ch|ikea online|store online|qoqa|bonprix|"
                             r"westwing|nespresso\.com|asos|about you|mytheresa|veepee|manor\.ch|lego\.com|ochsner sport online", re.I)
 NOT_SHOP_RE = re.compile(r"airbnb|booking\.com|hotel|airline|air lines|easyjet|klm|edelweiss|vueling|tap air|swiss int|alamo|hertz|"
                          r"strava|netflix|spotify|dropbox|icloud|apple\.com/bill|tamedia|ticketcorner|skipass|bergbahnen|sbb|zvv|uber|smood|"
@@ -319,7 +313,7 @@ def online_shopping(led: Ledger, date_from: str | None = None, date_to: str | No
                   "columns": [{"key": "shop", "label": "Shop"}, {"key": "count", "label": "Purchases", "format": "number"},
                               {"key": "amount", "label": "Amount", "format": "currency"}],
                   "rows": rows, "footer": {"shop": "Total", "count": len(buys), "amount": tot},
-                  "footnote": "Online shops = online retailers and marketplaces (Galaxus, Digitec, Zalando, Amazon, Brack, Ricardo, AliExpress, Temu, …) and other online card purchases of goods. Streaming, travel, tickets, food delivery and second-hand purchases from private persons (e.g. Vinted) are not counted."}}
+                  "footnote": "Online shops = online retailers and marketplaces (Galaxus, Digitec, Zalando, Amazon, Brack, Ricardo, AliExpress, Temu, …) and other online card purchases of goods. Marketplaces such as Ricardo and Vinted are counted; streaming, travel, tickets and food delivery are not."}}
     return {"period": period, "verdict": verdict, "total": tot, "purchases": len(buys), "refunds": ref,
             "shops": [{k: r[k] for k in ("shop", "count", "amount")} for r in rows[:8]]}, [b]
 

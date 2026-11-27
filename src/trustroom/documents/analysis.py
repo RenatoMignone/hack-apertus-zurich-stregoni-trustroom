@@ -1402,7 +1402,14 @@ def read_document(led, doc_id: str | None, question: str = "", doc_ids: list | N
         ps = ask.passages(doc["text"], q, k=6)
         if ps:
             res["passages"] = ask.render(ps)
+            res["best_passage"] = ask.render([max(ps, key=lambda p: p["score"])])
             res["source_section"] = next((p["section"] for p in sorted(ps, key=lambda p: -p["score"]) if p["section"]), None)
+            facts = ([f] if (f := ask.cancellation_fact(doc["text"], q)) else []) + ask.percent_facts(doc["text"], ps)
+            rv = ask.rent_vs_contract(doc["text"], led, q) if doc["doc_type"] == "rental_contract" and who["own"] else None
+            if rv:
+                res["verdict"] = rv   # computed in code: shown first and used if the answer is not verified
+            if facts:
+                res["computed_from_document"] = facts   # percentages of the document's total, computed in code
     selection = DocumentSelection({d["doc_type"]: d for d in docs}, [doc["filename"]], bool(doc_ids))
     if fn:
         token = _selection.set(selection)
@@ -1447,7 +1454,7 @@ def model_evidence(result: dict) -> str:
         evidence["excerpt_note"] = "Only the relevant part of the document is shown."
     if safe.get("documents_used"):
         safe["documents_used"] = [name[:180] for name in safe["documents_used"]]
-    for key in ("owner_check", "documents_used", "facts", "check", "checks", "all_checks_ok", "notes", "note", "budget", "error", "parse_error"):
+    for key in ("computed_from_document", "passages", "source_section", "owner_check", "documents_used", "facts", "check", "checks", "all_checks_ok", "notes", "note", "budget", "error", "parse_error"):
         if key in safe:
             candidate = {**evidence, key: safe[key]}
             if len(dumps(candidate)) <= MODEL_EVIDENCE_MAX:

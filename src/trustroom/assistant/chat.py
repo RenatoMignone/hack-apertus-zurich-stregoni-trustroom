@@ -128,6 +128,7 @@ def _pay_parts(text: str) -> tuple[str | None, float | None]:
     return name, amt
 
 
+LOAN_ASK = re.compile(r"\b(loan|credit|kredit|darlehen|prestito|finanziamento|prêt|crédit)\b", re.I)
 PAY_VERB = re.compile(r"\b(pay|zahl\w*|bezahl\w*|begleich\w*|paga\w*|salda\w*|paye\w*|régle\w*)\b", re.I)
 BILL_WORD = re.compile(r"\b(bills?|invoices?|rechnung\w*|fattur\w*|bollett\w*|factures?|qr)\b", re.I)
 
@@ -400,6 +401,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             if len(split_questions(last_user)) < 2 and not hinted_tools(last_user, strong_only=True):
                 tools = []   # a question only about the document: no banking tool (and no banking verdict) on top
             sources += [d["text"] for a in att if (d := uploads.get(cid, a, exact=True))]
+            sources += document_result.get("computed_from_document") or []   # «60 % of CHF 9'055 = CHF 5'433» from code
     for rnd in range(MAX_ROUNDS):
         try:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
@@ -499,6 +501,10 @@ async def chat_turn(req: ChatRequest) -> dict:
         seen.add(key)
         uniq.append(b)
     blocks[:] = uniq
+    if reply.strip() and att and LOAN_ASK.search(last_user) and "Budgetberatung" not in reply:
+        # «should I take a (quick) loan to pay this?» with a bill attached: the document answer stays (e.g. free instalments),
+        # plus the fixed no-new-credit sentence and the free budget and debt counselling, as for every credit question
+        reply = G.T["credit"][lang].split(". ")[0].rstrip(".") + ". " + reply.strip() + "\n\n" + G.T["credit_hardship"][lang].strip()
     if reply.strip() and document_result.get("must_mention") and document_result.get("must_mention_key", "") not in reply:
         reply = reply.rstrip() + "\n\n" + document_result["must_mention"]
     for key, note in document_result.get("must_mention_more", []):
@@ -551,6 +557,16 @@ async def chat_turn(req: ChatRequest) -> dict:
             # a document check's sentence is computed in code from the parsed figures (fixed wording, no OCR text);
             # it is shown only if every figure is traced and it makes no action claim, credit or advice
             fallback = dv
+        if not fallback and isinstance(document_result, dict) and document_result.get("ask") and document_result.get("best_passage"):
+            # «ask the document» without a code verdict: quote the best passage of the customer's own document verbatim
+            # (redacted, and only if it carries no instruction-like text), with file and section, instead of no answer
+            top = str(document_result["best_passage"]).strip()
+            sec = re.match(r"\[section «([^»]*)»\]\s*(?:table row:\s*)?", top)
+            quote_ = top[sec.end():] if sec else top
+            inj = str(G.check(quote_, identity, semantic_scope=False).get("rule", "")).startswith("injection")
+            if quote_.strip() and not inj:
+                fallback = (f"Your document «{document_result.get('document', 'document')}»"
+                            + (f", section «{sec.group(1)}»" if sec and sec.group(1) else "") + f", says: «{quote_.strip()[:500]}»")
         if fallback and NO_CREDIT.search(fallback):
             # a code verdict names a payee such as «Interdiscount Finanzierung»: drop that sentence, keep the computed answer
             fallback = " ".join(x for x in re.split(r"(?<=[.!?])\s+", fallback) if not NO_CREDIT.search(x))

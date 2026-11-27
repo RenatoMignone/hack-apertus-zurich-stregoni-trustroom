@@ -15,6 +15,8 @@ import unicodedata
 
 # question word (en / de / it / fr, lower case, prefix match) → German terms found in the documents (prefix/substring)
 SYN = [
+    (r"switch|change (my |the )?(insurer|insurance|fund|provider)|wechsel|cambiare|changer|leave|quit|kündig|disdire|résilier",
+     ["kündigung", "kündig", "frist", "wechsel", "kalenderjahr", "vertragsdauer"]),
     (r"holiday|vacation|leave|day.? off|ferien|urlaub|vacanz|feri[ae]|congé|conge", ["ferien", "urlaub", "anspruch", "bezogen", "saldo"]),
     (r"overtime|flexi|gleitzeit|überstund|straordin|heures sup", ["gleitzeit", "überstunden", "saldo"]),
     (r"price|cost|how much|total|preis|kost|wie viel|wieviel|prezzo|costo|quanto|prix|combien|coût", ["total", "preis", "chf", "betrag"]),
@@ -59,7 +61,8 @@ TEMPLATE_Q = {
                r"lower|gross|brutto|why|warum|wieso|perché|pourquoi|\bnet\b|netto|deduct|abzug|abzüg|trattenut|déduction|"
                r"child|kinder|zulage|allowance|allocation|assegn|correct|richtig|stimmt|corrett|exact|\brent\b|miete|affitt|loyer",
     "rental_contract": r"cancel|notice|kündig|terminat|move out|ausziehen|auszug|résili|disdett|preavvis|end of|ende|"
-                       r"salary|income|earn|lohn|gehalt|einkommen|stipendio|salaire|revenu|afford|leisten|share of",
+                       r"salary|income|earn|lohn|gehalt|einkommen|stipendio|salaire|revenu|afford|leisten|share of|"
+                       r"deposit|kaution|sicherheitsleistung|cauzione|garantie de loyer|dépôt",
     "reminder": r"mean|bedeut|signif|instal|ratenzahl|monatsrat|\brate|pay|zahl|pag|inkasso|collection|consequen|folgen|"
                 r"conseguen|conséquen|afford|enough|reicht|\brent\b|miete|this month|diesen monat|help|hilfe|aiuto|aide",
     "instalment_contract": r"owe|left|remain|still|noch|\brest\b|paid off|abbezahlt|early|vorzeitig|instal|\brate|how many|wie viele|"
@@ -85,7 +88,17 @@ def fold(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 
 
+# questions the fixed checks never answer, whatever else they mention: deadlines to switch or cancel, exchange-rate
+# effects, cancellation costs → always from the document text
+FREE_FIRST = re.compile(r"\bswitch|change (my |the )?(insurer|insurance|health insurance|fund)|wechsel|kündigungsfrist|bis wann|by when|until when|deadline|"
+                        r"entro quando|cambiare (cassa|assicura)|jusqu'à quand|changer (de )?(caisse|assurance)|"
+                        r"\byen\b|\bjpy\b|exchange rate|wechselkurs|\bkurs\b|tasso di cambio|taux de change|currency|währung|"
+                        r"cancel\w* (\d+|the trip|20|30)|annul|storn|what does it cost if we cancel|cost if (we|i) cancel", re.I)
+
+
 def is_template_question(dtype: str, question: str) -> bool:
+    if FREE_FIRST.search(question or "") and dtype in ("insurance_policy", "travel_offer", "rental_contract", "pension_certificate"):
+        return False
     rx = TEMPLATE_Q.get(dtype)
     return bool(rx and re.search(rx, question or "", re.I))
 
@@ -162,6 +175,12 @@ def passages(text: str, question: str, k: int = 5, limit: int = 2200) -> list[di
         s = segs[i]
         if size + len(s["text"]) > limit:
             continue
+        s = dict(s)
+        j = i
+        while j + 1 < len(segs) and not re.search(r"[.!?:)»]\s*$", s["text"].strip()) and segs[j + 1]["section"] == s["section"] \
+                and len(s["text"]) < 600:
+            j += 1
+            s["text"] = s["text"].rstrip() + " " + segs[j]["text"].lstrip("- ").strip()
         picked.append({**s, "score": round(score, 2), "i": i})
         size += len(s["text"])
     return sorted(picked, key=lambda p: p["i"])
@@ -178,7 +197,8 @@ def render(ps: list[dict]) -> str:
 ASK_NOTE = ("Answer ONLY the customer's question, from these passages of the document. Quote every figure, date and "
             "currency exactly as written in the passage and say which document and section it is from. If the passages do "
             "not contain the answer, say that the document does not state it. Do not calculate new figures and do not compare "
-            "with the account. If the question has several parts, answer each part.")
+            "with the account: when a rule is a percentage of a price (cancellation fees, deposits), quote the rule and use the "
+            "amount from computed_from_document. If the question has several parts, answer each part.")
 
 
 # ------------------------------------------------------------------------------------------- owner
@@ -298,3 +318,98 @@ def payment_proposal(docs: list[dict], led, lang: str) -> tuple[str, dict] | Non
                           "executed": False}}
         return reply, block
     return None
+
+
+# ------------------------------------------------------------------------------------------- computed facts
+_PCT = re.compile(r"(\d{1,3}(?:[.,]\d+)?)\s?%")
+_TOTAL = re.compile(r"(total|gesamt\w*|totale|pauschal\w*|arrangement\w*|reisepreis|package)[^\n]{0,80}?CHF\s?([\d'’ ]+[.,]\d{2})", re.I)
+
+
+def percent_facts(text: str, ps: list[dict]) -> list[str]:
+    """«60 % of the package price»: the model must not guess the CHF amount. For every percentage in the retrieved
+    passages and the document's total price, the amount is computed here, so the answer quotes a figure from code."""
+    totals = []
+    for m in _TOTAL.finditer(text or ""):
+        try:
+            v = float(re.sub(r"['’ ]", "", m.group(2)).replace(",", "."))
+        except ValueError:
+            continue
+        if v >= 100 and v not in totals:
+            totals.append(v)
+    if not totals:
+        return []
+    total = max(totals)
+    pcts = []
+    for p in ps:
+        for m in _PCT.finditer(p.get("text") or ""):
+            v = float(m.group(1).replace(",", "."))
+            if 0 < v <= 100 and v not in pcts:
+                pcts.append(v)
+    out = []
+    for v in pcts[:8]:
+        amt = round(total * v / 100, 2)
+        out.append(f"{v:g} % of the total price CHF {total:,.2f} = CHF {amt:,.2f}".replace(",", "'"))
+    return out
+
+
+_DAYS_Q = re.compile(r"(\d{1,3})\s*(days?|tage[n]?|giorni|jours)", re.I)
+_SCALE = re.compile(r"(bis|until|up to)\s+(\d+)\s*Tage[^;.]*?CHF\s*([\d'’]+(?:\.\d{2})?)|(\d+)\s*[-–]\s*(\d+)\s*Tage\s*(\d+(?:[.,]\d+)?)\s*%|ab\s+(\d+)\s*Tage[n]?\s*(\d+(?:[.,]\d+)?)\s*%", re.I)
+
+
+def cancellation_fact(text: str, question: str) -> str | None:
+    """«What does it cost if we cancel 20 days before departure?»: the document's cancellation scale applied in code
+    (the matching band, its percentage of the total price), so the answer never guesses the band or the amount."""
+    m = _DAYS_Q.search(question or "")
+    if not m or not re.search(r"cancel|annul|storn|rücktritt|disdic|annuler", question or "", re.I):
+        return None
+    days = int(m.group(1))
+    flat = re.sub(r"\s+", " ", (text or "").replace("|", " "))
+    line = next((m_.group(0) for m_ in re.finditer(r"(annullation|annullierung|storno)\w*[^.]{0,40}:[^.]{10,300}", flat, re.I) if _SCALE.search(m_.group(0))), None)
+    totals = [float(re.sub(r"['’ ]", "", x.group(1)).replace(",", ".")) for x in re.finditer(r"total.{0,120}?(\d{1,3}(?:['’]\d{3})+\.\d{2}|\d{4,}\.\d{2})", flat, re.I)]
+    if not line or not totals:
+        return None
+    total = max(totals)
+    persons = re.search(r"für\s+(\d+)\s+Personen|(\d+)\s+persons", text or "", re.I)
+    n = int(next(g for g in persons.groups() if g)) if persons else 1
+    for b in _SCALE.finditer(line):
+        if b.group(2) and days >= int(b.group(2)):
+            per = float(re.sub(r"['’]", "", b.group(3)))
+            f_ = lambda x: f"{x:,.2f}".replace(",", "'")
+            return f"Cancelling {days} days before departure: rule «{b.group(0).strip()}» → CHF {f_(per)} per person, CHF {f_(per * n)} for {n} persons"
+        if b.group(4) and int(b.group(5)) <= days <= int(b.group(4)):
+            pct = float(b.group(6).replace(",", "."))
+            return (f"Cancelling {days} days before departure: rule «{b.group(0).strip()}» → {pct:g} % of the total price "
+                    f"CHF {total:,.2f} = CHF {total * pct / 100:,.2f}").replace(",", "'")
+        if b.group(7) and days <= int(b.group(7)):
+            pct = float(b.group(8).replace(",", "."))
+            return (f"Cancelling {days} days before departure: rule «{b.group(0).strip()}» → {pct:g} % of the total price "
+                    f"CHF {total:,.2f} = CHF {total * pct / 100:,.2f}").replace(",", "'")
+    return None
+
+
+def rent_vs_contract(text: str, led, question: str) -> str | None:
+    """«Is the rent I pay the same as in my contract?»: the contract's gross rent (Total Bruttomietzins) against the
+    standing order to the landlord named in the contract, computed in code."""
+    if not re.search(r"\b(rent|miete|mietzins|affitto|loyer)\b", question or "", re.I) or not re.search(
+            r"same|match|correct|pay|paid|zahle|bezahle|stimmt|gleich|überein|corrispond|stess|pago|paie|correspond|identique", question or "", re.I):
+        return None
+    flat = re.sub(r"\s+", " ", (text or "").replace("|", " "))
+    m = re.search(r"(total\s+bruttomietzins|bruttomietzins|total\s+mietzins)[^0-9]{0,60}?(\d{1,3}(?:['’]\d{3})*\.\d{2})", flat, re.I)
+    if not m:
+        return None
+    rent = float(re.sub(r"['’]", "", m.group(2)))
+    landlord = None
+    for so in getattr(led, "standing_orders", []) or []:
+        name = so.get("payee_name") or ""
+        if name and fold(name).split()[0] in fold(text or "") and so.get("frequency") == "monthly":
+            landlord = so
+            break
+    f_ = lambda x: f"{x:,.2f}".replace(",", "'")
+    if not landlord:
+        return f"The contract's gross rent is CHF {f_(rent)} per month; I found no monthly standing order to the landlord to compare it with."
+    paid = float(landlord.get("amount") or 0)
+    if abs(paid - rent) < 0.01:
+        return (f"Yes: your monthly standing order to {landlord['payee_name']} is CHF {f_(paid)}, the same as the gross rent in the contract "
+                f"(CHF {f_(rent)}).")
+    return (f"No: your monthly standing order to {landlord['payee_name']} is CHF {f_(paid)}, the contract's gross rent is CHF {f_(rent)} "
+            f"(difference CHF {f_(abs(paid - rent))}).")
