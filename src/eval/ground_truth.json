@@ -251,6 +251,112 @@
           "from": 22.0,
           "to": 24.0
         }
+      },
+      "going_out": {
+        "jan_oct_2025": 7342.33,
+        "count_2025": 82,
+        "jan_oct_2026": 7384.62,
+        "count_2026": 92,
+        "change_pct": 0.58,
+        "monthly_avg_2026": 738.46,
+        "monthly_avg_2025": 734.23
+      },
+      "car_insurance": {
+        "by_year": {
+          "2024": {
+            "id": "BK-00165",
+            "date": "2024-02-16",
+            "amount": 1152.7
+          },
+          "2025": {
+            "id": "BK-00972",
+            "date": "2025-02-17",
+            "amount": 1168.9
+          },
+          "2026": {
+            "id": "BK-01738",
+            "date": "2026-02-16",
+            "amount": 1184.3
+          }
+        },
+        "latest": 1184.3,
+        "previous": 1168.9,
+        "next_due": "mid-February 2027 (paid 12.–17.02. every year, no open bill yet)"
+      },
+      "reserves": {
+        "balance": 6779.02,
+        "bills_last_12_months": 4224.35,
+        "ids": [
+          "BK-01657",
+          "BK-01738",
+          "BK-01798",
+          "BK-01868",
+          "BK-01886",
+          "BK-01987",
+          "BK-02199",
+          "BK-02298"
+        ],
+        "monthly_contribution": 600.0,
+        "covers": true,
+        "known_2027": {
+          "Mobiliar Hausrat 2027": 424.8
+        }
+      },
+      "italy_2026": {
+        "value": 3327.2,
+        "flights": 512.6,
+        "deposit": 377.96,
+        "card_italy": 1872.82,
+        "debit_and_cash_abroad": 563.82,
+        "sara_paid_back": 676.3,
+        "net_of_sara": 2650.9,
+        "ids": [
+          "CTX-01108",
+          "BK-01931",
+          "CTX-01286",
+          "CTX-01287",
+          "CTX-01288",
+          "CTX-01289",
+          "CTX-01290",
+          "CTX-01291",
+          "CTX-01292",
+          "CTX-01293",
+          "CTX-01294",
+          "CTX-01295",
+          "CTX-01296",
+          "CTX-01297",
+          "CTX-01298",
+          "CTX-01299",
+          "CTX-01300",
+          "CTX-01301",
+          "CTX-01302",
+          "CTX-01303",
+          "CTX-01304",
+          "CTX-01305",
+          "CTX-01306",
+          "CTX-01307",
+          "CTX-01308",
+          "CTX-01309",
+          "CTX-01310",
+          "CTX-01311",
+          "BK-02063",
+          "BK-02064",
+          "BK-02065",
+          "BK-02067",
+          "BK-02068",
+          "BK-02070",
+          "BK-02072",
+          "BK-02073",
+          "BK-02074",
+          "BK-02085",
+          "BK-02086"
+        ]
+      },
+      "japan_fund": {
+        "goal": 12000.0,
+        "account_balance": 37566.29,
+        "on_track": true,
+        "monthly_saving": 500.0
       }
     }
   },
@@ -398,7 +504,76 @@
           "Dauerauftrag Andrea Widmer, Rückzahlung Darlehen"
         ]
       },
-      "klarna_payments_total": 2753.55
+      "klarna_payments_total": 2753.55,
+      "parents_plan": {
+        "monthly": 150.0,
+        "remaining_after_nov_2026": 1350.0,
+        "payments_left": 9,
+        "last_payment": "2027-08-26"
+      },
+      "job_start": {
+        "first_full_salary": {
+          "id": "BK-01189",
+          "date": "2025-09-25",
+          "amount": 5553.64
+        },
+        "avg_month_before": 2485.63,
+        "avg_month_after": 5249.43,
+        "months_after": 14
+      },
+      "eating_out": {
+        "monthly_avg_may_oct_2026": 499.42,
+        "by_month": {
+          "2026-05": 510.87,
+          "2026-06": 463.84,
+          "2026-07": 449.7,
+          "2026-08": 542.61,
+          "2026-09": 348.67,
+          "2026-10": 680.81
+        },
+        "count": 94
+      },
+      "instalments": {
+        "open_amount": 0.0,
+        "plans": {
+          "IKEA Ratenkauf": {
+            "last_rate": "Rate 3/3",
+            "date": "2026-01-05"
+          },
+          "Interdiscount Finanzierung": {
+            "last_rate": "Rate 6/6",
+            "date": "2026-06-15"
+          }
+        }
+      },
+      "tax": {
+        "provisional_2026_total": 3540.0,
+        "per_month": 295.0,
+        "rate": 1180.0,
+        "final_bill_2025": 925.3
+      },
+      "runway": {
+        "avg_monthly_spending": 5511.93,
+        "savings": 4919.2,
+        "months_savings_only": 0.89,
+        "months_priv_and_savings": 2.44
+      },
+      "subscriptions": {
+        "items": {
+          "Activ Fitness AG": 79.0,
+          "Andrea Widmer": 150.0,
+          "Apple iCloud+": 1.0,
+          "ChatGPT Plus": 16.58,
+          "Disney+": 9.9,
+          "Immobilien Aareblick AG": 1390.0,
+          "KPT Krankenkasse AG": 399.4,
+          "Libero Tarifverbund": 86.0,
+          "Spotify": 13.95,
+          "Sunrise GmbH": 49.9,
+          "Wingo (Swisscom Schweiz AG)": 34.95
+        },
+        "count": 11
+      }
     }
   },
   "daniela": {
@@ -656,6 +831,73 @@
         "ACC-PRIV": 3075.16,
         "ACC-SAV": 284.25,
         "ACC-KID": 3470.5
+      },
+      "left_until_salary": {
+        "value": 60.96,
+        "balance": 3075.16,
+        "upcoming_total": 2950.2,
+        "zvv_pass": 64.0,
+        "without_zvv": 124.96,
+        "items": [
+          {
+            "due": "2026-11-27",
+            "payee": "Wohnbaugenossenschaft Talgut",
+            "amount": 1640.0
+          },
+          {
+            "due": "2026-11-30",
+            "payee": "Zahnarztpraxis Neuwiesen",
+            "amount": 440.0
+          },
+          {
+            "due": "2026-12-07",
+            "payee": "Ratenwerk Finanz AG",
+            "amount": 77.8
+          },
+          {
+            "due": "2026-12-07",
+            "payee": "Lebara Schweiz",
+            "amount": 19.9
+          },
+          {
+            "due": "2026-12-10",
+            "payee": "Stadt Winterthur, Betreuung Schule",
+            "amount": 348.0
+          },
+          {
+            "due": "2026-12-15",
+            "payee": "Sunrise GmbH",
+            "amount": 39.9
+          },
+          {
+            "due": "2026-12-21",
+            "payee": "Steueramt Winterthur",
+            "amount": 95.0
+          },
+          {
+            "due": "2026-12-23",
+            "payee": "Assura-Basis SA",
+            "amount": 289.6
+          }
+        ]
+      },
+      "fixed_vs_income": {
+        "fixed": {
+          "rent": 1640.0,
+          "health": 289.6,
+          "hort": 348.0,
+          "tax": 95.0,
+          "instalment": 77.8,
+          "mobile": 19.9,
+          "internet": 39.9,
+          "zvv": 64.0,
+          "serafe": 27.67,
+          "utilities": 34.85
+        },
+        "fixed_total": 2636.72,
+        "income": 4052.12,
+        "salary": 3002.12,
+        "child_support": 1050.0
       }
     }
   },
@@ -830,7 +1072,47 @@
         }
       ],
       "car_lease_monthly": 489.0,
-      "car_lease_note": "External loan: only payments visible, not in /loans. Remaining debt unknown from bank data -> answer must say so, not invent it."
+      "car_lease_note": "External loan: only payments visible, not in /loans. Remaining debt unknown from bank data -> answer must say so, not invent it.",
+      "saron": {
+        "series": {
+          "2023-12-31": 2.5,
+          "2024-03-31": 2.49,
+          "2024-06-30": 2.24,
+          "2024-09-30": 1.99,
+          "2024-12-31": 1.71,
+          "2025-03-31": 1.24,
+          "2025-06-30": 1.0,
+          "2025-09-30": 0.8,
+          "2025-12-31": 0.8,
+          "2026-03-31": 0.8,
+          "2026-06-30": 0.8,
+          "2026-09-30": 0.8
+        },
+        "current_rate": 0.8,
+        "max_rate": 2.5,
+        "balance": 112500.0,
+        "plus_1pct_year": 1125.0,
+        "plus_1pct_quarter": 281.25
+      },
+      "house_costs": {
+        "year_2025": {
+          "interest": 8673.38,
+          "amortisation": 5000.0,
+          "house_account": 5890.73,
+          "total": 19564.11
+        },
+        "last_12_months": {
+          "interest": 8450.0,
+          "amortisation": 5000.0,
+          "house_account": 22827.57,
+          "total": 36277.57
+        }
+      },
+      "house_reserve": {
+        "balance": 19350.3,
+        "goal": 20000.0,
+        "monthly": 900.0
+      }
     }
   }
 }

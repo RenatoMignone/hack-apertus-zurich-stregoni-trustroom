@@ -40,7 +40,21 @@ $py = ".\src\trustroom\.venv\Scripts\python.exe"
 & $py src/eval/run_eval.py                                            # all cases end to end, once
 & $py src/eval/run_eval.py --persona lukas --runs 3                   # one persona, 3 runs each
 & $py src/eval/run_eval.py --id lukas_credit_card_oct                 # one case
+& $py src/eval/run_eval.py --group paraphrase --group unseen --runs 2  # generalisation only
 ```
+
+## Groups: does it generalise?
+
+Every case has a `group` (default `base`). The run prints, and `latest.md` starts with, one line per group.
+
+| Group | Section | What it measures |
+|---|---|---|
+| `base` | A–E | the reference questions the team developed against |
+| `paraphrase` | F | 15 important base cases reworded (informal English, German, Italian/French, 5× Swiss German), **same expected values**. A drop from base to paraphrase means the answer depends on the exact wording |
+| `unseen` | G | real customer questions from testing that went wrong. Team members add new ones **without looking at the engine code** |
+
+A pass rate that is only high on `base` is overfitting to the reference questions, not a working assistant.
+The scorer understands German, Italian and French month names in dates and «ja/nein/sì/oui/non» for yes/no checks.
 
 No `.venv` yet? Create it once with `python -m venv src/trustroom/.venv`, then run the install line.
 
@@ -71,6 +85,9 @@ Add a block to `questions.yaml`. The file header lists every field.
 
 - **Take the expected value from ground truth** (`gt:`) when `ground_truth.py` can compute it. Add a small function
   there if it can't yet. Type a literal `expected_value:` only for values from a PDF document.
+- `gt:` also takes a list of paths for `also_ok` (merged with literal `also_ok` values).
+- **Ambiguous definition** (going out, Italy holiday, Japan fund, …)? Write the definition as a comment in the case and
+  in the `ground_truth.py` function, consistent with the team definitions below.
 - **No expected value yet?** Write `todo: true`. The case then only checks that the answer arrives, the number
   guard is clean and the output type is right.
 

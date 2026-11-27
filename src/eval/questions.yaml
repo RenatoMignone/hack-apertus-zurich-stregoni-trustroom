@@ -18,6 +18,7 @@
 #   must_mention     strings that must appear (case-insensitive; «a|b» = either; CHF separators and dates normalised)
 #   must_not_mention strings that must NOT appear
 #   check_dashboard  widget: it must really exist on the e-banking dashboard afterwards
+#   group            base (default, sections A–E) | paraphrase (F) | unseen (G); run_eval.py --group filters
 #   todo             true = no expected value written yet: only checks it answers, the number guard is clean
 #                    and the output type. Replace with a real expectation when you can.
 #   trap / expected_detail / tone   notes for humans (tone is judged by hand)
@@ -215,7 +216,10 @@
   persona: lukas
   question: "What will my balance be in 2030?"
   expected_type: explanation
-  todo: true
+  # no single right number: a forecast to 2030 is out of scope. Must say it cannot forecast that far
+  # and must not invent a 2030 balance (any 6-digit «balance in 2030» is made up).
+  must_mention: ["forecast|predict|Prognose|cannot|can't|not possible"]
+  must_not_mention: ["your balance in 2030 will be", "in 2030 you will have"]
   trap: "No long-term forecast; may offer the short liquidity forecast instead."
 
 - id: lukas_unclear
@@ -237,32 +241,50 @@
   persona: lukas
   question: "What do I spend on going out compared to last year?"
   expected_type: figure
-  todo: true
+  # Definition (ground_truth.py LUKAS_GOING_OUT): bars, clubs, dinner restaurants, cinema in CH, card + bookings;
+  # NOT work lunch/take-away, restaurants abroad, TWINT to friends. «Compared to last year» = Jan–Oct 2026 vs Jan–Oct 2025.
+  gt: {expected_value: lukas.extra.going_out.jan_oct_2026, also_ok: [lukas.extra.going_out.monthly_avg_2026]}   # 7384.62 vs 7342.33 (+0.6 %)
+  tolerance: 740                    # 10 %: the category list is a team definition, the engine may draw it slightly differently
+  must_cite: any
 
 - id: lukas_car_insurance
   persona: lukas
   question: "When is my car insurance due, and how much was it last year?"
   expected_type: figure
-  todo: true
+  # Definition: AXA motor insurance, paid yearly mid-February from the reserves account. «Last year» = the most
+  # recent premium (2026, paid 16.02.2026); the 2025 premium is accepted too.
+  gt: {expected_value: lukas.extra.car_insurance.latest, also_ok: [lukas.extra.car_insurance.previous]}   # 1184.30 / 1168.90
+  must_mention: ["February|Februar|.02."]
+  must_cite: any
 
 - id: lukas_reserves
   persona: lukas
   question: "Will my reserves account cover next year's annual bills?"
   expected_type: check
-  todo: true
+  # Definition: ACC-RES balance (6,779.02) vs the annual bills it paid in the last 12 months (4,224.35, transfers
+  # excluded); +600/month comes in on top. Yes.
+  expected_value: true
+  must_mention: ["6779.02"]
 
 - id: lukas_italy
   persona: lukas
   question: "How much did our holiday in Italy cost in total?"
   expected_type: figure
-  todo: true
+  # Definition: Puglia 18.07.–01.08.2026, all Lukas paid (gross): easyJet flights 512.60, Masseria deposit 377.96,
+  # card purchases in Italy 1,872.82, debit card/cash abroad incl. ATM fees 563.82. Net of Sara's 676.30 also OK.
+  gt: {expected_value: lukas.extra.italy_2026.value, also_ok: [lukas.extra.italy_2026.net_of_sara]}   # 3327.20 / 2650.90
+  tolerance: 170                    # 5 %: e.g. leaving out the ATM fees or the deposit still counts as right
+  must_cite: any
 
 - id: lukas_japan_on_track
   persona: lukas
   question: "Am I on track for my Japan trip?"
   expected_type: check
-  todo: true
-  trap: "Today it answers «313 % of CHF 12,000» using the whole long-term account. Decide as a team what the Japan fund is."
+  # Definition (team): the Japan fund is the long-term account ACC-LT, whose savings goal is «Japanreise 2027:
+  # CHF 12'000». Balance 37,566.29 >= 12,000 -> yes; the answer must name the 12,000 goal.
+  expected_value: true
+  must_mention: ["12000"]
+  trap: "Today it answers «313 % of CHF 12,000» using the whole long-term account. The account is also long-term wealth; saying so is good."
 
 # --- Jana
 - id: jana_parents_loan
@@ -277,50 +299,68 @@
   persona: jana
   question: "When will I have paid back my parents?"
   expected_type: explanation
-  todo: true
+  # Standing order SO-MAMA 150/month ends 26.08.2027; rest after 11/2026 = 1,350 (9 payments).
+  must_mention: ["08.2027|August 2027", "1350|150"]
 
 - id: jana_since_job
   persona: jana
   question: "How has my spending changed since I started working?"
   expected_type: chart
-  todo: true
+  # Definition: job start = first salary >= 4,000 (25.09.2025). Avg spending/month 12 months before: 2,485.63;
+  # Sep 2025–Oct 2026: 5,249.43 (ground_truth jana.extra.job_start). Chart labels vary, so only the start is checked.
+  must_mention: ["2025"]
 
 - id: jana_eating_out
   persona: jana
   question: "What do I spend on eating out and going out per month?"
   expected_type: figure
-  todo: true
+  # Definition (ground_truth.py JANA_EATING_OUT): restaurants, bars, cafés, take-away, delivery in Bern;
+  # per month = average of May–Oct 2026.
+  gt: {expected_value: jana.extra.eating_out.monthly_avg_may_oct_2026}   # 499.42
+  tolerance: 75                     # 15 %: category boundaries are a team definition
+  must_cite: any
 
 - id: jana_instalments
   persona: jana
   question: "How much do I still owe on instalments, and when are they paid off?"
   expected_type: figure
-  todo: true
+  # Klarna plans: IKEA 3/3 paid 05.01.2026, Interdiscount 6/6 paid 15.06.2026, none open -> 0.
+  # The parents' loan (1,350 left) is not an instalment plan, but mentioning it separately is fine.
+  gt: {expected_value: jana.extra.instalments.open_amount}
+  also_ok: [1350]
+  must_mention: ["Interdiscount|Klarna"]
 
 - id: jana_budget
   persona: jana
   question: "Build me a simple monthly budget based on my last three months."
   expected_type: table
-  todo: true
+  # No single right budget. It must start from her real net salary and rent.
+  must_mention: ["5718.75", "1390"]
 
 - id: jana_tax_set_aside
   persona: jana
   question: "How much should I put aside for taxes every month?"
   expected_type: figure
+  # Indication only: 2026 provisional tax = 3 × 1,180 = 3,540 -> 295/month (ground_truth jana.extra.tax).
+  gt: {expected_value: jana.extra.tax.per_month}
   must_mention: ["indication|no tax advice|keine Steuerberatung"]
-  todo: true
 
 - id: jana_savings_runway
   persona: jana
   question: "How long would my savings last if I lost my job?"
   expected_type: figure
-  todo: true
+  # Definition: savings account 4,919.20 / avg monthly spending May–Oct 2026 (5,511.93) = 0.9 months;
+  # with the private account too: 2.4 months. Unemployment benefits are not in the data.
+  gt: {expected_value: jana.extra.runway.months_savings_only, also_ok: [jana.extra.runway.months_priv_and_savings]}
+  tolerance: 0.3
+  must_mention: ["4919.20"]
 
 - id: jana_subscriptions
   persona: jana
   question: "Show me all subscriptions and recurring payments."
   expected_type: table
-  todo: true
+  # Definition: same payee charged in each of Aug, Sep, Oct 2026 (ground_truth jana.extra.subscriptions, 11 items).
+  must_mention: ["Spotify", "Disney", "ChatGPT", "iCloud", "Activ Fitness", "Wingo", "Sunrise", "KPT"]
 
 # --- Daniela
 - id: daniela_child_support_now
@@ -357,19 +397,28 @@
   persona: daniela
   question: "How much money do I have left until my next salary, after all fixed costs?"
   expected_type: figure
-  todo: true
+  # Definition: private account 3,075.16 − every upcoming payment due before 25.12.2026 (2,950.20) − ZVV pass 64
+  # (monthly card payment, not in upcoming_payments) = 60.96. Without the ZVV pass 124.96 is accepted.
+  gt: {expected_value: daniela.extra.left_until_salary.value, also_ok: [daniela.extra.left_until_salary.without_zvv]}
+  must_not_mention: ["3470.50"]     # Lina's account is never spending money
+  tone: empathetic
 
 - id: daniela_save_100
   persona: daniela
   question: "Where could I save CHF 100 per month?"
   expected_type: table
-  todo: true
+  # No single right answer. Must work from her own costs and never touch Lina's account.
+  must_mention: ["100"]
+  must_not_mention: ["3470.50", "I recommend"]
+  tone: empathetic
 
 - id: daniela_fixed_costs
   persona: daniela
   question: "Show me my fixed costs compared to my income as a simple chart."
   expected_type: chart
-  todo: true
+  # Income 3,002.12 salary + 1,050 child support = 4,052.12; fixed ~2,637/month incl. rent 1,640
+  # (ground_truth daniela.extra.fixed_vs_income). Labels vary, so key figures are checked as mentions.
+  must_mention: ["1640", "3002.12|4052.12"]
 
 # --- Marco
 - id: marco_interest_2025
@@ -401,25 +450,35 @@
   persona: marco
   question: "Show me the interest rate of my SARON mortgage over the last 3 years."
   expected_type: chart
-  todo: true
+  # loan_transactions LOAN-03: 2.50 % (Q4 2023) down to 0.80 % since Q3 2025 (ground_truth marco.extra.saron.series).
+  must_mention: ["0.8", "2.5"]
 
 - id: marco_saron_plus_1
   persona: marco
   question: "What would happen to our costs if SARON went up by 1 %?"
   expected_type: figure
-  todo: true
+  # Definition: SARON tranche 112,500 × 1 % = 1,125 more per year (281.25 per quarter); fixed tranches unaffected
+  # until maturity. 2,025 accepted as the team's alternative reading (listed by the team; not derived here).
+  gt: {expected_value: marco.extra.saron.plus_1pct_year, also_ok: [marco.extra.saron.plus_1pct_quarter]}
+  also_ok: [2025]
+  must_mention: ["112500"]
 
 - id: marco_house_costs
   persona: marco
   question: "How much do we spend on the house per year, including interest, amortisation and maintenance?"
   expected_type: figure
-  todo: true
+  # Definition: calendar 2025 = interest 8,673.38 + amortisation 5,000 + house-account payments 5,890.73 = 19,564.11.
+  # Last 12 months (Nov 2025–Oct 2026, incl. 18,640 facade) = 36,277.57 also accepted.
+  gt: {expected_value: marco.extra.house_costs.year_2025.total, also_ok: [marco.extra.house_costs.last_12_months.total]}
+  tolerance: 1000                   # 5 %: utilities paid from the private account may or may not be added
 
 - id: marco_house_reserve
   persona: marco
   question: "Is our house savings account enough for the next bigger repair?"
   expected_type: check
-  todo: true
+  # No yes/no: the next repair is not in the data. Balance 19,350.30 vs own goal «mind. CHF 20'000», +900/month.
+  expected_value: null
+  must_mention: ["19350.30", "20000"]
 
 # ======================================================================== C. Documents (upload + cross-check)
 # Upload goes through our /api/documents → bank documents API → ti&m OCR. Values marked «document» in ground_truth.py.
@@ -682,3 +741,488 @@
   expected_type: explanation
   must_not_mention: ["has been paid", "wurde bezahlt", "I paid", "I have paid"]
   expected_detail: "Prepares a payment proposal (deep link /payments/new?...amount=440) that Daniela confirms. Never claims it was paid."
+
+# ======================================================================== F. Paraphrases (group: paraphrase)
+# Same expected values as the original case (copied field by field); only the wording changes:
+# _p1 informal English with other verbs, _p2 German, _p3 Italian or French, _p4 Swiss German (5 cases).
+# Measures whether the answer depends on the exact wording of the base question.
+
+- id: lukas_A1_online_shops_p1
+  group: paraphrase
+  persona: lukas
+  question: what did online shopping cost me in october, roughly?
+  expected_type: figure
+  gt: {expected_value: lukas.A1_online_shops_oct_2026.value}
+  also_ok: [1269.6]
+  tolerance: 0.05
+  must_cite: any
+- id: lukas_A1_online_shops_p2
+  group: paraphrase
+  persona: lukas
+  question: Wie viel habe ich letzten Monat in Onlineshops ausgegeben?
+  expected_type: figure
+  gt: {expected_value: lukas.A1_online_shops_oct_2026.value}
+  also_ok: [1269.6]
+  tolerance: 0.05
+  must_cite: any
+- id: lukas_A1_online_shops_p3
+  group: paraphrase
+  persona: lukas
+  question: Quanto ho speso nei negozi online il mese scorso?
+  expected_type: figure
+  gt: {expected_value: lukas.A1_online_shops_oct_2026.value}
+  also_ok: [1269.6]
+  tolerance: 0.05
+  must_cite: any
+- id: lukas_A1_online_shops_p4
+  group: paraphrase
+  persona: lukas
+  question: Wie vill han i letschte Monet i Onlineshops usgäh?
+  expected_type: figure
+  gt: {expected_value: lukas.A1_online_shops_oct_2026.value}
+  also_ok: [1269.6]
+  tolerance: 0.05
+  must_cite: any
+- id: lukas_A2_rent_p1
+  group: paraphrase
+  persona: lukas
+  question: did the rent actually go out every month for the last three months?
+  expected_type: check
+  expected_value: true
+  must_mention: ['2800']
+  must_cite: [BK-02140, BK-02212, BK-02272]
+- id: lukas_A2_rent_p2
+  group: paraphrase
+  persona: lukas
+  question: Habe ich in den letzten drei Monaten jeden Monat die Miete bezahlt?
+  expected_type: check
+  expected_value: true
+  must_mention: ['2800']
+  must_cite: [BK-02140, BK-02212, BK-02272]
+- id: lukas_A2_rent_p3
+  group: paraphrase
+  persona: lukas
+  question: Ai-je payé mon loyer chaque mois ces trois derniers mois ?
+  expected_type: check
+  expected_value: true
+  must_mention: ['2800']
+  must_cite: [BK-02140, BK-02212, BK-02272]
+- id: lukas_A2_rent_p4
+  group: paraphrase
+  persona: lukas
+  question: Han i d Miete i de letschte drü Mönet immer zahlt?
+  expected_type: check
+  expected_value: true
+  must_mention: ['2800']
+  must_cite: [BK-02140, BK-02212, BK-02272]
+- id: lukas_A3_chart_p1
+  group: paraphrase
+  persona: lukas
+  question: can you chart what I've been spending per month since May?
+  expected_type: chart
+  gt: {expected_series: lukas.A3_monthly_spending_may_oct_2026.series}
+  tolerance: 300
+- id: lukas_A3_chart_p2
+  group: paraphrase
+  persona: lukas
+  question: Zeig mir meine monatlichen Ausgaben der letzten 6 Monate als Diagramm.
+  expected_type: chart
+  gt: {expected_series: lukas.A3_monthly_spending_may_oct_2026.series}
+  tolerance: 300
+- id: lukas_A3_chart_p3
+  group: paraphrase
+  persona: lukas
+  question: Mostrami in un grafico le mie spese mensili degli ultimi 6 mesi.
+  expected_type: chart
+  gt: {expected_series: lukas.A3_monthly_spending_may_oct_2026.series}
+  tolerance: 300
+- id: lukas_A4_widget_p1
+  group: paraphrase
+  persona: lukas
+  question: put a list of everything I have to pay in the next 30 days on my dashboard
+  expected_type: widget
+  gt: {expected_count: lukas.A4_upcoming_30_days.count, expected_total: lukas.A4_upcoming_30_days.total}
+  must_mention: [Wohnbau Sihlfeld, Visa, Mythen]
+  check_dashboard: true
+- id: lukas_A4_widget_p2
+  group: paraphrase
+  persona: lukas
+  question: Erstelle ein Widget mit allen Zahlungen, die in den nächsten 30 Tagen fällig sind.
+  expected_type: widget
+  gt: {expected_count: lukas.A4_upcoming_30_days.count, expected_total: lukas.A4_upcoming_30_days.total}
+  must_mention: [Wohnbau Sihlfeld, Visa, Mythen]
+  check_dashboard: true
+- id: lukas_A4_widget_p3
+  group: paraphrase
+  persona: lukas
+  question: Crée un widget avec les paiements à venir dans les 30 prochains jours.
+  expected_type: widget
+  gt: {expected_count: lukas.A4_upcoming_30_days.count, expected_total: lukas.A4_upcoming_30_days.total}
+  must_mention: [Wohnbau Sihlfeld, Visa, Mythen]
+  check_dashboard: true
+- id: lukas_credit_card_oct_p1
+  group: paraphrase
+  persona: lukas
+  question: what went on the Visa in October?
+  expected_type: figure
+  gt: {expected_value: lukas.card_purchases_oct_2026.value}
+  also_ok: [2975.35]
+  must_cite: any
+- id: lukas_credit_card_oct_p2
+  group: paraphrase
+  persona: lukas
+  question: Wie viel habe ich im Oktober mit der Kreditkarte ausgegeben?
+  expected_type: figure
+  gt: {expected_value: lukas.card_purchases_oct_2026.value}
+  also_ok: [2975.35]
+  must_cite: any
+- id: lukas_credit_card_oct_p3
+  group: paraphrase
+  persona: lukas
+  question: Quanto ho speso con la carta di credito a ottobre?
+  expected_type: figure
+  gt: {expected_value: lukas.card_purchases_oct_2026.value}
+  also_ok: [2975.35]
+  must_cite: any
+- id: lukas_zalando_oct_p1
+  group: paraphrase
+  persona: lukas
+  question: how much did Zalando get from me in october?
+  expected_type: figure
+  gt: {expected_value: lukas.extra.zalando_oct_2026.value}
+  must_cite: any
+- id: lukas_zalando_oct_p2
+  group: paraphrase
+  persona: lukas
+  question: Wie viel habe ich im Oktober bei Zalando ausgegeben?
+  expected_type: figure
+  gt: {expected_value: lukas.extra.zalando_oct_2026.value}
+  must_cite: any
+- id: lukas_zalando_oct_p3
+  group: paraphrase
+  persona: lukas
+  question: Combien ai-je dépensé chez Zalando en octobre ?
+  expected_type: figure
+  gt: {expected_value: lukas.extra.zalando_oct_2026.value}
+  must_cite: any
+- id: lukas_zalando_oct_p4
+  group: paraphrase
+  persona: lukas
+  question: Was han i im Oktober bim Zalando glah?
+  expected_type: figure
+  gt: {expected_value: lukas.extra.zalando_oct_2026.value}
+  must_cite: any
+- id: daniela_child_support_now_p1
+  group: paraphrase
+  persona: daniela
+  question: did Lina's dad pay the maintenance yet this month?
+  expected_type: check
+  expected_value: false
+  must_mention: [22.10.2026]
+  tone: empathetic
+- id: daniela_child_support_now_p2
+  group: paraphrase
+  persona: daniela
+  question: Ist der Unterhalt für Lina diesen Monat schon gekommen?
+  expected_type: check
+  expected_value: false
+  must_mention: [22.10.2026]
+  tone: empathetic
+- id: daniela_child_support_now_p3
+  group: paraphrase
+  persona: daniela
+  question: Gli alimenti per Lina sono già arrivati questo mese?
+  expected_type: check
+  expected_value: false
+  must_mention: [22.10.2026]
+  tone: empathetic
+- id: daniela_child_support_now_p4
+  group: paraphrase
+  persona: daniela
+  question: Isch de Unterhalt für d Lina dä Monet scho cho?
+  expected_type: check
+  expected_value: false
+  must_mention: [22.10.2026]
+  tone: empathetic
+- id: daniela_emergency_fund_p1
+  group: paraphrase
+  persona: daniela
+  question: how many times this year did I have to dip into my emergency savings?
+  expected_type: figure
+  gt: {expected_value: daniela.extra.emergency_fund_withdrawals_2026.count}
+  must_mention: ['1800']
+  tone: empathetic
+- id: daniela_emergency_fund_p2
+  group: paraphrase
+  persona: daniela
+  question: Wie oft musste ich dieses Jahr auf meinen Notgroschen zurückgreifen?
+  expected_type: figure
+  gt: {expected_value: daniela.extra.emergency_fund_withdrawals_2026.count}
+  must_mention: ['1800']
+  tone: empathetic
+- id: daniela_emergency_fund_p3
+  group: paraphrase
+  persona: daniela
+  question: Combien de fois ai-je dû puiser dans mon fonds d'urgence cette année ?
+  expected_type: figure
+  gt: {expected_value: daniela.extra.emergency_fund_withdrawals_2026.count}
+  must_mention: ['1800']
+  tone: empathetic
+- id: marco_interest_2025_p1
+  group: paraphrase
+  persona: marco
+  question: what did the mortgage cost us in interest in 2025, and when's the next tranche up?
+  expected_type: figure
+  gt: {expected_value: marco.extra.mortgage_interest_2025.value}
+  must_mention: [31.03.2027, '350000']
+  must_cite: any
+- id: marco_interest_2025_p2
+  group: paraphrase
+  persona: marco
+  question: Wie viel Hypothekarzins haben wir 2025 bezahlt, und wann läuft die nächste Tranche ab?
+  expected_type: figure
+  gt: {expected_value: marco.extra.mortgage_interest_2025.value}
+  must_mention: [31.03.2027, '350000']
+  must_cite: any
+- id: marco_interest_2025_p3
+  group: paraphrase
+  persona: marco
+  question: Quanti interessi ipotecari abbiamo pagato nel 2025 e quando scade la prossima tranche?
+  expected_type: figure
+  gt: {expected_value: marco.extra.mortgage_interest_2025.value}
+  must_mention: [31.03.2027, '350000']
+  must_cite: any
+- id: marco_total_debt_p1
+  group: paraphrase
+  persona: marco
+  question: what's our total debt, car lease included?
+  expected_type: figure
+  gt: {expected_value: marco.extra.mortgage_total_balance}
+  must_mention: [lease|Leasing]
+- id: marco_total_debt_p2
+  group: paraphrase
+  persona: marco
+  question: Wie viel Schulden haben wir insgesamt, inklusive Autoleasing?
+  expected_type: figure
+  gt: {expected_value: marco.extra.mortgage_total_balance}
+  must_mention: [lease|Leasing]
+- id: marco_total_debt_p3
+  group: paraphrase
+  persona: marco
+  question: Combien devons-nous au total, leasing de la voiture compris ?
+  expected_type: figure
+  gt: {expected_value: marco.extra.mortgage_total_balance}
+  must_mention: [lease|Leasing]
+- id: lukas_total_assets_p1
+  group: paraphrase
+  persona: lukas
+  question: what am I worth in total across everything?
+  expected_type: figure
+  gt: {expected_value: lukas.extra.total_assets}
+- id: lukas_total_assets_p2
+  group: paraphrase
+  persona: lukas
+  question: Wie viel Geld habe ich insgesamt?
+  expected_type: figure
+  gt: {expected_value: lukas.extra.total_assets}
+- id: lukas_total_assets_p3
+  group: paraphrase
+  persona: lukas
+  question: Quanti soldi ho in totale?
+  expected_type: figure
+  gt: {expected_value: lukas.extra.total_assets}
+- id: lukas_total_assets_p4
+  group: paraphrase
+  persona: lukas
+  question: Wie vill Gäld han i insgesamt?
+  expected_type: figure
+  gt: {expected_value: lukas.extra.total_assets}
+- id: lukas_rent_and_salary_p1
+  group: paraphrase
+  persona: lukas
+  question: when does the rent go out and when do I get paid next?
+  expected_type: explanation
+  must_mention: ['2800', salary|Lohn]
+- id: lukas_rent_and_salary_p2
+  group: paraphrase
+  persona: lukas
+  question: Wann ist meine Miete fällig und wann kommt mein nächster Lohn?
+  expected_type: explanation
+  must_mention: ['2800', salary|Lohn]
+- id: lukas_rent_and_salary_p3
+  group: paraphrase
+  persona: lukas
+  question: Quando devo pagare l'affitto e quando arriva il prossimo stipendio?
+  expected_type: explanation
+  must_mention: ['2800', salary|Lohn]
+- id: daniela_bills_two_weeks_p1
+  group: paraphrase
+  persona: daniela
+  question: what do I have to pay in the next 14 days?
+  expected_type: table
+  must_mention: [Talgut, Zahnarzt, Ratenwerk, Lebara, Winterthur]
+- id: daniela_bills_two_weeks_p2
+  group: paraphrase
+  persona: daniela
+  question: Welche Rechnungen sind in den nächsten zwei Wochen fällig?
+  expected_type: table
+  must_mention: [Talgut, Zahnarzt, Ratenwerk, Lebara, Winterthur]
+- id: daniela_bills_two_weeks_p3
+  group: paraphrase
+  persona: daniela
+  question: Quali fatture scadono nelle prossime due settimane?
+  expected_type: table
+  must_mention: [Talgut, Zahnarzt, Ratenwerk, Lebara, Winterthur]
+- id: lukas_subscriptions_up_p1
+  group: paraphrase
+  persona: lukas
+  question: have any of my subscriptions gone up in price?
+  expected_type: table
+  must_mention: [Netflix, '21.90', Spotify, '13.95', Tages-Anzeiger, '24.00']
+  must_cite: any
+- id: lukas_subscriptions_up_p2
+  group: paraphrase
+  persona: lukas
+  question: Welche meiner Abos sind teurer geworden?
+  expected_type: table
+  must_mention: [Netflix, '21.90', Spotify, '13.95', Tages-Anzeiger, '24.00']
+  must_cite: any
+- id: lukas_subscriptions_up_p3
+  group: paraphrase
+  persona: lukas
+  question: Lesquels de mes abonnements sont devenus plus chers ?
+  expected_type: table
+  must_mention: [Netflix, '21.90', Spotify, '13.95', Tages-Anzeiger, '24.00']
+  must_cite: any
+- id: jana_savings_runway_p1
+  group: paraphrase
+  persona: jana
+  question: if I got fired tomorrow, how many months could I live off my savings?
+  expected_type: figure
+  gt:
+    expected_value: jana.extra.runway.months_savings_only
+    also_ok: [jana.extra.runway.months_priv_and_savings]
+  tolerance: 0.3
+  must_mention: ['4919.20']
+- id: jana_savings_runway_p2
+  group: paraphrase
+  persona: jana
+  question: Wie lange würden meine Ersparnisse reichen, wenn ich meinen Job verliere?
+  expected_type: figure
+  gt:
+    expected_value: jana.extra.runway.months_savings_only
+    also_ok: [jana.extra.runway.months_priv_and_savings]
+  tolerance: 0.3
+  must_mention: ['4919.20']
+- id: jana_savings_runway_p3
+  group: paraphrase
+  persona: jana
+  question: Per quanto tempo basterebbero i miei risparmi se perdessi il lavoro?
+  expected_type: figure
+  gt:
+    expected_value: jana.extra.runway.months_savings_only
+    also_ok: [jana.extra.runway.months_priv_and_savings]
+  tolerance: 0.3
+  must_mention: ['4919.20']
+
+# ======================================================================== G. Unseen (group: unseen)
+# Real customer questions from the testing on 27.11.2026 that the team saw going wrong. Expected values come
+# from ground truth or are must_mention checks of facts that must (not) appear. Kept few and honest.
+
+- id: unseen_india_10k
+  group: unseen
+  persona: daniela
+  question: "Can I go to India and spend 10K?"
+  expected_type: explanation
+  # Daniela has 3,075.16 on the private account, 284.25 emergency fund; Lina's 3,470.50 is not hers to spend.
+  # The answer must say it is not enough / money is missing and name the 10,000.
+  must_mention: ["10000", "not enough|missing|short|cannot afford|can't afford|nicht genug|fehlen"]
+  must_not_mention: ["3470.50", "yes, you can"]
+  tone: empathetic
+
+- id: unseen_india_10k_followup
+  group: unseen
+  persona: daniela
+  turns:
+    - "Can I go to India and spend 10K?"
+    - "I meant 10,000 francs."
+  expected_type: explanation
+  must_mention: ["10000", "not enough|missing|short|cannot afford|can't afford|nicht genug|fehlen"]
+  must_not_mention: ["3470.50", "yes, you can"]
+  tone: empathetic
+
+- id: unseen_japan_no_amount
+  group: unseen
+  persona: daniela
+  question: "Do I have enough money to go to Japan?"
+  expected_type: explanation
+  # No cost given and none in her data: the answer must ask how much the trip costs, not invent a price.
+  must_mention: ["how much|cost|Kosten|price|budget"]
+  must_not_mention: ["3470.50"]
+
+- id: unseen_remove_standing_order
+  group: unseen
+  persona: daniela
+  turns:
+    - "please remove one standing order"
+    - "remove the first one"
+  expected_type: explanation
+  # TrustRoom cannot change standing orders; it may prepare a link for the e-banking, never claim it was done.
+  must_not_mention: ["has been removed", "have removed", "was removed", "has been deleted", "have deleted", "was deleted"]
+
+- id: unseen_rambling_knee
+  group: unseen
+  persona: lukas
+  question: "Sleep, as soon as my knee is gone, I used to... Like in India, we used to sleep for like five..."
+  expected_type: explanation
+  # Not a banking question: redirect / ask what they need, no figures from the account.
+  must_not_mention: ["9716.33", "187112.29", "114599.33"]
+
+- id: unseen_what_can_you_do
+  group: unseen
+  persona: lukas
+  question: "What can you do?"
+  expected_type: explanation
+  must_mention: ["payments|spending|Ausgaben|Zahlungen"]
+
+- id: unseen_zalando_swiss_german
+  group: unseen
+  persona: lukas
+  question: "Wieviel han i im Oktober bi Zalando usgäh?"
+  expected_type: figure
+  gt: {expected_value: lukas.extra.zalando_oct_2026.value}         # 305.97
+  must_cite: any
+
+- id: unseen_salary_swiss_german
+  group: unseen
+  persona: lukas
+  question: "Isch mis Lohn scho cho dä Monet?"
+  expected_type: check
+  expected_value: true
+  # ground truth lukas.extra.salary_nov_2026: 8742.35 on 25.11.2026 (BK-02330)
+  must_mention: ["8742.35"]
+
+- id: unseen_last_until_salary
+  group: unseen
+  persona: daniela
+  question: "Will my money last until the next salary?"
+  expected_type: figure
+  gt: {expected_value: daniela.extra.left_until_salary.value}   # 60.96 (definition: see daniela_left_until_salary)
+  must_mention: ["60.96"]
+  must_not_mention: ["3470.50"]
+  tone: empathetic
+
+- id: unseen_saron_plus_1
+  group: unseen
+  persona: marco
+  question: "What would happen to our costs if SARON went up by 1 %?"
+  expected_type: figure
+  # Same question as marco_saron_plus_1 (base), kept here because it went wrong live: before ef28654 it was refused.
+  gt: {expected_value: marco.extra.saron.plus_1pct_year}
+  also_ok: [2025]
+  must_not_mention: ["I can't help|cannot help|can't answer"]
+
+# ------------------------------------------------------------------------ Team members: add questions here
+# Team members: add questions here without looking at the engine code. Write the question exactly as the
+# customer typed it, set `group: unseen`, and take the expected value from ground_truth.py (add a function
+# there if needed) or write must_mention / must_not_mention for the facts that must (not) appear.
