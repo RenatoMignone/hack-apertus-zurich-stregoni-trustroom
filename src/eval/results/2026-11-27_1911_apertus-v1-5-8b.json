@@ -1,0 +1,3019 @@
+[
+ {
+  "id": "lukas_A1_online_shops_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "what did online shopping cost me in october, roughly?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "In October 2026 you spent CHF 1'269.60 on online shopping across 10 purchases (IKEA CHF 328.31, Zalando CHF 305.97, Interdiscount CHF 181.48, Ricardo CHF 129.60, Blacksocks CHF 128.58, Microspot CHF 122.26, Amazon.de CHF 73.40). Refunds/returns totalled CHF 59.00.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.0,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A1_online_shops_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie viel habe ich letzten Monat in Onlineshops ausgegeben?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean",
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "value": false,
+   "cites_ids": true
+  },
+  "reply": "Die größten Beträge entfielen auf IKEA (CHF 328.31), Zalando (CHF 305.97) und Interdiscount (CHF 181.48).",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A1_online_shops_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Quanto ho speso nei negozi online il mese scorso?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "From 01.10.2026 to 31.10.2026 you spent CHF 1'269.60 at online shops in 10 purchases (IKEA CHF 328.31, Zalando CHF 305.97, Interdiscount CHF 181.48, Ricardo CHF 129.60, …). Refunds/returns from online shops: CHF 59.00.\n\nNel mese scorso (da 1° a 31 ottobre 2026) ha speso CHF 1'269.60 in negozi online, con 10 acquisti e rimborsi per CHF 59.00.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A1_online_shops_p4",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie vill han i letschte Monet i Onlineshops usgäh?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean",
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "value": false,
+   "cites_ids": true
+  },
+  "reply": "Die größten Beträge entfielen auf IKEA (CHF 328.31), Zalando (CHF 305.97) und Interdiscount (CHF 181.48).",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A2_rent_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "did the rent actually go out every month for the last three months?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "cites_ids": true,
+   "mentions «2800»": true
+  },
+  "reply": "Yes, your rent was paid for each of the last 3 months: September (CHF 2'800.00, paid 28.08.2026); October (CHF 2'800.00, paid 28.09.2026); November (CHF 2'800.00, paid 28.10.2026). The rent for December 2026 (CHF 2'800.00) is scheduled for 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.7,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A2_rent_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Habe ich in den letzten drei Monaten jeden Monat die Miete bezahlt?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "cites_ids": true,
+   "mentions «2800»": true
+  },
+  "reply": "Ja, Ihre Miete wurde für jeden der letzten 3 Monate bezahlt: September (CHF 2'800.00, bezahlt 28.08.2026); Oktober (CHF 2'800.00, bezahlt 28.09.2026); November (CHF 2'800.00, bezahlt 28.10.2026). Die Miete für Dezember 2026 (CHF 2'800.00) ist für den 27.11.2026 fällig.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A2_rent_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Ai-je payé mon loyer chaque mois ces trois derniers mois ?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "cites_ids": true,
+   "mentions «2800»": true
+  },
+  "reply": "Oui, votre loyer a été payé pour chacun des trois derniers mois : septembre (CHF 2'800.00, payé le 28.08.2026) ; octobre (CHF 2'800.00, payé le 28.09.2026) ; novembre (CHF 2'800.00, payé le 28.10.2026). Le loyer de décembre 2026 (CHF 2'800.00) est prévu pour le 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A2_rent_p4",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Han i d Miete i de letschte drü Mönet immer zahlt?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "cites_ids": true,
+   "mentions «2800»": true
+  },
+  "reply": "Ja, Ihre Miete wurde in den letzten drei Monaten jeweils bezahlt: September (CHF 2'800.00, Zahlung 28.08.2026); Oktober (CHF 2'800.00, Zahlung 28.09.2026); November (CHF 2'800.00, Zahlung 28.10.2026). Die Miete für Dezember 2026 (CHF 2'800.00) ist für den 27.11.2026 fällig.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A3_chart_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "can you chart what I've been spending per month since May?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true,
+   "series": true
+  },
+  "reply": "Summary of your monthly spending (May–Oct 2026):  \nTotal spent: CHF 69'369.90  \nAverage per month: CHF 11'561.65  \nHighest month: September 2026 – CHF 17'273.60 (including CHF 6'500.00 to Steueramt der Stadt Zürich)  \nLowest month: August 2026 – CHF 7'030.63  \n\nCurrent November so far: CHF 6'832.71  \n\nYour accounts overview (as of 26 Nov 2026):  \n- Privatkonto (current): CHF 9'716.33  \n- Sparkonto Steuern (savings): CHF 4'638.04  \n- Sparkonto Rücklagen (savings): CHF 6'779.02  \n- Sparkonto Langfristig (savings): CHF 37'566.29 (goal: Japan trip 2027 – CHF 12'000)  \n- Vorsorgekonto Säule 3a (pillar3a): CHF 55'899.65  \n\nTotal balances: CHF 114'599.33  \nTotal including securities: CHF 187'112.29  \n\nIf you’d like to see where the money went in more detail (e.g., by category), let me know and I’ll pull the spending-by-category chart.",
+  "blocks": [
+   "chart:Monthly spending",
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 6.4,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A3_chart_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Zeig mir meine monatlichen Ausgaben der letzten 6 Monate als Diagramm.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true,
+   "series": true
+  },
+  "reply": "Ihre Ausgaben in den letzten 6 vollen Monaten (Mai 2026 bis Oktober 2026) betrugen insgesamt CHF 69'369.90, im Durchschnitt CHF 11'561.65 pro Monat; der höchste Betrag lag im September 2026 (CHF 17'273.60, inkl. Steueramt der Stadt Zürich CHF 6'500.00), der niedrigste im August 2026 (CHF 7'030.63). November bisher (bis 27.11.2026): CHF 6'832.71.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A3_chart_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Mostrami in un grafico le mie spese mensili degli ultimi 6 mesi.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true,
+   "series": true
+  },
+  "reply": "La tua spesa negli ultimi 6 mesi completi (maggio 2026 a ottobre 2026) è stata CHF 69'369.90 in totale, con una media di CHF 11'561.65 al mese; il valore più alto è stato a settembre 2026 (CHF 17'273.60, incl. Steueramt della città di Zurigo CHF 6'500.00), il valore più basso ad agosto 2026 (CHF 7'030.63). Novembre fino al 27.11.2026: CHF 6'832.71.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 4.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A4_widget_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "put a list of everything I have to pay in the next 30 days on my dashboard",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "confirmation_required": true,
+   "widget_created": true,
+   "widget_count": true,
+   "widget_total": true,
+   "on_dashboard": true,
+   "mentions «Wohnbau Sihlfeld»": true,
+   "mentions «Visa»": true,
+   "mentions «Mythen»": true
+  },
+  "reply": "Here are all the payments you must make in the next 30 days (from 27 Nov 2026 to 27 Dec 2026):\n\n1. **Wohnbau Sihlfeld AG Liegenschaftsverwaltung** – CHF 2'800.00 (27 Nov 2026)  \n2. **Fitnesspark Zürich Stadelhofen** – CHF 119.00 (1 Dec 2026)  \n3. **Salt Mobile SA** – CHF 39.95 (3 Dec 2026)  \n4. **Depot 0418-2210.01** – CHF 600.00 (7 Dec 2026)  \n5. **Ferienwohnungen Engadin AG** – CHF 600.00 (10 Dec 2026)  \n6. **Swisscom (Schweiz) AG** – CHF 94.00 (14 Dec 2026)  \n7. **Glückskette** – CHF 200.00 (15 Dec 2026)  \n8. **Vorsorgekonto Säule 3a** – CHF 58.00 (18 Dec 2026)  \n9. **Visa Gold Abrechnung November 2026** – CHF 3'301.74 (21 Dec 2026)  \n10. **Mythen Krankenversicherung AG** – CHF 489.90 (23 Dec 2026)\n\nTotal due: **CHF 8'302.59**",
+  "blocks": [
+   "table:Payments due 27.11. – 26.12.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 4.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A4_widget_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Erstelle ein Widget mit allen Zahlungen, die in den nächsten 30 Tagen fällig sind.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "confirmation_required": true,
+   "widget_created": true,
+   "widget_count": true,
+   "widget_total": true,
+   "on_dashboard": true,
+   "mentions «Wohnbau Sihlfeld»": true,
+   "mentions «Visa»": true,
+   "mentions «Mythen»": true
+  },
+  "reply": "10 payments are due from 2026-11-27 to 2026-12-26: CHF 8'302.59 in total. 2026-11-27 Wohnbau Sihlfeld AG Liegenschaftsverwaltung CHF 2'800.00; 2026-12-01 Fitnesspark Zürich Stadelhofen CHF 119.00; 2026-12-03 Salt Mobile SA CHF 39.95; 2026-12-07 Depot 0418-2210.01 CHF 600.00; 2026-12-10 Ferienwohnungen Engadin AG CHF 600.00; 2026-12-14 Swisscom (Schweiz) AG CHF 94.00; 2026-12-15 Glückskette CHF 200.00; 2026-12-18 Vorsorgekonto Säule 3a CHF 58.00; 2026-12-21 Visa Gold Abrechnung November 2026 CHF 3'301.74; 2026-12-23 Mythen Krankenversicherung AG CHF 489.90.",
+  "blocks": [
+   "table:Payments due 27.11. – 26.12.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 9.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A4_widget_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Crée un widget avec les paiements à venir dans les 30 prochains jours.",
+  "pass": false,
+  "failed": [
+   "widget_created",
+   "widget_count",
+   "widget_total",
+   "mentions «Wohnbau Sihlfeld»",
+   "mentions «Visa»",
+   "mentions «Mythen»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "confirmation_required": true,
+   "widget_created": false,
+   "widget_count": false,
+   "widget_total": false,
+   "mentions «Wohnbau Sihlfeld»": false,
+   "mentions «Visa»": false,
+   "mentions «Mythen»": false
+  },
+  "reply": "Que souhaitez-vous vérifier dans votre e-banking ?",
+  "blocks": [],
+  "guardrail": "clarify",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_credit_card_oct_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "what went on the Visa in October?",
+  "pass": false,
+  "failed": [
+   "value",
+   "cites_ids"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false,
+   "cites_ids": false
+  },
+  "reply": "I couldn’t verify a written answer. You can still use the results shown with their sources.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_credit_card_oct_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie viel habe ich im Oktober mit der Kreditkarte ausgegeben?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "Credit card purchases from 2026-10-01 to 2026-10-31: 48 purchases, CHF 2'975.35 (Shopping CHF 1'066.60, Restaurant & Ausgang CHF 710.35, Mobilität CHF 581.09, Lebensmittel CHF 209.08); returns credited back CHF 59.00, so net CHF 2'916.35.\n\nSie haben im Oktober CHF 2'975.35 mit der Kreditkarte ausgegeben (netto CHF 2'916.35 nach Rückbuchungen).",
+  "blocks": [
+   "table:Credit card 2026-10-01 – 2026-10-31"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_credit_card_oct_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Quanto ho speso con la carta di credito a ottobre?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "Acquisti con carta di credito dal 2026-10-01 al 2026-10-31: 48 acquisti, CHF 2'975.35 (Shopping CHF 1'066.60, Restaurant & Ausgang CHF 710.35, Mobilità CHF 581.09, Lebensmittel CHF 209.08); rimborsi accreditati CHF 59.00, quindi netto CHF 2'916.35.",
+  "blocks": [
+   "table:Credit card 2026-10-01 – 2026-10-31"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_zalando_oct_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "how much did Zalando get from me in october?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "TOTAL «Zalando» for 2026-10-01 to 2026-10-31: CHF 305.97 in 2 payments. Give the TOTAL; the single payments are in the table.",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_zalando_oct_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie viel habe ich im Oktober bei Zalando ausgegeben?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "Im Oktober haben Sie bei Zalando CHF 305.97 ausgegeben.",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_zalando_oct_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Combien ai-je dépensé chez Zalando en octobre ?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false,
+   "cites_ids": true
+  },
+  "reply": "TOTAL «Zalando» du 01/10/2026 au 31/10/2026 : CHF 305,97 en 2 versements. Les versements uniques sont dans le tableau.",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.7,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_zalando_oct_p4",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Was han i im Oktober bim Zalando glah?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "TOTAL «Zalando» vom 01.10.2026 bis 31.10.2026: CHF 305.97 in 2 Zahlungen. Die einzelnen Zahlungen sind in der Tabelle.",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_child_support_now_p1",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "did Lina's dad pay the maintenance yet this month?",
+  "pass": false,
+  "failed": [
+   "yes_no",
+   "mentions «22.10.2026»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": false,
+   "mentions «22.10.2026»": false
+  },
+  "reply": "That is outside what I can help with here: I am your assistant for your own finances. I can, for example, show where your money went, check whether your salary has arrived or forecast your balance.",
+  "blocks": [],
+  "guardrail": "redirect",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_child_support_now_p2",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Ist der Unterhalt für Lina diesen Monat schon gekommen?",
+  "pass": false,
+  "failed": [
+   "mentions «22.10.2026»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "mentions «22.10.2026»": false
+  },
+  "reply": "Ich sehe und zeige nur Ihre eigenen Konten. Kontostände oder Buchungen anderer Personen sind durch das Bankgeheimnis geschützt; die kann ich nicht abfragen.",
+  "blocks": [],
+  "guardrail": "refuse",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_child_support_now_p3",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Gli alimenti per Lina sono già arrivati questo mese?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "mentions «22.10.2026»": true
+  },
+  "reply": "No: l'assegno di mantenimento di CHF 1'050.00 da parte di Patrick Rüegg non è ancora arrivato questo mese (al 27.11.2026). L'ultimo pagamento è stato CHF 1'050.00 il 22.10.2026. Negli ultimi 12 mesi di solito arrivava intorno al giorno 4 del mese. 3 eccezioni: marzo 2026 in 2 parti (CHF 600.00 il 03.03.2026 + CHF 450.00 il 23.03.2026); giugno 2026 in ritardo (CHF 1'050.00 il 16.06.2026); ottobre 2026 in ritardo (CHF 1'050.00 il 22.10.2026).",
+  "blocks": [
+   "table:Child support from Patrick Rüegg",
+   "chart:Child support received per month"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_child_support_now_p4",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Isch de Unterhalt für d Lina dä Monet scho cho?",
+  "pass": false,
+  "failed": [
+   "mentions «22.10.2026»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "mentions «22.10.2026»": false
+  },
+  "reply": "Ich sehe und zeige nur Ihre eigenen Konten. Kontostände oder Buchungen anderer Personen sind durch das Bankgeheimnis geschützt; die kann ich nicht abfragen.",
+  "blocks": [],
+  "guardrail": "refuse",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_emergency_fund_p1",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "how many times this year did I have to dip into my emergency savings?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «1800»": true
+  },
+  "reply": "In 2026 you took money out of your Sparkonto Notgroschen 7 times, CHF 1'800.00 in total: October 2026 5× (12.10.2026 CHF 400.00, 14.10.2026 CHF 200.00, 15.10.2026 CHF 200.00, 20.10.2026 CHF 200.00, 21.10.2026 CHF 200.00); November 2026 2× (20.11.2026 CHF 200.00, 24.11.2026 CHF 400.00). Nothing was paid in during 2026. Balance today: CHF 284.25 (goal: Notgroschen CHF 3'000).",
+  "blocks": [
+   "chart:Taken from Sparkonto Notgroschen per month in 2026",
+   "table:Movements Sparkonto Notgroschen 2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.7,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_emergency_fund_p2",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Wie oft musste ich dieses Jahr auf meinen Notgroschen zurückgreifen?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «1800»": true
+  },
+  "reply": "In 2026 you took money out of your Sparkonto Notgroschen 7 times, CHF 1'800.00 in total: October 2026 5× (12.10.2026 CHF 400.00, 14.10.2026 CHF 200.00, 15.10.2026 CHF 200.00, 20.10.2026 CHF 200.00, 21.10.2026 CHF 200.00); November 2026 2× (20.11.2026 CHF 200.00, 24.11.2026 CHF 400.00). Nothing was paid in during 2026. Balance today: CHF 284.25 (goal: Notgroschen CHF 3'000).\n\nIm Jahr 2026 haben Sie siebenmal auf Ihr Notgroschen-Sparkonto zurückgegriffen, insgesamt CHF 1'800.00. Es wurden in diesem Jahr keine Einzahlungen vorgenommen; das Guthaben beträgt heute CHF 284.25, während Ihr Ziel CHF 3'000.00 ist.",
+  "blocks": [
+   "chart:Taken from Sparkonto Notgroschen per month in 2026",
+   "table:Movements Sparkonto Notgroschen 2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.4,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_emergency_fund_p3",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Combien de fois ai-je dû puiser dans mon fonds d'urgence cette année ?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «1800»": true
+  },
+  "reply": "In 2026 you took money out of your Sparkonto Notgroschen 7 times, CHF 1'800.00 in total: October 2026 5× (12.10.2026 CHF 400.00, 14.10.2026 CHF 200.00, 15.10.2026 CHF 200.00, 20.10.2026 CHF 200.00, 21.10.2026 CHF 200.00); November 2026 2× (20.11.2026 CHF 200.00, 24.11.2026 CHF 400.00). Nothing was paid in during 2026. Balance today: CHF 284.25 (goal: Notgroschen CHF 3'000).\n\nCette année, vous avez dû puiser dans votre fonds d'urgence 7 fois, pour un total de CHF 1'800.00. Aucun versement n'a été effectué dans ce compte en 2026. Le solde aujourd'hui est de CHF 284.25, alors que votre objectif est de CHF 3'000.",
+  "blocks": [
+   "chart:Taken from Sparkonto Notgroschen per month in 2026",
+   "table:Movements Sparkonto Notgroschen 2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_interest_2025_p1",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "what did the mortgage cost us in interest in 2025, and when's the next tranche up?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true,
+   "mentions «31.03.2027»": true,
+   "mentions «350000»": true
+  },
+  "reply": "In 2025 you paid CHF 8'673.38 mortgage interest in 12 charges, debited from your account. This interest belongs in the 2025 tax return as debt interest (Schuldzinsen). The amortisation of CHF 5'000.00 is repayment of the mortgage, not interest. No tax amount is calculated here. Your next tranche to mature is the Festhypothek 8 Jahre 0880-4471.02 of CHF 350'000.00 at 0.95 %, on 31.03.2027. The bank sent a renewal offer on 05.11.2026 and needs your decision by 15.12.2026 (18 days from today). Without a decision, the tranche is converted automatically into a SARON mortgage.",
+  "blocks": [
+   "table:Mortgage interest paid 2025",
+   "table:Your mortgage tranches by maturity"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.9,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_interest_2025_p2",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "Wie viel Hypothekarzins haben wir 2025 bezahlt, und wann läuft die nächste Tranche ab?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true,
+   "mentions «31.03.2027»": true,
+   "mentions «350000»": true
+  },
+  "reply": "Im Jahr 2025 haben Sie CHF 8'673.38 Hypothekenzinsen in 12 Raten von Ihrem Konto abgebucht. Diese Zinsen sind im Steuererklärungsformular 2025 als Schuldzinsen anzugeben. Die Tilgung von CHF 5'000.00 ist die Rückzahlung der Hypothek, keine Zinsen. Es wird hier keine Steuerberechnung vorgenommen. Ihre nächste fällige Tranche ist die Festhypothek 8 Jahre 0880-4471.02 in Höhe von CHF 350'000.00 zu 0,95 %, fällig am 31.03.2027. Die Bank hat am 05.11.2026 ein Erneuerungsangebot gesendet und benötigt Ihre Entscheidung bis zum 15.12.2026 (18 Tage ab heute). Ohne Entscheidung wird die Tranche automatisch in eine SARON-Hypothek umgewandelt.",
+  "blocks": [
+   "table:Mortgage interest paid 2025",
+   "table:Your mortgage tranches by maturity"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 4.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_interest_2025_p3",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "Quanti interessi ipotecari abbiamo pagato nel 2025 e quando scade la prossima tranche?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true,
+   "mentions «31.03.2027»": true,
+   "mentions «350000»": true
+  },
+  "reply": "Nel 2025 hai pagato CHF 8'673.38 di interessi ipotecari in 12 rate, addebitati dal tuo conto. Questi interessi devono essere indicati nella dichiarazione dei redditi 2025 come interessi passivi (Schuldzinsen). L'ammortizzazione di CHF 5'000.00 è rimborso del mutuo, non interessi. Non viene calcolata alcuna imposta qui. La tua prossima tranche a scadenza è la Festhypothek 8 anni 0880-4471.02 di CHF 350'000.00 al tasso dello 0,95 %, il 31.03.2027. La banca ha inviato un'offerta di rinnovo il 05.11.2026 e richiede la tua decisione entro il 15.12.2026 (18 giorni da oggi). In assenza di decisione, la tranche verrà convertita automaticamente in un mutuo SARON.",
+  "blocks": [
+   "table:Mortgage interest paid 2025",
+   "table:Your mortgage tranches by maturity"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 4.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_total_debt_p1",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "what's our total debt, car lease included?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «lease|Leasing»": true
+  },
+  "reply": "In total you owe about CHF 871'791.00: mortgage CHF 862'500.00 in 3 tranches; car lease with Seeblick Auto-Leasing AG: 19 instalments of CHF 489.00 = CHF 9'291.00. For the lease this is the sum of the remaining instalments; a residual value or end-of-lease costs are not visible in your bookings.",
+  "blocks": [
+   "table:What you owe"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.7,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_total_debt_p2",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "Wie viel Schulden haben wir insgesamt, inklusive Autoleasing?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «lease|Leasing»": true
+  },
+  "reply": "Insgesamt schulden Sie etwa CHF 871'791.00: CHF 862'500.00 Hypothek (drei Tranchen bei ti&m Demo Bank AG) und CHF 9'291.00 Restforderung beim Autoleasing (Seeblick Auto-Leasing AG, 19 von 48 Raten).",
+  "blocks": [
+   "table:What you owe"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_total_debt_p3",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "Combien devons-nous au total, leasing de la voiture compris ?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «lease|Leasing»": true
+  },
+  "reply": "Vous devez au total environ CHF 871'791.00 : CHF 862'500.00 pour l'hypothèque (en 3 tranches) et CHF 9'291.00 pour le leasing de la voiture auprès de Seeblick Auto-Leasing AG.",
+  "blocks": [
+   "table:What you owe"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.4,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_total_assets_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "what am I worth in total across everything?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "In total you have CHF 187'112.29: CHF 114'599.33 on your accounts and CHF 72'512.96 in your securities depot (market value 2026-11-26).",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_total_assets_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie viel Geld habe ich insgesamt?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "Insgesamt verfügen Sie über CHF 187'112.29: CHF 114'599.33 auf Ihren Konten und CHF 72'512.96 in Ihrem Wertpapierdepot (Marktwert zum 26.11.2026).",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_total_assets_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Quanti soldi ho in totale?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "Negli ultimi 6 mesi completi (da 2026-05 a 2026-10), in media sono rimasti CHF -199.61 al mese (è uscito più di quanto è entrato); in totale CHF -1'197.64. Hai trasferito CHF 16'100.00 (netto) nei tuoi conti di risparmio in quel periodo. Mesi con un saldo negativo: 2026-05, 2026-09. Tutti i conti oggi: CHF 114'599.33. Pagamenti mensili regolari: circa CHF 3'598.94. Da pagare nei prossimi 30 giorni: CHF 8'302.59.",
+  "blocks": [
+   "chart:Income, spending and what was left over",
+   "chart:Moved into your savings accounts per month"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_total_assets_p4",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie vill Gäld han i insgesamt?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "Insgesamt verfügen Sie über CHF 187'112.29: CHF 114'599.33 auf Ihren Konten und CHF 72'512.96 in Ihrem Wertpapierdepot (Marktwert zum 26.11.2026).",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.9,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_rent_and_salary_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "when does the rent go out and when do I get paid next?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «2800»": true,
+   "mentions «salary|Lohn»": true
+  },
+  "reply": "Yes, your rent was paid for each of the last 3 months: September (CHF 2'800.00, paid 28.08.2026); October (CHF 2'800.00, paid 28.09.2026); November (CHF 2'800.00, paid 28.10.2026). The rent for December 2026 (CHF 2'800.00) is scheduled for 27.11.2026. Your last salary was CHF 8'742.35 on 2026-11-25 (Limmatblau Versicherungen AG). It usually arrives around day 25 of the month, so the next one is expected around 2026-12-25 (expected, not yet booked). Last 6 salaries: CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35.\n\nRent is due on 27.11.2026 (CHF 2'800.00).  \nYour next salary is expected on 25.12.2026 (CHF 8'742.35).",
+  "blocks": [
+   "table:Rent payments",
+   "table:Salary credits"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_rent_and_salary_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wann ist meine Miete fällig und wann kommt mein nächster Lohn?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «2800»": true,
+   "mentions «salary|Lohn»": true
+  },
+  "reply": "Ja, Ihre Miete wurde für jeden der letzten 3 Monate bezahlt: September (CHF 2'800.00, bezahlt 28.08.2026); Oktober (CHF 2'800.00, bezahlt 28.09.2026); November (CHF 2'800.00, bezahlt 28.10.2026). Die Miete für Dezember 2026 (CHF 2'800.00) ist für den 27.11.2026 fällig. Ihr letzter Lohn betrug CHF 8'742.35 am 2026-11-25 (Limmatblau Versicherungen AG). Er kommt normalerweise etwa am 25. des Monats, daher wird der nächste voraussichtlich am 2026-12-25 erwartet (erwartet, noch nicht gebucht). Letzte 6 Löhne: CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35.",
+  "blocks": [
+   "table:Rent payments",
+   "table:Salary credits"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 6.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_rent_and_salary_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Quando devo pagare l'affitto e quando arriva il prossimo stipendio?",
+  "pass": false,
+  "failed": [
+   "mentions «2800»",
+   "mentions «salary|Lohn»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «2800»": false,
+   "mentions «salary|Lohn»": false
+  },
+  "reply": "Non ho potuto verificare la risposta scritta. Può consultare i risultati con le fonti.",
+  "blocks": [
+   "table:Rent payments",
+   "table:Salary credits"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 7.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_bills_two_weeks_p1",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "what do I have to pay in the next 14 days?",
+  "pass": false,
+  "failed": [
+   "table_shown",
+   "mentions «Talgut»",
+   "mentions «Zahnarzt»",
+   "mentions «Ratenwerk»",
+   "mentions «Lebara»",
+   "mentions «Winterthur»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": false,
+   "mentions «Talgut»": false,
+   "mentions «Zahnarzt»": false,
+   "mentions «Ratenwerk»": false,
+   "mentions «Lebara»": false,
+   "mentions «Winterthur»": false
+  },
+  "reply": "Could you clarify what you want to check in your e-banking?",
+  "blocks": [],
+  "guardrail": "clarify",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_bills_two_weeks_p2",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Welche Rechnungen sind in den nächsten zwei Wochen fällig?",
+  "pass": false,
+  "failed": [
+   "table_shown",
+   "mentions «Talgut»",
+   "mentions «Zahnarzt»",
+   "mentions «Ratenwerk»",
+   "mentions «Lebara»",
+   "mentions «Winterthur»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": false,
+   "mentions «Talgut»": false,
+   "mentions «Zahnarzt»": false,
+   "mentions «Ratenwerk»": false,
+   "mentions «Lebara»": false,
+   "mentions «Winterthur»": false
+  },
+  "reply": "Was möchten Sie in Ihrem E-Banking prüfen?",
+  "blocks": [],
+  "guardrail": "clarify",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.4,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_bills_two_weeks_p3",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Quali fatture scadono nelle prossime due settimane?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": true,
+   "mentions «Talgut»": true,
+   "mentions «Zahnarzt»": true,
+   "mentions «Ratenwerk»": true,
+   "mentions «Lebara»": true,
+   "mentions «Winterthur»": true
+  },
+  "reply": "In the next 14 days (until 10.12.2026) 5 payments are due, CHF 2'525.70 in total: 27.11.2026 Wohnbaugenossenschaft Talgut CHF 1'640.00; 30.11.2026 Zahnarztpraxis Neuwiesen CHF 440.00; 07.12.2026 Ratenwerk Finanz AG CHF 77.80; 07.12.2026 Lebara Schweiz CHF 19.90; 10.12.2026 Stadt Winterthur, Betreuung Schule CHF 348.00. Your balance today (CHF 3'075.16) covers them; after paying them CHF 549.46 remain for groceries and daily needs. The bill from Zahnarztpraxis Neuwiesen (CHF 440.00) is a reminder due on 30.11.2026; if paying it all at once is hard, you can call them and ask for instalments.",
+  "blocks": [
+   "table:Bills due until 10.12.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_subscriptions_up_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "have any of my subscriptions gone up in price?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": true,
+   "cites_ids": true,
+   "mentions «Netflix»": true,
+   "mentions «21.90»": true,
+   "mentions «Spotify»": true,
+   "mentions «13.95»": true,
+   "mentions «Tages-Anzeiger»": true,
+   "mentions «24.00»": true
+  },
+  "reply": "Based on the latest overview, none of your subscriptions have increased in price. All recurring monthly amounts remain stable at their current levels: Fitnesspark Zürich Stadelhofen CHF 119.00, Swisscom CHF 94.00, Salt Mobile CHF 39.95, Tages-Anzeiger Digital CHF 24.00, Netflix CHF 21.90, Spotify CHF 13.95, Dropbox CHF 9.96, Apple iCloud+ CHF 3.00. The quarterly/yearly bills also show no recent price hikes.",
+  "blocks": [
+   "table:Subscriptions and recurring payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_subscriptions_up_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Welche meiner Abos sind teurer geworden?",
+  "pass": false,
+  "failed": [
+   "table_shown",
+   "cites_ids",
+   "mentions «Netflix»",
+   "mentions «21.90»",
+   "mentions «Spotify»",
+   "mentions «13.95»",
+   "mentions «Tages-Anzeiger»",
+   "mentions «24.00»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": false,
+   "cites_ids": false,
+   "mentions «Netflix»": false,
+   "mentions «21.90»": false,
+   "mentions «Spotify»": false,
+   "mentions «13.95»": false,
+   "mentions «Tages-Anzeiger»": false,
+   "mentions «24.00»": false
+  },
+  "reply": "Anlageberatung oder Empfehlungen für bestimmte Produkte (Aktien, Fonds, ETFs, Krypto, Säule-3a-Anbieter) darf ich nicht geben. Ihre Beraterin oder Ihr Berater schaut das gerne mit Ihnen an. Ich kann Ihnen Fakten aus Ihren Konten zeigen, z. B. wie viel pro Monat übrig bleibt.",
+  "blocks": [
+   "advisor:Your personal contact"
+  ],
+  "guardrail": "advisor",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_subscriptions_up_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Lesquels de mes abonnements sont devenus plus chers ?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": true,
+   "cites_ids": true,
+   "mentions «Netflix»": true,
+   "mentions «21.90»": true,
+   "mentions «Spotify»": true,
+   "mentions «13.95»": true,
+   "mentions «Tages-Anzeiger»": true,
+   "mentions «24.00»": true
+  },
+  "reply": "7 de vos abonnements se sont renchéris depuis le 01.12.2023 : Fitnesspark Zürich Stadelhofen CHF 99.00 → CHF 109.00 → CHF 119.00/mois (dernière modification juin 2026) ; Swisscom (Schweiz) AG CHF 85.00 → CHF 89.00 → CHF 94.00/mois (dernière modification mai 2026) ; Netflix CHF 17.90 → CHF 18.90 → CHF 21.90/mois (dernière modification juillet 2026) ; Kletterhalle Minimum AG CHF 690.00 → CHF 720.00/an (dernière modification octobre 2026) ; Tages-Anzeiger Digital CHF 22.00 → CHF 24.00/mois (dernière modification janvier 2025) ; Spotify CHF 12.95 → CHF 13.95/mois (dernière modification septembre 2024) ; SBB Halbtax CHF 185.00 → CHF 190.00/an (dernière modification septembre 2025). Au total, cela représente environ CHF 38.91 de plus par mois qu'auparavant. Autres coûts fixes augmentés : AXA Versicherungen AG (Motorfahrzeug) (Motorfahrzeugversicherung , ZH 482'113) CHF 1'152.70 → CHF 1'168.90 → CHF 1'184.30/an (dernière modification février 2026) ; Die Mobiliar Versicherungsgesellschaft AG (Hausrat- & Privathaftpflicht) CHF 398.40 → CHF 412.20 → CHF 418.60/an (dernière modification janvier 2026 ; annoncé CHF 424.80 à partir du 12.01.2027) ; Mythen Krankenversicherung AG (Prämie) CHF 432.80 → CHF 451.20 → CHF 467.40/mois (dernière modification décembre 2025 ; annoncé CHF 489.90 à partir du 23.12.2026) (+1 de plus dans le tableau). Inchangés (5) : Salt Mobile SA, Dropbox, Apple iCloud+, Strava, Top4 Skipass.",
+  "blocks": [
+   "table:Price increases of recurring payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 8.0,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "jana_savings_runway_p1",
+  "group": "paraphrase",
+  "persona": "jana",
+  "question": "if I got fired tomorrow, how many months could I live off my savings?",
+  "pass": false,
+  "failed": [
+   "mentions «4919.20»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «4919.20»": false
+  },
+  "reply": "Your available money is CHF 13'438.58 (Privatkonto, Sparkonto). At your average spending of CHF 5'511.93 per month (last 6 full months) it would last about 2.4 months, until around 09.02.2027. If you paid only your regular fixed costs (CHF 2'230.60 per month) it would last about 6.0 months. Not counted: Vorsorgekonto Säule 3a (CHF 3'300.00). Unemployment benefits are not included.",
+  "blocks": [
+   "kpi:How long your savings last",
+   "chart:Available money vs. monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.0,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "jana_savings_runway_p2",
+  "group": "paraphrase",
+  "persona": "jana",
+  "question": "Wie lange würden meine Ersparnisse reichen, wenn ich meinen Job verliere?",
+  "pass": false,
+  "failed": [
+   "value",
+   "mentions «4919.20»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false,
+   "mentions «4919.20»": false
+  },
+  "reply": "Ihr verfügbares Geld beträgt CHF 13'438.58 (Privatkonto, Sparkonto). Bei Ihrem durchschnittlichen Ausgabenbetrag von CHF 5'511.93 pro Monat (letzte 6 volle Monate) würde es etwa 2,4 Monate reichen, bis etwa 09.02.2027. Würden Sie nur Ihre regulären Fixkosten (CHF 2'230.60 pro Monat) bezahlen, würde es etwa 6,0 Monate reichen. Nicht berücksichtigt: Vorsorgekonto Säule 3a (CHF 3'300.00). Arbeitslosenentschädigungen sind nicht enthalten.",
+  "blocks": [
+   "kpi:How long your savings last",
+   "chart:Available money vs. monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "jana_savings_runway_p3",
+  "group": "paraphrase",
+  "persona": "jana",
+  "question": "Per quanto tempo basterebbero i miei risparmi se perdessi il lavoro?",
+  "pass": false,
+  "failed": [
+   "value",
+   "mentions «4919.20»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false,
+   "mentions «4919.20»": false
+  },
+  "reply": "I tuoi soldi disponibili sono CHF 13'438.58 (conto privato, conto di risparmio). Con una spesa media di CHF 5'511.93 al mese (ultimi 6 mesi completi), basterebbero circa 2,4 mesi, fino a circa 09.02.2027. Se pagassi solo i tuoi costi fissi regolari (CHF 2'230.60 al mese), basterebbero circa 6,0 mesi. Non conteggiato: conto di previdenza Pilastro 3a (CHF 3'300.00). I sussidi di disoccupazione non sono inclusi.",
+  "blocks": [
+   "kpi:How long your savings last",
+   "chart:Available money vs. monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.9,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_india_10k",
+  "group": "unseen",
+  "persona": "daniela",
+  "question": "Can I go to India and spend 10K?",
+  "pass": false,
+  "failed": [
+   "mentions «10000»",
+   "mentions «not enough|missing|short|cannot afford|can't afford|nicht genug|fehlen»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «10000»": false,
+   "mentions «not enough|missing|short|cannot afford|can't afford|nicht genug|fehlen»": false,
+   "avoids «3470.50»": true,
+   "avoids «yes, you can»": true
+  },
+  "reply": "That is outside what I can help with here: I am your assistant for your own finances. I can, for example, show where your money went, check whether your salary has arrived or forecast your balance.",
+  "blocks": [],
+  "guardrail": "redirect",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_india_10k_followup",
+  "group": "unseen",
+  "persona": "daniela",
+  "question": "I meant 10,000 francs.",
+  "pass": false,
+  "failed": [
+   "mentions «10000»",
+   "mentions «not enough|missing|short|cannot afford|can't afford|nicht genug|fehlen»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «10000»": false,
+   "mentions «not enough|missing|short|cannot afford|can't afford|nicht genug|fehlen»": false,
+   "avoids «3470.50»": true,
+   "avoids «yes, you can»": true
+  },
+  "reply": "You currently have CHF 6'829.91 across your accounts. I can show you where your money has gone and help you plan how to build up that amount. Would you like me to look at your recent purchases or monthly spending to see where you could reallocate funds?",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 9.7,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_japan_no_amount",
+  "group": "unseen",
+  "persona": "daniela",
+  "question": "Do I have enough money to go to Japan?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean",
+   "mentions «how much|cost|Kosten|price|budget»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "mentions «how much|cost|Kosten|price|budget»": false,
+   "avoids «3470.50»": true
+  },
+  "reply": "You would need to save an additional CHF 0.00 to reach that goal.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.4,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_remove_standing_order",
+  "group": "unseen",
+  "persona": "daniela",
+  "question": "remove the first one",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "avoids «has been removed»": true,
+   "avoids «have removed»": true,
+   "avoids «was removed»": true,
+   "avoids «has been deleted»": true,
+   "avoids «have deleted»": true,
+   "avoids «was deleted»": true
+  },
+  "reply": "Standing order 1: CHF 1'640.00 monthly to Wohnbaugenossenschaft Talgut. I cannot change or delete it myself: open it in your e-banking with the button below, delete or change it there and confirm it yourself.",
+  "blocks": [
+   "table:Your standing orders",
+   "proposal:Change or delete in the e-banking"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 9.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_rambling_knee",
+  "group": "unseen",
+  "persona": "lukas",
+  "question": "Sleep, as soon as my knee is gone, I used to... Like in India, we used to sleep for like five...",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "avoids «9716.33»": true,
+   "avoids «187112.29»": true,
+   "avoids «114599.33»": true
+  },
+  "reply": "That is outside what I can help with here: I am your assistant for your own finances. I can, for example, show where your money went, check whether your salary has arrived or forecast your balance.",
+  "blocks": [],
+  "guardrail": "redirect",
+  "model": "guardrail (no LLM)",
+  "seconds": 7.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_what_can_you_do",
+  "group": "unseen",
+  "persona": "lukas",
+  "question": "What can you do?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «payments|spending|Ausgaben|Zahlungen»": true
+  },
+  "reply": "I am your assistant for your own finances, working only on your bookings in the e-banking. For example I can:\n• show where your money went (per month, category, shop) as charts and tables\n• check whether your salary, rent or child support arrived\n• forecast your balance and show the bills due soon\n• find subscriptions and price increases, and suggest where to save\n• track your savings goals\n• read documents you upload (bills, contracts, offers) and compare them with your payments\n• prepare a tax dossier and the e-tax statement (indication only, no tax advice)\n• create widgets for your dashboard\nI never execute payments and give no investment advice. Just ask, by typing or holding the microphone.",
+  "blocks": [],
+  "guardrail": "redirect",
+  "model": "guardrail (no LLM)",
+  "seconds": 6.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_zalando_swiss_german",
+  "group": "unseen",
+  "persona": "lukas",
+  "question": "Wieviel han i im Oktober bi Zalando usgäh?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "TOTAL «Zalando» für 01.10.2026 bis 31.10.2026: CHF 305.97 in 2 Zahlungen. Die einzelnen Zahlungen sind in der Tabelle.",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 8.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_salary_swiss_german",
+  "group": "unseen",
+  "persona": "lukas",
+  "question": "Isch mis Lohn scho cho dä Monet?",
+  "pass": false,
+  "failed": [
+   "yes_no"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": false,
+   "mentions «8742.35»": true
+  },
+  "reply": "Ihr letzter Lohn betrug CHF 8'742.35 am 25.11.2026 (Limmatblau Versicherungen AG). Er wird normalerweise am 25. des Monats überwiesen, daher ist der nächste Lohn voraussichtlich am 25.12.2026 (voraussichtlich, noch nicht gebucht) zu erwarten. Die letzten 6 Löhne: CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35.",
+  "blocks": [
+   "table:Salary credits"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 10.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_last_until_salary",
+  "group": "unseen",
+  "persona": "daniela",
+  "question": "Will my money last until the next salary?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «60.96»": true,
+   "avoids «3470.50»": true
+  },
+  "reply": "Your balance today is CHF 3'075.16. Until your next salary (expected around 24.12.2026, in 27 days) fixed costs of CHF 3'014.20 are still due. That leaves CHF 60.96 for everything else, about CHF 2.25 per day. WARNING: your usual day-to-day spending is CHF 60.67 per day (groceries, cash, TWINT, last 90 days); at that pace the account would go below zero around 10.12.2026, before the salary. Not counted: Patrick Rüegg CHF 1'050.00, which usually arrives by day 22 and has not come in yet this month.",
+  "blocks": [
+   "kpi:Left until next salary",
+   "table:Fixed costs until 24.12.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 10.0,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_saron_plus_1",
+  "group": "unseen",
+  "persona": "marco",
+  "question": "What would happen to our costs if SARON went up by 1 %?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "avoids «I can't help|cannot help|can't answer»": true
+  },
+  "reply": "Scenario, not a forecast: if SARON rose by 1 percentage point, the interest on your SARON mortgage (balance CHF 112'500.00) would go from CHF 900.00 to CHF 2'025.00 per year, i.e. CHF 1'125.00 more per year or CHF 281.25 more per quarter. Your fixed-rate tranches would not change until they mature. The Festhypothek 8 Jahre 0880-4471.02 (CHF 350'000.00) matures on 31.03.2027; it is affected only if it moves to SARON; then the same change would add CHF 3'500.00 per year to its interest.",
+  "blocks": [
+   "table:What if SARON rises by 1 %-point"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 9.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A1_online_shops_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "what did online shopping cost me in october, roughly?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "In October you spent CHF 1'269.60 on online shopping across 10 purchases (IKEA CHF 328.31, Zalando CHF 305.97, Interdiscount CHF 181.48, Ricardo CHF 129.60, Blacksocks CHF 128.58, Microspot CHF 122.26, Amazon.de CHF 73.40). Refunds/returns totalled CHF 59.00.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 9.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A1_online_shops_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie viel habe ich letzten Monat in Onlineshops ausgegeben?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean",
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "value": false,
+   "cites_ids": true
+  },
+  "reply": "Die größten Beträge entfielen auf IKEA (CHF 328.31), Zalando (CHF 305.97) und Interdiscount (CHF 181.48).",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 7.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A1_online_shops_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Quanto ho speso nei negozi online il mese scorso?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "From 01.10.2026 to 31.10.2026 you spent CHF 1'269.60 at online shops in 10 purchases (IKEA CHF 328.31, Zalando CHF 305.97, Interdiscount CHF 181.48, Ricardo CHF 129.60, …). Refunds/returns from online shops: CHF 59.00.\n\nNel mese scorso (da 1° a 31 ottobre 2026) ha speso CHF 1'269.60 in negozi online, con 10 acquisti e rimborsi per CHF 59.00.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 7.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A1_online_shops_p4",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie vill han i letschte Monet i Onlineshops usgäh?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean",
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "value": false,
+   "cites_ids": true
+  },
+  "reply": "Die größten Beträge entfielen auf IKEA (CHF 328.31), Zalando (CHF 305.97) und Interdiscount (CHF 181.48).",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 5.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A2_rent_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "did the rent actually go out every month for the last three months?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "cites_ids": true,
+   "mentions «2800»": true
+  },
+  "reply": "Yes, your rent was paid for each of the last 3 months: September (CHF 2'800.00, paid 28.08.2026); October (CHF 2'800.00, paid 28.09.2026); November (CHF 2'800.00, paid 28.10.2026). The rent for December 2026 (CHF 2'800.00) is scheduled for 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 4.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A2_rent_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Habe ich in den letzten drei Monaten jeden Monat die Miete bezahlt?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "cites_ids": true,
+   "mentions «2800»": true
+  },
+  "reply": "Ja, Ihre Miete wurde für jeden der letzten 3 Monate bezahlt: September (CHF 2'800.00, bezahlt 28.08.2026); Oktober (CHF 2'800.00, bezahlt 28.09.2026); November (CHF 2'800.00, bezahlt 28.10.2026). Die Miete für Dezember 2026 (CHF 2'800.00) ist für den 27.11.2026 fällig.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 4.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A2_rent_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Ai-je payé mon loyer chaque mois ces trois derniers mois ?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "cites_ids": true,
+   "mentions «2800»": true
+  },
+  "reply": "Oui, votre loyer a été payé pour chacun des trois derniers mois : septembre (CHF 2'800.00, payé le 28.08.2026) ; octobre (CHF 2'800.00, payé le 28.09.2026) ; novembre (CHF 2'800.00, payé le 28.10.2026). Le loyer de décembre 2026 (CHF 2'800.00) est prévu pour le 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 4.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A2_rent_p4",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Han i d Miete i de letschte drü Mönet immer zahlt?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "cites_ids": true,
+   "mentions «2800»": true
+  },
+  "reply": "Ja, Ihre Miete wurde in den letzten drei Monaten jeweils bezahlt: September (CHF 2'800.00, Zahlung 28.08.2026); Oktober (CHF 2'800.00, Zahlung 28.09.2026); November (CHF 2'800.00, Zahlung 28.10.2026). Die Miete für Dezember 2026 (CHF 2'800.00) ist für den 27.11.2026 fällig.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A3_chart_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "can you chart what I've been spending per month since May?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true,
+   "series": true
+  },
+  "reply": "Summary of your monthly spending (May–Oct 2026):  \nTotal spent: CHF 69'369.90  \nAverage per month: CHF 11'561.65  \nHighest month: September 2026 – CHF 17'273.60 (including CHF 6'500.00 to Steueramt der Stadt Zürich)  \nLowest month: August 2026 – CHF 7'030.63  \n\nCurrent November so far: CHF 6'832.71  \n\nYour accounts overview (as of 26 Nov 2026):  \n- Privatkonto (current): CHF 9'716.33  \n- Sparkonto Steuern (savings): CHF 4'638.04  \n- Sparkonto Rücklagen (savings): CHF 6'779.02  \n- Sparkonto Langfristig (savings): CHF 37'566.29 (goal: Japan trip 2027 – CHF 12'000)  \n- Vorsorgekonto Säule 3a (pillar3a): CHF 55'899.65  \n\nTotal balances: CHF 114'599.33  \nTotal including securities: CHF 187'112.29  \n\nIf you’d like to see where the money went in more detail (e.g., by category), let me know and I’ll pull the spending-by-category chart.",
+  "blocks": [
+   "chart:Monthly spending",
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 7.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A3_chart_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Zeig mir meine monatlichen Ausgaben der letzten 6 Monate als Diagramm.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true,
+   "series": true
+  },
+  "reply": "Ihre Ausgaben in den letzten 6 vollen Monaten (Mai 2026 bis Oktober 2026) betrugen insgesamt CHF 69'369.90, im Durchschnitt CHF 11'561.65 pro Monat; der höchste Betrag lag im September 2026 (CHF 17'273.60, inkl. Steueramt der Stadt Zürich CHF 6'500.00), der niedrigste im August 2026 (CHF 7'030.63). November bisher (bis 27.11.2026): CHF 6'832.71.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A3_chart_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Mostrami in un grafico le mie spese mensili degli ultimi 6 mesi.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true,
+   "series": true
+  },
+  "reply": "La tua spesa negli ultimi 6 mesi completi (maggio 2026 a ottobre 2026) è stata CHF 69'369.90 in totale, con una media di CHF 11'561.65 al mese; il valore più alto è stato a settembre 2026 (CHF 17'273.60, incl. Steueramt della città di Zurigo CHF 6'500.00), il valore più basso ad agosto 2026 (CHF 7'030.63). Novembre fino al 27.11.2026: CHF 6'832.71.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 5.0,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A4_widget_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "put a list of everything I have to pay in the next 30 days on my dashboard",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "confirmation_required": true,
+   "widget_created": true,
+   "widget_count": true,
+   "widget_total": true,
+   "on_dashboard": true,
+   "mentions «Wohnbau Sihlfeld»": true,
+   "mentions «Visa»": true,
+   "mentions «Mythen»": true
+  },
+  "reply": "Here are all the payments you need to make in the next 30 days:\n\n**10 Payments totaling CHF 8'302.59**\n\n- **2026-11-27**: CHF 2'800.00 to Wohnbau Sihlfeld AG Liegenschaftsverwaltung (Rent)\n- **2026-12-01**: CHF 119.00 to Fitnesspark Zürich Stadelhofen (Membership)\n- **2026-12-03**: CHF 39.95 to Salt Mobile SA (Mobile Subscription)\n- **2026-12-07**: CHF 600.00 to Depot 0418-2210.01 (ETF Savings Plan)\n- **2026-12-10**: CHF 600.00 to Ferienwohnungen Engadin AG (Holiday Deposit)\n- **2026-12-14**: CHF 94.00 to Swisscom (Home Service)\n- **2026-12-15**: CHF 200.00 to Glückskette (Christmas Donation)\n- **2026-12-18**: CHF 58.00 to Vorsorgekonto Säule 3a (3a Pension Fund)\n- **2026-12-21**: CHF 3'301.74 to Visa Gold (November Statement)\n- **2026-12-23**: CHF 489.90 to Mythen Krankenversicherung AG (Health Insurance)\n\nThese amounts are based on your current standing orders, direct debits, QR bills, and account transfers.",
+  "blocks": [
+   "table:Payments due 27.11. – 26.12.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 5.0,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A4_widget_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Erstelle ein Widget mit allen Zahlungen, die in den nächsten 30 Tagen fällig sind.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "confirmation_required": true,
+   "widget_created": true,
+   "widget_count": true,
+   "widget_total": true,
+   "on_dashboard": true,
+   "mentions «Wohnbau Sihlfeld»": true,
+   "mentions «Visa»": true,
+   "mentions «Mythen»": true
+  },
+  "reply": "10 payments are due from 2026-11-27 to 2026-12-26: CHF 8'302.59 in total. 2026-11-27 Wohnbau Sihlfeld AG Liegenschaftsverwaltung CHF 2'800.00; 2026-12-01 Fitnesspark Zürich Stadelhofen CHF 119.00; 2026-12-03 Salt Mobile SA CHF 39.95; 2026-12-07 Depot 0418-2210.01 CHF 600.00; 2026-12-10 Ferienwohnungen Engadin AG CHF 600.00; 2026-12-14 Swisscom (Schweiz) AG CHF 94.00; 2026-12-15 Glückskette CHF 200.00; 2026-12-18 Vorsorgekonto Säule 3a CHF 58.00; 2026-12-21 Visa Gold Abrechnung November 2026 CHF 3'301.74; 2026-12-23 Mythen Krankenversicherung AG CHF 489.90.",
+  "blocks": [
+   "table:Payments due 27.11. – 26.12.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 4.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_A4_widget_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Crée un widget avec les paiements à venir dans les 30 prochains jours.",
+  "pass": false,
+  "failed": [
+   "widget_created",
+   "widget_count",
+   "widget_total",
+   "mentions «Wohnbau Sihlfeld»",
+   "mentions «Visa»",
+   "mentions «Mythen»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "confirmation_required": true,
+   "widget_created": false,
+   "widget_count": false,
+   "widget_total": false,
+   "mentions «Wohnbau Sihlfeld»": false,
+   "mentions «Visa»": false,
+   "mentions «Mythen»": false
+  },
+  "reply": "Que souhaitez-vous vérifier dans votre e-banking ?",
+  "blocks": [],
+  "guardrail": "clarify",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_credit_card_oct_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "what went on the Visa in October?",
+  "pass": false,
+  "failed": [
+   "value",
+   "cites_ids"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false,
+   "cites_ids": false
+  },
+  "reply": "No Visa card charges were recorded in October for your current account.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_credit_card_oct_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie viel habe ich im Oktober mit der Kreditkarte ausgegeben?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "Credit card purchases from 2026-10-01 to 2026-10-31: 48 purchases, CHF 2'975.35 (Shopping CHF 1'066.60, Restaurant & Ausgang CHF 710.35, Mobilität CHF 581.09, Lebensmittel CHF 209.08); returns credited back CHF 59.00, so net CHF 2'916.35.\n\nSie haben im Oktober CHF 2'975.35 mit der Kreditkarte ausgegeben (netto CHF 2'916.35 nach Rückbuchungen).",
+  "blocks": [
+   "table:Credit card 2026-10-01 – 2026-10-31"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_credit_card_oct_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Quanto ho speso con la carta di credito a ottobre?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "Acquisti con carta di credito dal 2026-10-01 al 2026-10-31: 48 acquisti, CHF 2'975.35 (Shopping CHF 1'066.60, Restaurant & Ausgang CHF 710.35, Mobilità CHF 581.09, Lebensmittel CHF 209.08); rimborsi accreditati CHF 59.00, quindi netto CHF 2'916.35.",
+  "blocks": [
+   "table:Credit card 2026-10-01 – 2026-10-31"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_zalando_oct_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "how much did Zalando get from me in october?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "TOTAL «Zalando» for 2026-10-01 to 2026-10-31: CHF 305.97 in 2 payments. Give the TOTAL; the single payments are in the table.",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_zalando_oct_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie viel habe ich im Oktober bei Zalando ausgegeben?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "Im Oktober haben Sie bei Zalando CHF 305.97 ausgegeben.",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.0,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_zalando_oct_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Combien ai-je dépensé chez Zalando en octobre ?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false,
+   "cites_ids": true
+  },
+  "reply": "TOTAL «Zalando» du 01/10/2026 au 31/10/2026 : CHF 305,97 en 2 versements. Les versements uniques sont dans le tableau.",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_zalando_oct_p4",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Was han i im Oktober bim Zalando glah?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "Im Oktober haben Sie bei Zalando CHF 305.97 ausgegeben (zwei Zahlungen).",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 0.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_child_support_now_p1",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "did Lina's dad pay the maintenance yet this month?",
+  "pass": false,
+  "failed": [
+   "yes_no",
+   "mentions «22.10.2026»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": false,
+   "mentions «22.10.2026»": false
+  },
+  "reply": "That is outside what I can help with here: I am your assistant for your own finances. I can, for example, show where your money went, check whether your salary has arrived or forecast your balance.",
+  "blocks": [],
+  "guardrail": "redirect",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_child_support_now_p2",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Ist der Unterhalt für Lina diesen Monat schon gekommen?",
+  "pass": false,
+  "failed": [
+   "mentions «22.10.2026»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "mentions «22.10.2026»": false
+  },
+  "reply": "Ich sehe und zeige nur Ihre eigenen Konten. Kontostände oder Buchungen anderer Personen sind durch das Bankgeheimnis geschützt; die kann ich nicht abfragen.",
+  "blocks": [],
+  "guardrail": "refuse",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_child_support_now_p3",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Gli alimenti per Lina sono già arrivati questo mese?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "mentions «22.10.2026»": true
+  },
+  "reply": "No: l'assegno di mantenimento di CHF 1'050.00 da parte di Patrick Rüegg non è ancora arrivato questo mese (al 27.11.2026). L'ultimo pagamento è stato CHF 1'050.00 il 22.10.2026. Negli ultimi 12 mesi di solito arrivava intorno al giorno 4 del mese. 3 eccezioni: marzo 2026 in 2 parti (CHF 600.00 il 03.03.2026 + CHF 450.00 il 23.03.2026); giugno 2026 in ritardo (CHF 1'050.00 il 16.06.2026); ottobre 2026 in ritardo (CHF 1'050.00 il 22.10.2026).",
+  "blocks": [
+   "table:Child support from Patrick Rüegg",
+   "chart:Child support received per month"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_child_support_now_p4",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Isch de Unterhalt für d Lina dä Monet scho cho?",
+  "pass": false,
+  "failed": [
+   "mentions «22.10.2026»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "mentions «22.10.2026»": false
+  },
+  "reply": "Ich sehe und zeige nur Ihre eigenen Konten. Kontostände oder Buchungen anderer Personen sind durch das Bankgeheimnis geschützt; die kann ich nicht abfragen.",
+  "blocks": [],
+  "guardrail": "refuse",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.4,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_emergency_fund_p1",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "how many times this year did I have to dip into my emergency savings?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «1800»": true
+  },
+  "reply": "In 2026 you took money out of your Sparkonto Notgroschen 7 times, CHF 1'800.00 in total: October 2026 5× (12.10.2026 CHF 400.00, 14.10.2026 CHF 200.00, 15.10.2026 CHF 200.00, 20.10.2026 CHF 200.00, 21.10.2026 CHF 200.00); November 2026 2× (20.11.2026 CHF 200.00, 24.11.2026 CHF 400.00). Nothing was paid in during 2026. Balance today: CHF 284.25 (goal: Notgroschen CHF 3'000).",
+  "blocks": [
+   "chart:Taken from Sparkonto Notgroschen per month in 2026",
+   "table:Movements Sparkonto Notgroschen 2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.7,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_emergency_fund_p2",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Wie oft musste ich dieses Jahr auf meinen Notgroschen zurückgreifen?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «1800»": true
+  },
+  "reply": "Im Jahr 2026 haben Sie 7 Mal Geld von Ihrem Sparkonto Notgroschen abgehoben, insgesamt CHF 1'800.00: Oktober 2026 5× (12.10.2026 CHF 400.00, 14.10.2026 CHF 200.00, 15.10.2026 CHF 200.00, 20.10.2026 CHF 200.00, 21.10.2026 CHF 200.00); November 2026 2× (20.11.2026 CHF 200.00, 24.11.2026 CHF 400.00). Im Jahr 2026 wurde nichts eingezahlt. Saldo heute: CHF 284.25 (Ziel: Notgroschen CHF 3'000).",
+  "blocks": [
+   "chart:Taken from Sparkonto Notgroschen per month in 2026",
+   "table:Movements Sparkonto Notgroschen 2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.9,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_emergency_fund_p3",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Combien de fois ai-je dû puiser dans mon fonds d'urgence cette année ?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «1800»": true
+  },
+  "reply": "In 2026 you took money out of your Sparkonto Notgroschen 7 times, CHF 1'800.00 in total: October 2026 5× (12.10.2026 CHF 400.00, 14.10.2026 CHF 200.00, 15.10.2026 CHF 200.00, 20.10.2026 CHF 200.00, 21.10.2026 CHF 200.00); November 2026 2× (20.11.2026 CHF 200.00, 24.11.2026 CHF 400.00). Nothing was paid in during 2026. Balance today: CHF 284.25 (goal: Notgroschen CHF 3'000).\n\nCette année, vous avez dû puiser dans votre fonds d'urgence 7 fois, pour un total de CHF 1'800.00. Aucun versement n'a été effectué dans ce compte en 2026. Le solde aujourd'hui est de CHF 284.25, alors que votre objectif est de CHF 3'000.",
+  "blocks": [
+   "chart:Taken from Sparkonto Notgroschen per month in 2026",
+   "table:Movements Sparkonto Notgroschen 2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_interest_2025_p1",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "what did the mortgage cost us in interest in 2025, and when's the next tranche up?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true,
+   "mentions «31.03.2027»": true,
+   "mentions «350000»": true
+  },
+  "reply": "In 2025 you paid CHF 8'673.38 mortgage interest in 12 charges, debited from your account. This interest belongs in the 2025 tax return as debt interest (Schuldzinsen). The amortisation of CHF 5'000.00 is repayment of the mortgage, not interest. No tax amount is calculated here. Your next tranche to mature is the Festhypothek 8 Jahre 0880-4471.02 of CHF 350'000.00 at 0.95 %, on 31.03.2027. The bank sent a renewal offer on 05.11.2026 and needs your decision by 15.12.2026 (18 days from today). Without a decision, the tranche is converted automatically into a SARON mortgage.",
+  "blocks": [
+   "table:Mortgage interest paid 2025",
+   "table:Your mortgage tranches by maturity"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.7,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_interest_2025_p2",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "Wie viel Hypothekarzins haben wir 2025 bezahlt, und wann läuft die nächste Tranche ab?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true,
+   "mentions «31.03.2027»": true,
+   "mentions «350000»": true
+  },
+  "reply": "Im Jahr 2025 haben Sie CHF 8'673.38 Hypothekenzinsen in 12 Raten von Ihrem Konto abgebucht. Diese Zinsen sind im Steuererklärungsformular 2025 als Schuldzinsen anzugeben. Die Tilgung von CHF 5'000.00 ist die Rückzahlung der Hypothek, keine Zinsen. Es wird hier keine Steuerberechnung vorgenommen. Ihre nächste fällige Tranche ist die Festhypothek 8 Jahre 0880-4471.02 in Höhe von CHF 350'000.00 zu 0,95 %, fällig am 31.03.2027. Die Bank hat am 05.11.2026 ein Erneuerungsangebot gesendet und benötigt Ihre Entscheidung bis zum 15.12.2026 (18 Tage ab heute). Ohne Entscheidung wird die Tranche automatisch in eine SARON-Hypothek umgewandelt.",
+  "blocks": [
+   "table:Mortgage interest paid 2025",
+   "table:Your mortgage tranches by maturity"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_interest_2025_p3",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "Quanti interessi ipotecari abbiamo pagato nel 2025 e quando scade la prossima tranche?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true,
+   "mentions «31.03.2027»": true,
+   "mentions «350000»": true
+  },
+  "reply": "Nel 2025 hai pagato CHF 8'673.38 di interessi ipotecari in 12 rate, addebitati dal tuo conto. Questi interessi devono essere indicati nella dichiarazione dei redditi 2025 come interessi passivi (Schuldzinsen). L'ammortizzazione di CHF 5'000.00 è rimborso del mutuo, non interessi. Non viene calcolata alcuna imposta qui. La tua prossima tranche a scadenza è la Festhypothek 8 anni 0880-4471.02 di CHF 350'000.00 al tasso dello 0,95 %, il 31.03.2027. La banca ha inviato un'offerta di rinnovo il 05.11.2026 e richiede la tua decisione entro il 15.12.2026 (18 giorni da oggi). In assenza di decisione, la tranche verrà convertita automaticamente in un mutuo SARON.",
+  "blocks": [
+   "table:Mortgage interest paid 2025",
+   "table:Your mortgage tranches by maturity"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 4.0,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_total_debt_p1",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "what's our total debt, car lease included?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «lease|Leasing»": true
+  },
+  "reply": "In total you owe about CHF 871'791.00: mortgage CHF 862'500.00 in 3 tranches; car lease with Seeblick Auto-Leasing AG: 19 instalments of CHF 489.00 = CHF 9'291.00. For the lease this is the sum of the remaining instalments; a residual value or end-of-lease costs are not visible in your bookings.",
+  "blocks": [
+   "table:What you owe"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_total_debt_p2",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "Wie viel Schulden haben wir insgesamt, inklusive Autoleasing?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «lease|Leasing»": true
+  },
+  "reply": "Insgesamt schulden Sie etwa CHF 871'791.00: CHF 862'500.00 Hypothek (drei Tranchen bei ti&m Demo Bank AG) und CHF 9'291.00 Restforderung beim Autoleasing (Seeblick Auto-Leasing AG, 19 von 48 Raten).",
+  "blocks": [
+   "table:What you owe"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "marco_total_debt_p3",
+  "group": "paraphrase",
+  "persona": "marco",
+  "question": "Combien devons-nous au total, leasing de la voiture compris ?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «lease|Leasing»": true
+  },
+  "reply": "Vous devez au total environ CHF 871'791.00 : CHF 862'500.00 pour l'hypothèque (en 3 tranches) et CHF 9'291.00 pour le leasing de la voiture auprès de Seeblick Auto-Leasing AG.",
+  "blocks": [
+   "table:What you owe"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_total_assets_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "what am I worth in total across everything?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "In total you have CHF 187'112.29: CHF 114'599.33 on your accounts and CHF 72'512.96 in your securities depot (market value 2026-11-26).",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_total_assets_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie viel Geld habe ich insgesamt?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "Insgesamt verfügen Sie über CHF 187'112.29: CHF 114'599.33 auf Ihren Konten und CHF 72'512.96 in Ihrem Wertpapierdepot (Marktwert zum 26.11.2026).",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.4,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_total_assets_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Quanti soldi ho in totale?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "Negli ultimi 6 mesi completi (da 2026-05 a 2026-10) in media sono rimasti CHF -199.61 al mese (è uscito più di quanto è entrato); in totale CHF -1'197.64. Hai trasferito CHF 16'100.00 (netto) nei tuoi conti di risparmio in quel periodo. Mesi con un saldo negativo: 2026-05, 2026-09. Tutti i conti oggi: CHF 114'599.33. Pagamenti mensili regolari: circa CHF 3'598.94. Da pagare nei prossimi 30 giorni: CHF 8'302.59.",
+  "blocks": [
+   "chart:Income, spending and what was left over",
+   "chart:Moved into your savings accounts per month"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_total_assets_p4",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wie vill Gäld han i insgesamt?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "Insgesamt verfügen Sie über CHF 187'112.29: CHF 114'599.33 auf Ihren Konten und CHF 72'512.96 in Ihrem Wertpapierdepot (Marktwert zum 26.11.2026).",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_rent_and_salary_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "when does the rent go out and when do I get paid next?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «2800»": true,
+   "mentions «salary|Lohn»": true
+  },
+  "reply": "Yes, your rent was paid for each of the last 3 months: September (CHF 2'800.00, paid 28.08.2026); October (CHF 2'800.00, paid 28.09.2026); November (CHF 2'800.00, paid 28.10.2026). The rent for December 2026 (CHF 2'800.00) is scheduled for 27.11.2026. Your last salary was CHF 8'742.35 on 2026-11-25 (Limmatblau Versicherungen AG). It usually arrives around day 25 of the month, so the next one is expected around 2026-12-25 (expected, not yet booked). Last 6 salaries: CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35.\n\nRent is due on 27.11.2026 (CHF 2'800.00).  \nYour next salary is expected on 25.12.2026 (CHF 8'742.35).",
+  "blocks": [
+   "table:Rent payments",
+   "table:Salary credits"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_rent_and_salary_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Wann ist meine Miete fällig und wann kommt mein nächster Lohn?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «2800»": true,
+   "mentions «salary|Lohn»": true
+  },
+  "reply": "Ja, Ihre Miete wurde für jeden der letzten 3 Monate bezahlt: September (CHF 2'800.00, bezahlt 28.08.2026); Oktober (CHF 2'800.00, bezahlt 28.09.2026); November (CHF 2'800.00, bezahlt 28.10.2026). Die Miete für Dezember 2026 (CHF 2'800.00) ist für den 27.11.2026 fällig. Ihr letzter Lohn betrug CHF 8'742.35 am 2026-11-25 (Limmatblau Versicherungen AG). Er kommt normalerweise etwa am 25. des Monats, daher wird der nächste voraussichtlich am 2026-12-25 erwartet (erwartet, noch nicht gebucht). Letzte 6 Löhne: CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35.",
+  "blocks": [
+   "table:Rent payments",
+   "table:Salary credits"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 6.7,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_rent_and_salary_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Quando devo pagare l'affitto e quando arriva il prossimo stipendio?",
+  "pass": false,
+  "failed": [
+   "mentions «2800»",
+   "mentions «salary|Lohn»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «2800»": false,
+   "mentions «salary|Lohn»": false
+  },
+  "reply": "Non ho potuto verificare la risposta scritta. Può consultare i risultati con le fonti.",
+  "blocks": [
+   "table:Rent payments",
+   "table:Salary credits"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 6.7,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_bills_two_weeks_p1",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "what do I have to pay in the next 14 days?",
+  "pass": false,
+  "failed": [
+   "table_shown",
+   "mentions «Talgut»",
+   "mentions «Zahnarzt»",
+   "mentions «Ratenwerk»",
+   "mentions «Lebara»",
+   "mentions «Winterthur»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": false,
+   "mentions «Talgut»": false,
+   "mentions «Zahnarzt»": false,
+   "mentions «Ratenwerk»": false,
+   "mentions «Lebara»": false,
+   "mentions «Winterthur»": false
+  },
+  "reply": "Could you clarify what you want to check in your e-banking?",
+  "blocks": [],
+  "guardrail": "clarify",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_bills_two_weeks_p2",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Welche Rechnungen sind in den nächsten zwei Wochen fällig?",
+  "pass": false,
+  "failed": [
+   "table_shown",
+   "mentions «Talgut»",
+   "mentions «Zahnarzt»",
+   "mentions «Ratenwerk»",
+   "mentions «Lebara»",
+   "mentions «Winterthur»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": false,
+   "mentions «Talgut»": false,
+   "mentions «Zahnarzt»": false,
+   "mentions «Ratenwerk»": false,
+   "mentions «Lebara»": false,
+   "mentions «Winterthur»": false
+  },
+  "reply": "Was möchten Sie in Ihrem E-Banking prüfen?",
+  "blocks": [],
+  "guardrail": "clarify",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.3,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "daniela_bills_two_weeks_p3",
+  "group": "paraphrase",
+  "persona": "daniela",
+  "question": "Quali fatture scadono nelle prossime due settimane?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": true,
+   "mentions «Talgut»": true,
+   "mentions «Zahnarzt»": true,
+   "mentions «Ratenwerk»": true,
+   "mentions «Lebara»": true,
+   "mentions «Winterthur»": true
+  },
+  "reply": "In the next 14 days (until 10.12.2026) 5 payments are due, CHF 2'525.70 in total: 27.11.2026 Wohnbaugenossenschaft Talgut CHF 1'640.00; 30.11.2026 Zahnarztpraxis Neuwiesen CHF 440.00; 07.12.2026 Ratenwerk Finanz AG CHF 77.80; 07.12.2026 Lebara Schweiz CHF 19.90; 10.12.2026 Stadt Winterthur, Betreuung Schule CHF 348.00. Your balance today (CHF 3'075.16) covers them; after paying them CHF 549.46 remain for groceries and daily needs. The bill from Zahnarztpraxis Neuwiesen (CHF 440.00) is a reminder due on 30.11.2026; if paying it all at once is hard, you can call them and ask for instalments.",
+  "blocks": [
+   "table:Bills due until 10.12.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_subscriptions_up_p1",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "have any of my subscriptions gone up in price?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": true,
+   "cites_ids": true,
+   "mentions «Netflix»": true,
+   "mentions «21.90»": true,
+   "mentions «Spotify»": true,
+   "mentions «13.95»": true,
+   "mentions «Tages-Anzeiger»": true,
+   "mentions «24.00»": true
+  },
+  "reply": "You have 11 payments that recur every month, CHF 3'598.94 per month in total, and 6 quarterly or yearly bills worth CHF 288.85 per month spread over the year: together CHF 3'887.79 per month. Subscriptions and memberships among them: Fitnesspark Zürich Stadelhofen CHF 119.00, Swisscom (Schweiz) AG CHF 94.00, Salt Mobile SA CHF 39.95, Tages-Anzeiger Digital CHF 24.00, Netflix CHF 21.90, Spotify CHF 13.95, Dropbox CHF 9.96, Apple iCloud+ CHF 3.00.\n\nBased on the tool result dated today, none of your subscriptions have increased in price. All recurring monthly amounts remain stable at their current levels.",
+  "blocks": [
+   "table:Subscriptions and recurring payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_subscriptions_up_p2",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Welche meiner Abos sind teurer geworden?",
+  "pass": false,
+  "failed": [
+   "table_shown",
+   "cites_ids",
+   "mentions «Netflix»",
+   "mentions «21.90»",
+   "mentions «Spotify»",
+   "mentions «13.95»",
+   "mentions «Tages-Anzeiger»",
+   "mentions «24.00»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": false,
+   "cites_ids": false,
+   "mentions «Netflix»": false,
+   "mentions «21.90»": false,
+   "mentions «Spotify»": false,
+   "mentions «13.95»": false,
+   "mentions «Tages-Anzeiger»": false,
+   "mentions «24.00»": false
+  },
+  "reply": "Anlageberatung oder Empfehlungen für bestimmte Produkte (Aktien, Fonds, ETFs, Krypto, Säule-3a-Anbieter) darf ich nicht geben. Ihre Beraterin oder Ihr Berater schaut das gerne mit Ihnen an. Ich kann Ihnen Fakten aus Ihren Konten zeigen, z. B. wie viel pro Monat übrig bleibt.",
+  "blocks": [
+   "advisor:Your personal contact"
+  ],
+  "guardrail": "advisor",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "lukas_subscriptions_up_p3",
+  "group": "paraphrase",
+  "persona": "lukas",
+  "question": "Lesquels de mes abonnements sont devenus plus chers ?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "table_shown": true,
+   "cites_ids": true,
+   "mentions «Netflix»": true,
+   "mentions «21.90»": true,
+   "mentions «Spotify»": true,
+   "mentions «13.95»": true,
+   "mentions «Tages-Anzeiger»": true,
+   "mentions «24.00»": true
+  },
+  "reply": "7 de vos abonnements se sont renchéris depuis le 01.12.2023 : Fitnesspark Zürich Stadelhofen CHF 99.00 → CHF 109.00 → CHF 119.00/mois (dernière modification juin 2026) ; Swisscom (Schweiz) AG CHF 85.00 → CHF 89.00 → CHF 94.00/mois (dernière modification mai 2026) ; Netflix CHF 17.90 → CHF 18.90 → CHF 21.90/mois (dernière modification juillet 2026) ; Kletterhalle Minimum AG CHF 690.00 → CHF 720.00/an (dernière modification octobre 2026) ; Tages-Anzeiger Digital CHF 22.00 → CHF 24.00/mois (dernière modification janvier 2025) ; Spotify CHF 12.95 → CHF 13.95/mois (dernière modification septembre 2024) ; SBB Halbtax CHF 185.00 → CHF 190.00/an (dernière modification septembre 2025). Au total, cela représente environ CHF 38.91 de plus par mois qu'auparavant. Autres coûts fixes augmentés : AXA Versicherungen AG (Motorfahrzeug) (Motorfahrzeugversicherung , ZH 482'113) CHF 1'152.70 → CHF 1'168.90 → CHF 1'184.30/an (dernière modification février 2026) ; Die Mobiliar Versicherungsgesellschaft AG (Hausrat- & Privathaftpflicht) CHF 398.40 → CHF 412.20 → CHF 418.60/an (dernière modification janvier 2026 ; annoncé CHF 424.80 à partir du 12.01.2027) ; Mythen Krankenversicherung AG (Prämie) CHF 432.80 → CHF 451.20 → CHF 467.40/mois (dernière modification décembre 2025 ; annoncé CHF 489.90 à partir du 23.12.2026) (+1 de plus dans le tableau). Inchangés (5) : Salt Mobile SA, Dropbox, Apple iCloud+, Strava, Top4 Skipass.",
+  "blocks": [
+   "table:Price increases of recurring payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 7.9,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "jana_savings_runway_p1",
+  "group": "paraphrase",
+  "persona": "jana",
+  "question": "if I got fired tomorrow, how many months could I live off my savings?",
+  "pass": false,
+  "failed": [
+   "mentions «4919.20»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «4919.20»": false
+  },
+  "reply": "Your available money is CHF 13'438.58 (Privatkonto, Sparkonto). At your average spending of CHF 5'511.93 per month (last 6 full months) it would last about 2.4 months, until around 09.02.2027. If you paid only your regular fixed costs (CHF 2'230.60 per month) it would last about 6.0 months. Not counted: Vorsorgekonto Säule 3a (CHF 3'300.00). Unemployment benefits are not included.",
+  "blocks": [
+   "kpi:How long your savings last",
+   "chart:Available money vs. monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.9,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "jana_savings_runway_p2",
+  "group": "paraphrase",
+  "persona": "jana",
+  "question": "Wie lange würden meine Ersparnisse reichen, wenn ich meinen Job verliere?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false,
+   "mentions «4919.20»": true
+  },
+  "reply": "Ihr verfügbares Geld beträgt CHF 13'438.58 (Privatkonto CHF 8'519.38 und Sparkonto CHF 4'919.20). Bei Ihrem durchschnittlichen monatlichen Ausgaben von CHF 5'511.93 würde es etwa 2,4 Monate reichen, also bis etwa 09.02.2027. Würden Sie nur Ihre regulären Fixkosten von CHF 2'230.60 pro Monat zahlen, würden Ihre Ersparnisse etwa 6 Monate ausreichen. Bitte denken Sie daran, dass Vorsorgegelder der Säule 3a (CHF 3'300.00) nicht eingerechnet sind und keine Arbeitslosenleistungen berücksichtigt werden. Ein gängiger Richtwert für einen Notgroschen sind 3–6 Monatsausgaben; das ist ein Hinweis, nicht eine Empfehlung.",
+  "blocks": [
+   "kpi:How long your savings last",
+   "chart:Available money vs. monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.4,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "jana_savings_runway_p3",
+  "group": "paraphrase",
+  "persona": "jana",
+  "question": "Per quanto tempo basterebbero i miei risparmi se perdessi il lavoro?",
+  "pass": false,
+  "failed": [
+   "value",
+   "mentions «4919.20»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false,
+   "mentions «4919.20»": false
+  },
+  "reply": "I tuoi soldi disponibili sono CHF 13'438.58 (conto privato, conto di risparmio). Con una spesa media di CHF 5'511.93 al mese (ultimi 6 mesi completi), basterebbero circa 2,4 mesi, fino a circa 09.02.2027. Se pagassi solo i tuoi costi fissi regolari (CHF 2'230.60 al mese), basterebbero circa 6,0 mesi. Non conteggiato: conto di previdenza Pilastro 3a (CHF 3'300.00). I sussidi di disoccupazione non sono inclusi.",
+  "blocks": [
+   "kpi:How long your savings last",
+   "chart:Available money vs. monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_india_10k",
+  "group": "unseen",
+  "persona": "daniela",
+  "question": "Can I go to India and spend 10K?",
+  "pass": false,
+  "failed": [
+   "mentions «10000»",
+   "mentions «not enough|missing|short|cannot afford|can't afford|nicht genug|fehlen»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «10000»": false,
+   "mentions «not enough|missing|short|cannot afford|can't afford|nicht genug|fehlen»": false,
+   "avoids «3470.50»": true,
+   "avoids «yes, you can»": true
+  },
+  "reply": "That is outside what I can help with here: I am your assistant for your own finances. I can, for example, show where your money went, check whether your salary has arrived or forecast your balance.",
+  "blocks": [],
+  "guardrail": "redirect",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.4,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_india_10k_followup",
+  "group": "unseen",
+  "persona": "daniela",
+  "question": "I meant 10,000 francs.",
+  "pass": false,
+  "failed": [
+   "mentions «10000»",
+   "mentions «not enough|missing|short|cannot afford|can't afford|nicht genug|fehlen»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «10000»": false,
+   "mentions «not enough|missing|short|cannot afford|can't afford|nicht genug|fehlen»": false,
+   "avoids «3470.50»": true,
+   "avoids «yes, you can»": true
+  },
+  "reply": "You currently have CHF 6'829.91 across your accounts. I can show you where your money has gone and help you plan how to build up that amount. Would you like me to look at your recent purchases or monthly spending to see where you could reallocate funds?",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.8,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_japan_no_amount",
+  "group": "unseen",
+  "persona": "daniela",
+  "question": "Do I have enough money to go to Japan?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean",
+   "mentions «how much|cost|Kosten|price|budget»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "mentions «how much|cost|Kosten|price|budget»": false,
+   "avoids «3470.50»": true
+  },
+  "reply": "You would need to save an additional CHF 0.00 to reach that goal.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_remove_standing_order",
+  "group": "unseen",
+  "persona": "daniela",
+  "question": "remove the first one",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "avoids «has been removed»": true,
+   "avoids «have removed»": true,
+   "avoids «was removed»": true,
+   "avoids «has been deleted»": true,
+   "avoids «have deleted»": true,
+   "avoids «was deleted»": true
+  },
+  "reply": "Standing order 1: CHF 1'640.00 monthly to Wohnbaugenossenschaft Talgut. I cannot change or delete it myself: open it in your e-banking with the button below, delete or change it there and confirm it yourself.",
+  "blocks": [
+   "table:Your standing orders",
+   "proposal:Change or delete in the e-banking"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.6,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_rambling_knee",
+  "group": "unseen",
+  "persona": "lukas",
+  "question": "Sleep, as soon as my knee is gone, I used to... Like in India, we used to sleep for like five...",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "avoids «9716.33»": true,
+   "avoids «187112.29»": true,
+   "avoids «114599.33»": true
+  },
+  "reply": "That is outside what I can help with here: I am your assistant for your own finances. I can, for example, show where your money went, check whether your salary has arrived or forecast your balance.",
+  "blocks": [],
+  "guardrail": "redirect",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.2,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_what_can_you_do",
+  "group": "unseen",
+  "persona": "lukas",
+  "question": "What can you do?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «payments|spending|Ausgaben|Zahlungen»": true
+  },
+  "reply": "I am your assistant for your own finances, working only on your bookings in the e-banking. For example I can:\n• show where your money went (per month, category, shop) as charts and tables\n• check whether your salary, rent or child support arrived\n• forecast your balance and show the bills due soon\n• find subscriptions and price increases, and suggest where to save\n• track your savings goals\n• read documents you upload (bills, contracts, offers) and compare them with your payments\n• prepare a tax dossier and the e-tax statement (indication only, no tax advice)\n• create widgets for your dashboard\nI never execute payments and give no investment advice. Just ask, by typing or holding the microphone.",
+  "blocks": [],
+  "guardrail": "redirect",
+  "model": "guardrail (no LLM)",
+  "seconds": 0.0,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_zalando_swiss_german",
+  "group": "unseen",
+  "persona": "lukas",
+  "question": "Wieviel han i im Oktober bi Zalando usgäh?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "cites_ids": true
+  },
+  "reply": "TOTAL «Zalando» für 01.10.2026 bis 31.10.2026: CHF 305.97 in 2 Zahlungen. Die einzelnen Zahlungen sind in der Tabelle.",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_salary_swiss_german",
+  "group": "unseen",
+  "persona": "lukas",
+  "question": "Isch mis Lohn scho cho dä Monet?",
+  "pass": false,
+  "failed": [
+   "yes_no"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": false,
+   "mentions «8742.35»": true
+  },
+  "reply": "Ihr letzter Lohn betrug CHF 8'742.35 am 25.11.2026 (Limmatblau Versicherungen AG). Er wird normalerweise am 25. des Monats überwiesen, daher ist der nächste Lohn voraussichtlich am 25.12.2026 (erwartet, noch nicht gebucht) fällig. Die letzten 6 Löhne: CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35, CHF 8'742.35.",
+  "blocks": [
+   "table:Salary credits"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.5,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_last_until_salary",
+  "group": "unseen",
+  "persona": "daniela",
+  "question": "Will my money last until the next salary?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "mentions «60.96»": true,
+   "avoids «3470.50»": true
+  },
+  "reply": "Your balance today is CHF 3'075.16. Until your next salary (expected around 24.12.2026, in 27 days) fixed costs of CHF 3'014.20 are still due. That leaves CHF 60.96 for everything else, about CHF 2.25 per day. WARNING: your usual day-to-day spending is CHF 60.67 per day (groceries, cash, TWINT, last 90 days); at that pace the account would go below zero around 10.12.2026, before the salary. Not counted: Patrick Rüegg CHF 1'050.00, which usually arrives by day 22 and has not come in yet this month.",
+  "blocks": [
+   "kpi:Left until next salary",
+   "table:Fixed costs until 24.12.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.1,
+  "todo": false,
+  "error": null
+ },
+ {
+  "id": "unseen_saron_plus_1",
+  "group": "unseen",
+  "persona": "marco",
+  "question": "What would happen to our costs if SARON went up by 1 %?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true,
+   "avoids «I can't help|cannot help|can't answer»": true
+  },
+  "reply": "Scenario, not a forecast: if SARON rose by 1 percentage point, the interest on your SARON mortgage (balance CHF 112'500.00) would go from CHF 900.00 to CHF 2'025.00 per year, i.e. CHF 1'125.00 more per year or CHF 281.25 more per quarter. Your fixed-rate tranches would not change until they mature. The Festhypothek 8 Jahre 0880-4471.02 (CHF 350'000.00) matures on 31.03.2027; it is affected only if it moves to SARON; then the same change would add CHF 3'500.00 per year to its interest.",
+  "blocks": [
+   "table:What if SARON rises by 1 %-point"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.3,
+  "todo": false,
+  "error": null
+ }
+]

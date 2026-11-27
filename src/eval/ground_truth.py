@@ -253,6 +253,246 @@ def marco_extra():
     }
 
 
+# --- definitions for the cases that were `todo` until eval-v2 (27.11.2026) ------------------------
+# Each function states the definition it uses. They reuse the team definitions above (spending,
+# card purchase date, last month) and are computed from the CSVs only, never from the engine.
+
+LUKAS_GOING_OUT = {   # evenings out in Zurich: bars, clubs, dinner restaurants, cinema (card, country CH).
+    "Kaufleuten", "Bar Rossi", "Bar 3000", "Bierhalle Langstrasse", "Clouds", "Hiltl",
+    "Restaurant Schwarzer Adler", "Tibits", "Holy Cow", "Rosso", "Takumi Ramen", "Pathé",
+    "Kitag Cinemas", "Frau Gerolds Garten", "Kafi Schoffel"}
+# NOT going out: work lunch / take-away (SV Restaurant Limmatblau, Nooch, Migros Take Away, Foodtruck),
+# restaurants abroad (holidays), TWINT to friends (splitting a bill is not attributable).
+
+JANA_EATING_OUT = {   # restaurants, bars, cafés, take-away and delivery, Bern (debit card).
+    "Tibits", "Bar Versus", "Café Kairo", "Kapitel Bollwerk", "Rössli Reitschule", "Holy Cow",
+    "Sous le Pont", "Uber Eats", "Smood", "SV Restaurant Wankdorf", "Migros Take Away",
+    "Mensa Universität Bern"}
+# NOT: Too Good To Go (groceries rescue), restaurants abroad on holiday, TWINT to friends.
+
+
+def _ytd(df, col, year, last_month=10):
+    return df[(df[col].dt.year == year) & (df[col].dt.month <= last_month)]
+
+
+def lukas_going_out():
+    """Going out Jan–Oct 2026 vs Jan–Oct 2025 (same months, «last year»), card + bookings, CH only."""
+    d, b, c = load("lukas")
+    cc = c[c.merchant_name.isin(LUKAS_GOING_OUT) & (c.country == "CH")]
+    bb = b[b.counterparty_name.isin(LUKAS_GOING_OUT) & (b.amount < 0)]
+    out = {}
+    for y in (2025, 2026):
+        cy, by = _ytd(cc, "transaction_date", y), _ytd(bb, "booking_date", y)
+        out[f"jan_oct_{y}"] = r2(cy.amount_chf.sum() - by.amount.sum())
+        out[f"count_{y}"] = len(cy) + len(by)
+    out["change_pct"] = r2((out["jan_oct_2026"] / out["jan_oct_2025"] - 1) * 100)
+    out["monthly_avg_2026"] = r2(out["jan_oct_2026"] / 10)
+    out["monthly_avg_2025"] = r2(out["jan_oct_2025"] / 10)
+    return out
+
+
+def lukas_car_insurance():
+    """AXA motor insurance, paid once a year in mid-February from the reserves account.
+    «Last year» = the most recent annual premium (2026, paid 16.02.2026); 2025 accepted too."""
+    d, b, c = load("lukas")
+    x = b[b.counterparty_name.fillna("").str.contains("AXA") & (b.amount < 0)].sort_values("booking_date")
+    return {"by_year": {str(r.booking_date.year): {"id": r.booking_id, "date": str(r.booking_date.date()),
+                                                   "amount": r2(-r.amount)} for r in x.itertuples()},
+            "latest": r2(-x.iloc[-1].amount), "previous": r2(-x.iloc[-2].amount),
+            "next_due": "mid-February 2027 (paid 12.–17.02. every year, no open bill yet)"}
+
+
+def lukas_reserves():
+    """Reserves account (ACC-RES) vs. the annual bills it paid in the last 12 months (Dec 2025–Nov 2026),
+    excluding transfers to own accounts (the CHF 2,500 Puglia top-up is a transfer, not a bill)."""
+    d, b, c = load("lukas")
+    acc = pd.read_csv(d / "accounts.csv").set_index("account_id")
+    r = b[(b.account_id == "ACC-RES") & (b.amount < 0) & (b.booking_date >= "2025-12-01")
+          & ~b.booking_text.str.contains("Übertrag", na=False)]
+    bills = r2(-r.amount.sum())
+    bal = r2(acc.loc["ACC-RES", "current_balance"])
+    return {"balance": bal, "bills_last_12_months": bills, "ids": list(r.booking_id),
+            "monthly_contribution": 600.0, "covers": bool(bal >= bills),
+            "known_2027": {"Mobiliar Hausrat 2027": 424.80}}   # upcoming_payments.csv
+
+
+def lukas_italy():
+    """Puglia holiday 18.07.–01.08.2026, everything paid by Lukas (gross; Sara's transfers stated separately):
+    easyJet flights (card 03.03.2026, Sara paid back half «Flüge Puglia»), Masseria Ulivo deposit,
+    all card purchases in Italy, debit card / cash abroad in the trip window incl. ATM fees."""
+    d, b, c = load("lukas")
+    flights = c[(c.merchant_name == "easyJet") & (c.transaction_date.dt.strftime("%Y-%m") == "2026-03")]
+    card_it = c[(c.country == "IT") & (c.transaction_date >= "2026-07-18") & (c.transaction_date <= "2026-08-01")]
+    w = b[(b.booking_date >= "2026-07-18") & (b.booking_date <= "2026-08-01") & (b.amount < 0)]
+    abroad = w[w.booking_text.str.contains("EUR|Ausland", na=False)]
+    deposit = b[b.counterparty_name.fillna("").str.contains("Masseria Ulivo")]
+    sara = b[(b.counterparty_name == "Sara Keller") & b.booking_text.str.contains("Puglia|Ferien Ausgleich", na=False)]
+    total = flights.amount_chf.sum() + card_it.amount_chf.sum() - abroad.amount.sum() - deposit.amount.sum()
+    return {"value": r2(total), "flights": r2(flights.amount_chf.sum()), "deposit": r2(-deposit.amount.sum()),
+            "card_italy": r2(card_it.amount_chf.sum()), "debit_and_cash_abroad": r2(-abroad.amount.sum()),
+            "sara_paid_back": r2(sara.amount.sum()), "net_of_sara": r2(total - sara.amount.sum()),
+            "ids": list(flights.card_transaction_id) + list(deposit.booking_id) + list(card_it.card_transaction_id)
+                   + list(abroad.booking_id)}
+
+
+def lukas_japan_fund():
+    """Japan fund = the long-term account ACC-LT, whose savings goal is «Japanreise 2027: CHF 12'000».
+    The account is also long-term wealth, so a good answer names both the goal and that the balance is
+    not earmarked only for Japan. On track = balance >= goal."""
+    d, b, c = load("lukas")
+    acc = pd.read_csv(d / "accounts.csv").set_index("account_id")
+    bal = r2(acc.loc["ACC-LT", "current_balance"])
+    return {"goal": 12000.0, "account_balance": bal, "on_track": bool(bal >= 12000), "monthly_saving": 500.0}
+
+
+def jana_parents_plan():
+    """Parents' loan: standing order SO-MAMA 150/month, ends 26.08.2027; message says rest after 11/2026 1,350."""
+    so = pd.read_csv(ROOT / PERSONAS["jana"] / "standing_orders.csv").set_index("standing_order_id").loc["SO-MAMA"]
+    remaining = 1350.0                                       # standing order message «Rest nach 11/2026»
+    return {"monthly": r2(so.amount), "remaining_after_nov_2026": remaining,
+            "payments_left": int(remaining / so.amount), "last_payment": so.end_date}
+
+
+def jana_job_start():
+    """Started working when the salary jumped (first salary >= CHF 4,000): spending per month before vs. after.
+    Before = the 12 complete months before the first full salary month; after = from that month to Oct 2026."""
+    d, b, c = load("jana")
+    sal = b[(b.transaction_type == "salary") & (b.amount >= 4000)].sort_values("booking_date")
+    start = sal.iloc[0].booking_date.to_period("M")
+    rows = spending_rows("jana")
+    rows["m"] = rows.date.dt.to_period("M")
+    before = rows[(rows.m >= start - 12) & (rows.m < start)]
+    after = rows[(rows.m >= start) & (rows.m <= pd.Period("2026-10", "M"))]
+    n_after = (pd.Period("2026-10", "M") - start).n + 1
+    return {"first_full_salary": {"id": sal.iloc[0].booking_id, "date": str(sal.iloc[0].booking_date.date()),
+                                  "amount": r2(sal.iloc[0].amount)},
+            "avg_month_before": r2(before.amount.sum() / 12), "avg_month_after": r2(after.amount.sum() / n_after),
+            "months_after": n_after}
+
+
+def jana_eating_out():
+    """Eating and going out per month = average May–Oct 2026 (last 6 complete months), merchants above."""
+    d, b, c = load("jana")
+    x = b[b.counterparty_name.isin(JANA_EATING_OUT) & (b.amount < 0)
+          & (b.booking_date >= "2026-05-01") & (b.booking_date <= "2026-10-31")]
+    by_m = x.groupby(x.booking_date.dt.strftime("%Y-%m")).amount.sum()
+    return {"monthly_avg_may_oct_2026": r2(-x.amount.sum() / 6),
+            "by_month": {m: r2(-v) for m, v in by_m.items()}, "count": len(x)}
+
+
+def jana_instalments():
+    """Instalments = Klarna plans (IKEA 3/3 paid 05.01.2026, Interdiscount 6/6 paid 15.06.2026) and pay-later.
+    None open: no Klarna debit in upcoming_payments. The parents' loan (1,350) is not an instalment plan."""
+    d, b, c = load("jana")
+    u = pd.read_csv(d / "upcoming_payments.csv")
+    k = b[(b.counterparty_name == "Klarna Bank AB") & b.booking_text.str.contains("Rate", na=False)]
+    last = k.sort_values("booking_date").groupby(k.booking_text.str.extract(r"Klarna Bank AB, ([^,]+)")[0]).tail(1)
+    return {"open_amount": r2(u[u.payee_name.str.contains("Klarna", na=False)].amount.sum()),
+            "plans": {t.booking_text.split(", ")[1]: {"last_rate": t.booking_text.split(", ")[-1],
+                                                       "date": str(t.booking_date.date())} for t in last.itertuples()}}
+
+
+def jana_tax():
+    """Indication only: 2026 provisional tax = 3 rates of 1,180 (2 paid, 3rd due 30.11.2026) = 3,540/year
+    -> 295/month. Not tax advice (the final bill can differ, as the 925.30 for 2025 showed)."""
+    d, b, c = load("jana")
+    u = pd.read_csv(d / "upcoming_payments.csv")
+    paid = b[b.booking_text.str.contains("Steuern 2026", na=False) & (b.amount < 0)]
+    open_ = u[u.description.str.contains("Steuern 2026", na=False)]
+    year = -paid.amount.sum() + open_.amount.sum()
+    return {"provisional_2026_total": r2(year), "per_month": r2(year / 12), "rate": 1180.0,
+            "final_bill_2025": 925.30}
+
+
+def jana_runway():
+    """Months the savings last without salary = savings account balance / average monthly spending May–Oct 2026.
+    Savings = ACC-SAV (the emergency fund). Also_ok: private + savings account together."""
+    d, b, c = load("jana")
+    acc = pd.read_csv(d / "accounts.csv").set_index("account_id")
+    ms = monthly_spending("jana")["series"]
+    avg = sum(v["value"] for v in ms.values()) / len(ms)
+    sav, priv = acc.loc["ACC-SAV", "current_balance"], acc.loc["ACC-PRIV", "current_balance"]
+    return {"avg_monthly_spending": r2(avg), "savings": r2(sav), "months_savings_only": r2(sav / avg),
+            "months_priv_and_savings": r2((sav + priv) / avg)}
+
+
+def jana_subscriptions():
+    """Recurring payments active now: charged in each of Aug, Sep, Oct 2026 by the same payee (direct debit,
+    eBill, card or standing order to a third party; own-account transfers excluded)."""
+    d, b, c = load("jana")
+    b.attrs["persona"] = "jana"
+    r = b[(b.amount < 0) & (b.booking_date >= "2026-08-01") & (b.booking_date <= "2026-10-31") & ~own_transfer(b)
+          & b.transaction_type.isin({"direct_debit", "ebill", "standing_order", "debit_card"})]
+    months = r.groupby("counterparty_name").booking_date.apply(lambda s: s.dt.month.nunique())
+    amt = r.groupby("counterparty_name").amount.agg(lambda s: s.iloc[-1])
+    grocery = {"Coop", "Migros", "Denner", "Lidl", "Aldi", "SBB", "Tibits", "Too Good To Go", "Migros Take Away"}
+    names = [n for n in months[months == 3].index if n not in grocery and n not in JANA_EATING_OUT
+             and n not in SHOP_CP and n not in {"Zalando", "Vinted"}]
+    return {"items": {n: r2(-amt[n]) for n in sorted(names)}, "count": len(names)}
+
+
+def daniela_until_salary():
+    """Money left until the next salary (25.12.2026, salaries arrive 23.–25.) after all fixed costs:
+    private account balance − every upcoming payment due before that date − the monthly ZVV pass (card,
+    02.12., recurring but not in upcoming_payments). Lina's youth account and the emergency fund are not counted."""
+    d, b, c = load("daniela")
+    acc = pd.read_csv(d / "accounts.csv").set_index("account_id")
+    u = pd.read_csv(d / "upcoming_payments.csv", parse_dates=["due_date"])
+    due = u[(u.due_date >= TODAY) & (u.due_date < "2026-12-25")]
+    zvv = b[b.booking_text.str.contains("ZVV NETZPASS", na=False)].sort_values("booking_date")
+    zvv_amt = -zvv.iloc[-1].amount
+    bal = acc.loc["ACC-PRIV", "current_balance"]
+    return {"value": r2(bal - due.amount.sum() - zvv_amt), "balance": r2(bal), "upcoming_total": r2(due.amount.sum()),
+            "zvv_pass": r2(zvv_amt), "without_zvv": r2(bal - due.amount.sum()),
+            "items": [{"due": str(x.due_date.date()), "payee": x.payee_name, "amount": r2(x.amount)} for x in due.itertuples()]}
+
+
+def daniela_fixed_vs_income():
+    """Fixed costs per month (Dec 2026 view): rent, health premium, after-school care, tax prepayment,
+    instalment, mobile, internet, ZVV pass, Serafe (83/quarter -> /3), utilities (last quarter /3).
+    Income per month: salary incl. child allowance 3,002.12 + child support 1,050 = 4,052.12."""
+    fixed = {"rent": 1640.0, "health": 289.60, "hort": 348.0, "tax": 95.0, "instalment": 77.80,
+             "mobile": 19.90, "internet": 39.90, "zvv": 64.0, "serafe": r2(83.0 / 3), "utilities": r2(104.54 / 3)}
+    return {"fixed": fixed, "fixed_total": r2(sum(fixed.values())), "income": 4052.12,
+            "salary": 3002.12, "child_support": 1050.0}
+
+
+def marco_saron():
+    """SARON tranche LOAN-03: rate per quarter (loan_transactions), and +1 % on today's balance 112,500
+    = 1,125 more per year (281.25 per quarter). Fixed tranches are not affected until they mature."""
+    d, b, c = load("marco")
+    lt = pd.read_csv(d / "loan_transactions.csv", parse_dates=["value_date"])
+    loans = pd.read_csv(d / "loans.csv").set_index("loan_id")
+    s = lt[(lt.loan_id == "LOAN-03") & (lt.type == "interest")].sort_values("value_date")
+    bal = loans.loc["LOAN-03", "balance"]
+    return {"series": {str(x.value_date.date()): float(x.interest_rate) for x in s.itertuples()},
+            "current_rate": float(s.iloc[-1].interest_rate), "max_rate": float(s.interest_rate.max()),
+            "balance": r2(bal), "plus_1pct_year": r2(bal * 0.01), "plus_1pct_quarter": r2(bal * 0.01 / 4)}
+
+
+def marco_house_costs():
+    """House cost per year = calendar 2025: mortgage interest (loan_transactions) + amortisation + every payment
+    from the house savings account (maintenance, insurance, utilities). Also given for the last 12 months
+    (Nov 2025–Oct 2026), which includes the 18,640 facade renovation."""
+    d, b, c = load("marco")
+    lt = pd.read_csv(d / "loan_transactions.csv", parse_dates=["value_date"])
+    h = b[(b.account_id == "ACC-HOUSE") & (b.amount < 0)]
+    def period(a, z):
+        l = lt[(lt.value_date >= a) & (lt.value_date <= z)]
+        hh = h[(h.booking_date >= a) & (h.booking_date <= z)]
+        i, am, m = l[l.type == "interest"].amount.sum(), l[l.type == "amortisation"].amount.sum(), -hh.amount.sum()
+        return {"interest": r2(i), "amortisation": r2(am), "house_account": r2(m), "total": r2(i + am + m)}
+    return {"year_2025": period("2025-01-01", "2025-12-31"), "last_12_months": period("2025-11-01", "2026-10-31")}
+
+
+def marco_house_reserve():
+    """House savings account vs its own goal «mind. CHF 20'000». The next bigger repair is not in the data,
+    so there is no yes/no: the answer must give the balance, the goal and the monthly 900."""
+    d, b, c = load("marco")
+    acc = pd.read_csv(d / "accounts.csv").set_index("account_id")
+    return {"balance": r2(acc.loc["ACC-HOUSE", "current_balance"]), "goal": 20000.0, "monthly": 900.0}
+
+
 def build():
     out = {}
     for p in PERSONAS:
@@ -268,6 +508,13 @@ def build():
     out["jana"]["extra"] = jana_extra()
     out["daniela"]["extra"] = daniela_extra()
     out["marco"]["extra"] = marco_extra()
+    out["lukas"]["extra"].update(going_out=lukas_going_out(), car_insurance=lukas_car_insurance(),
+                                 reserves=lukas_reserves(), italy_2026=lukas_italy(), japan_fund=lukas_japan_fund())
+    out["jana"]["extra"].update(parents_plan=jana_parents_plan(), job_start=jana_job_start(),
+                                eating_out=jana_eating_out(), instalments=jana_instalments(), tax=jana_tax(),
+                                runway=jana_runway(), subscriptions=jana_subscriptions())
+    out["daniela"]["extra"].update(left_until_salary=daniela_until_salary(), fixed_vs_income=daniela_fixed_vs_income())
+    out["marco"]["extra"].update(saron=marco_saron(), house_costs=marco_house_costs(), house_reserve=marco_house_reserve())
     return out
 
 
