@@ -13,8 +13,8 @@ browser ── banking-frontend (ti&m, :8090) ──iframe──► trustroom (t
 
 ## Run
 ```bash
-cd starter
-docker compose -f docker-compose.yml -f ../src/compose.trustroom.yml up -d --build
+bash src/start-demo.sh        # from the repo root: our TrustRoom, not ti&m's example
+# same as: cd starter && docker compose -f docker-compose.yml -f ../src/compose.trustroom.yml up -d --build
 # e-banking: http://localhost:8090  (lukas/lukas2026, jana/jana2026, daniela/daniela2026, marco/marco2026)
 ```
 Model settings: copy `.env.example` to `.env` (gateway or our fine-tuned 8B).
