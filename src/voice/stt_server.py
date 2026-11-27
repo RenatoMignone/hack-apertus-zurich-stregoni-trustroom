@@ -30,7 +30,13 @@ MAX_BYTES = 25 * 1024 * 1024
 SR = 16000
 
 app = FastAPI(title="trustroom-stt")
-model = WhisperModel(MODEL, device=DEVICE, compute_type=COMPUTE, download_root=CACHE)
+model = WhisperModel(MODEL, device=DEVICE, compute_type=COMPUTE, download_root=CACHE,
+                     cpu_threads=int(os.environ.get("STT_THREADS") or os.cpu_count() or 4))
+# greedy decoding (beam 1) is about twice as fast on a CPU with almost the same accuracy for short questions
+BEAM = int(os.environ.get("STT_BEAM", "1" if DEVICE == "cpu" else "5"))
+# words a banking customer says that Whisper otherwise mishears («Solando»)
+HOTWORDS = os.environ.get("STT_HOTWORDS", "TrustRoom, Zalando, Galaxus, Digitec, Migros, Coop, Denner, TWINT, SBB, Swisscom, Salt, "
+                                          "Helsana, CSS, Mythen, IKEA, Klarna, SARON, Hypothek, Säule 3a, Lohn, Miete, Steuern, CHF")
 lock = asyncio.Lock()  # one transcription at a time on the shared GPU
 
 
@@ -59,8 +65,8 @@ def pick_language(audio: np.ndarray) -> str:
 
 def run(audio: np.ndarray) -> tuple[str, str]:
     lang = pick_language(audio)
-    segs, _ = model.transcribe(audio, language=lang, beam_size=5, vad_filter=True,
-                               condition_on_previous_text=False)
+    segs, _ = model.transcribe(audio, language=lang, beam_size=BEAM, vad_filter=True,
+                               condition_on_previous_text=False, hotwords=HOTWORDS)
     return " ".join(s.text.strip() for s in segs).strip(), lang
 
 
