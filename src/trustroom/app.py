@@ -565,6 +565,29 @@ async def route_tools(question: str, history: list[dict], prevs: list[dict], is_
     return out
 
 
+
+def split_questions(text: str) -> list[str]:
+    """Split a message into separate questions: on «?» and on «and also / und auch / e anche / et aussi»."""
+    chunks = re.split(r"\?\s+|\?$|\s+(?:and also|and then|und auch|e anche|et aussi)\s+", text.strip())
+    return [c.strip(" ,;.") for c in chunks if c and len(c.strip().split()) >= 3]
+
+
+async def plan_part(part: str, led: Ledger, ctx: dict):
+    """One sub-question → (tool, args), chosen by the 8B among the tools routed for that part only."""
+    names = await route_tools(part, [], [], False)
+    forced = FORCED.pop(part, None)
+    tools = [{"type": "function", "function": {"name": n, **TOOL_DEFS[n]}} for n in names]
+    extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if forced else {}
+    r = await llm.chat.completions.create(model=LLM_NAME, messages=[{"role": "system", "content": system_prompt(led, ctx)}, {"role": "user", "content": part}],
+                                          tools=tools, temperature=0, max_tokens=300, **extra)
+    calls = r.choices[0].message.tool_calls or []
+    if not calls:
+        return None
+    try:
+        return (calls[0].function.name, json.loads(calls[0].function.arguments or "{}"))
+    except ValueError:
+        return (calls[0].function.name, {})
+
 _ensure_params()
 
 @app.post("/api/chat")
@@ -620,6 +643,18 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     # multi-part questions («…interest in 2025, and when does my next tranche mature?»): run each clearly
     # requested tool in code first, so no part is answered from a guess
     pre = [(t, fn(last_user, led.today)) for rx, t, fn in PRE_RUN if t in TOOL_DEFS and rx.search(last_user)]
+    # several questions in one message («…? …?» or «… and also …»): plan each part separately with the 8B
+    # (its own routed tools, one call each), so no part is silently dropped
+    parts = split_questions(last_user)
+    if len(parts) >= 2 and len(pre) < 2 and not req.context.get("attachments"):
+        pre = []
+        for part in parts[:4]:
+            try:
+                plan = await plan_part(part, led, req.context)
+            except Exception:
+                plan = None
+            if plan and plan not in pre:
+                pre.append(plan)
     if len(pre) >= 2 and not (req.context.get("attachments")):
         forced = None
         for i, (tname, targs) in enumerate(pre):
