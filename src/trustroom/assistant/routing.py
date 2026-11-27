@@ -85,7 +85,21 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any l
     (re.compile(r"(make|do|send)\b.{0,15}\bpayments?|pay (my |the )?bills|zahlung(en)? (machen|erfassen|ausführen)|rechnungen (zahlen|bezahlen)|fare (dei |i )?pagament|pagare (le )?fatture|faire (des )?paiements|payer (mes )?factures", re.I), ["payments_overview"]),
     (re.compile(r"\b(targets?|goals?|ziele?|sparziel|obiettiv\w*|objectifs?)\b", re.I), ["savings_goals_status"]),
     (re.compile(r"saron.*(rate|zins|tasso|taux).*(year|jahr|anni|ans)|interest rate of my saron", re.I), ["saron_rate_history"]),
+    (re.compile(r"(rent|miete|mietzins|affitto|loyer)\b.{0,40}(salary|income|lohn|gehalt|einkommen|stipendio|reddito|salaire|revenu)|"
+                r"(salary|income|lohn|gehalt|einkommen|stipendio|reddito|salaire|revenu).{0,40}\b(rent|miete|mietzins|affitto|loyer)\b", re.I), ["rent_vs_salary"]),
+    (re.compile(r"\b(reminder|mahnung|sollecito|rappel)\b", re.I), ["open_reminders"]),
+    (re.compile(r"(how (big|large|much)|size of|what size).{0,30}(emergency fund|rainy.day fund)|(emergency fund|rainy.day fund).{0,20}\b(should|must|ought)\b|"
+                r"wie (gross|groß|hoch|viel).{0,30}(notgroschen|notfallreserve|notfallfonds)|(notgroschen|notfallreserve).{0,30}(sollte|soll|muss)|"
+                r"quanto (grande|dovrebbe|deve).{0,30}(fondo (di )?emergenza)|(quelle|quel) (taille|montant).{0,30}(fonds d'urgence|réserve de secours)", re.I), ["emergency_fund_size"]),
+    (re.compile(r"on track (for|with) (my|our|the)\b|auf kurs (für|mit)|in linea con (il|la|i|le|mio|mia|nostr)|sur la bonne voie pour", re.I), ["savings_goals_status"]),
+    (re.compile(r"(interest|rates?|zins\w*|tass\w* d'interesse|taux).{0,40}(go(es)? up|going up|rise|rising|increase|climb|steig|aument|sal(e|gono)|mont|hausse)", re.I), ["saron_scenario"]),
+    (re.compile(r"(going|eating) out.{0,60}(last year|previous year|year before|a year ago)|(ausgehen|auswärts essen|restaurant).{0,60}(vorjahr|letzte[ns]? jahr)|"
+                r"(uscit|ristorant).{0,60}anno scorso|(sorties|restaurant).{0,60}(l'an dernier|l'année dernière)", re.I), ["eating_out_per_month"]),
 ]
+# Hints checked before ROUTE_HINTS for the forced tool: a question naming both rent and salary is about their ratio, not about the
+# next payday; a reminder or an emergency-fund question has its own tool even when another, broader hint also matches.
+PRIORITY_HINTS = [h for h in ROUTE_HINTS if h[1] in (["rent_vs_salary"], ["open_reminders"], ["emergency_fund_size"], ["saron_scenario"])
+                  or h[0].pattern.startswith("on track (for|with)")]
 
 
 def _year_in(q: str, default: int) -> int:
@@ -129,7 +143,7 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
                       has_attachment: bool = False) -> tuple[str, list[str], str | None]:
     picked: list[str] = []
     forced = None
-    for rx, names in ROUTE_HINTS:
+    for rx, names in [*PRIORITY_HINTS, *ROUTE_HINTS]:
         if rx.search(question):
             hit = [n for n in names if n in TOOL_DEFS]
             if hit and len(names) == 1 and not is_refine and not forced:   # the first, more specific hint wins
