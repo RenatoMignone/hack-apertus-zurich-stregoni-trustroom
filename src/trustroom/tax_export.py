@@ -384,6 +384,13 @@ async def build_ech0196(token: str, led: Ledger, year: int) -> tuple[bytes, dict
                     and e.date[:4] == str(year) and e.amount > 0]
             rows.append((a, bal, ints))
 
+    # liabilities (mortgages, loans) and securities: read from the banking API, balances reconstructed at ref_day
+    async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {token}"}, timeout=30) as http:
+        loans = (await http.get("/loans")).json().get("items", [])
+        ltx = (await http.get("/loan-transactions", params={"limit": 500})).json().get("items", []) if loans else []
+        positions = (await http.get("/portfolio/positions")).json().get("items", [])
+        ptx = (await http.get("/portfolio/transactions", params={"limit": 2000})).json().get("items", []) if positions else []
+
     E = lambda tag, **at: etree.Element(f"{{{ECH_NS}}}{tag}", **{k: str(v) for k, v in at.items()})  # noqa: E731
     nsmap = {None: ECH_NS, "tr": EXT_NS}
     tot_val = tot_a = tot_b = tot_claim = 0
@@ -417,6 +424,56 @@ async def build_ech0196(token: str, led: Ledger, year: int) -> tuple[bytes, dict
         tot_a, tot_b, tot_claim = tot_a + acc_a, tot_b + acc_b, tot_claim + acc_claim
         acc_nodes.append(node)
 
+    # ---- liabilities: balance at ref_day = balance after the last movement up to ref_day; debt interest paid in the year
+    liab_nodes, l_val, l_int = [], 0, 0
+    for ln in loans:
+        txs = sorted((t for t in ltx if t["loan_id"] == ln["loan_id"]), key=lambda t: (t["value_date"], t["type"] == "amortisation"))
+        upto = [t for t in txs if t["value_date"] <= ref_day.isoformat()]
+        if ln.get("start_date") and ln["start_date"] > ref_day.isoformat():
+            continue
+        bal = float(upto[-1]["balance_after"]) if upto else float(ln.get("balance") or 0) + sum(
+            float(t["amount"]) for t in txs if t["type"] == "amortisation" and t["value_date"] > ref_day.isoformat())
+        ints = [t for t in txs if t["type"] == "interest" and t["value_date"][:4] == str(year) and t["value_date"] <= ref_day.isoformat()]
+        ic = sum(_c(float(t["amount"])) for t in ints)
+        node = E("liabilityAccount", bankAccountNumber=str(ln.get("number") or ln["loan_id"])[:32],
+                 bankAccountName=f"{ln.get('product') or 'Kredit'} {ln.get('number') or ''}".strip()[:40],
+                 bankAccountCountry="CH", bankAccountCurrency=ln.get("currency") or "CHF",
+                 totalTaxValue=_dec(bal), totalGrossRevenueB=_dec(_chf(ic)))
+        if ln.get("start_date"):
+            node.set("openingDate", ln["start_date"])
+        etree.SubElement(node, f"{{{ECH_NS}}}taxValue", referenceDate=ref_day.isoformat(),
+                         name="Schuld per " + de_date(ref_day), balanceCurrency=ln.get("currency") or "CHF",
+                         balance=_dec(bal), value=_dec(bal))
+        for t in ints:
+            p = etree.SubElement(node, f"{{{ECH_NS}}}payment", paymentDate=t["value_date"],
+                                 name=f"Schuldzins {t.get('period_from') or ''} – {t.get('period_to') or ''}".strip()[:200],
+                                 amountCurrency="CHF", amount=_dec(float(t["amount"])), grossRevenueB=_dec(float(t["amount"])))
+            if t.get("booking_id"):
+                p.set(f"{{{EXT_NS}}}bookingId", t["booking_id"])
+        l_val, l_int = l_val + _c(bal), l_int + ic
+        liab_nodes.append(node)
+
+    # ---- securities: quantity at ref_day from the depot transactions; tax value left to the ESTV Kursliste
+    depots = {}
+    for pos in positions:
+        q = sum(float(t["quantity"]) * (-1 if t["side"] in ("sell", "transfer_out") else 1)
+                for t in ptx if t["isin"] == pos["isin"] and t["trade_date"] <= ref_day.isoformat())
+        if q <= 0:
+            continue
+        cat = "BOND" if "oblig" in (pos.get("asset_class") or "").lower() else "FUND"
+        depots.setdefault(pos["depot_id"], []).append((pos, round(q, 4), cat))
+    sec_nodes, n_sec = [], 0
+    for dep_id, items in depots.items():
+        dep = E("depot", depotNumber=(items[0][0].get("depot_name") or dep_id).replace("Depot ", "")[:32])
+        for i, (pos, q, cat) in enumerate(items, 1):
+            sec = etree.SubElement(dep, f"{{{ECH_NS}}}security", positionId=str(i), isin=pos["isin"], country=pos["isin"][:2],
+                                   currency=pos.get("currency") or "CHF", quotationType="PIECE", securityCategory=cat,
+                                   securityName=pos["name"][:60])
+            etree.SubElement(sec, f"{{{ECH_NS}}}taxValue", referenceDate=ref_day.isoformat(), quotationType="PIECE",
+                             quantity=f"{q:g}", balanceCurrency=pos.get("currency") or "CHF")
+            n_sec += 1
+        sec_nodes.append(dep)
+
     now = dt.datetime.now().replace(microsecond=0)
     sid = statement_id(cust.get("customer_id", "X"), ref_day)   # SSK Wegleitung §2.1: CH+org(5)+customer(14)+date+01
     root = etree.Element(f"{{{ECH_NS}}}taxStatement", nsmap=nsmap)
@@ -445,10 +502,26 @@ async def build_ech0196(token: str, led: Ledger, year: int) -> tuple[bytes, dict
     for n in acc_nodes:
         lba.append(n)
     root.append(lba)
+    if liab_nodes:
+        lol = E("listOfLiabilities", totalTaxValue=_dec(_chf(l_val)), totalGrossRevenueB=_dec(_chf(l_int)))
+        for n in liab_nodes:
+            lol.append(n)
+        root.append(lol)
+    if sec_nodes:
+        z = "0.00"
+        los = E("listOfSecurities", totalTaxValue=z, totalGrossRevenueA=z, totalGrossRevenueB=z, totalWithHoldingTaxClaim=z,
+                totalLumpSumTaxCredit=z, totalNonRecoverableTax=z, totalAdditionalWithHoldingTaxUSA=z,
+                totalGrossRevenueIUP=z, totalGrossRevenueConversion=z)
+        los.append(etree.Comment(" Stückzahlen per Stichtag aus den Depottransaktionen; Steuerwert und Erträge gemäss ESTV-Kursliste "
+                                 "(von der Steuersoftware ermittelt). Thesaurierende ETF: keine Ausschüttungen gebucht. "))
+        for n in sec_nodes:
+            los.append(n)
+        root.append(los)
     # declaration written by hand: lxml emits single quotes, which the SSK/EWV verifier does not accept
     data = b'<?xml version="1.0" encoding="UTF-8"?>\n' + etree.tostring(root, encoding="UTF-8", pretty_print=True)
     info = {"tax_period": year, "canton": canton, "preliminary": preliminary, "reference_date": ref_day.isoformat(),
-            "accounts": len(acc_nodes), "excluded_pillar3a": excluded, "total_tax_value": float(totals["totalTaxValue"]),
+            "accounts": len(acc_nodes), "liabilities": len(liab_nodes), "debt_total": _chf(l_val),
+            "debt_interest": _chf(l_int), "securities": n_sec, "excluded_pillar3a": excluded, "total_tax_value": float(totals["totalTaxValue"]),
             "interest_booked": _chf(tot_a + tot_b), "schema": f"eCH-0196 v2 (minorVersion {ECH_MINOR_VERSION})",
             "validation": validate_ech0196(data), "official": False, "note": PREVIEW_NOTE,
             "title": f"E-Steuerauszug {year} – {PREVIEW_NOTE}"}
