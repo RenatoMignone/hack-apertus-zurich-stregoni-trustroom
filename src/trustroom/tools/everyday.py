@@ -81,7 +81,7 @@ def open_reminders(led: Ledger, a: dict):
 
 # ------------------------------------------------------------------------------------------------ emergency fund size
 def emergency_fund_size(led: Ledger, a: dict):
-    res, _ = H.savings_runway(led, {"months": 6})
+    res, rbl = H.savings_runway(led, {"months": 6})
     if "average_spending_per_month" not in res:
         return res, []
     spend, fixed, avail = res["average_spending_per_month"], res["regular_fixed_costs_per_month"], res["available_money"]
@@ -93,12 +93,16 @@ def emergency_fund_size(led: Ledger, a: dict):
                f" (about {res['months_at_usual_spending']} months of spending, {res['months_with_fixed_costs_only']} months of fixed costs).")
     if em:
         verdict += " Set aside as emergency fund: " + ", ".join(f"{x['name']} CHF {fmt(x['current_balance_chf'])}" for x in em) + "."
-    data = [{"label": "3 months fixed costs", "value": f3, "booking_ids": []}, {"label": "6 months fixed costs", "value": f6, "booking_ids": []},
-            {"label": "3 months spending", "value": s3, "booking_ids": []}, {"label": "6 months spending", "value": s6, "booking_ids": []},
+    # evidence: the recurring payments behind the fixed costs and the bookings behind the average spending (from savings_runway)
+    rdata = next((b["spec"].get("data") or [] for b in rbl if b.get("kind") == "chart"), [])
+    fixed_ids = next((d["booking_ids"] for d in rdata if d.get("label") == "Fixed costs per month"), [])
+    spend_ids = next((d["booking_ids"] for d in rdata if d.get("label") == "Spending per month"), [])
+    data = [{"label": "3 months fixed costs", "value": f3, "booking_ids": fixed_ids}, {"label": "6 months fixed costs", "value": f6, "booking_ids": fixed_ids},
+            {"label": "3 months spending", "value": s3, "booking_ids": spend_ids}, {"label": "6 months spending", "value": s6, "booking_ids": spend_ids},
             {"label": "Available today", "value": avail, "booking_ids": []}]
     return {"verdict": verdict, "fixed_costs_per_month": fixed, "spending_per_month": spend, "available_money": avail,
             "range_fixed_costs": [f3, f6], "range_spending": [s3, s6],
-            "note": "Rule of thumb only; neutral, no product or investment advice."}, [H._bar("Emergency fund: rule of thumb vs. today", data, [])]
+            "note": "Rule of thumb only; neutral, no product or investment advice."}, [H._bar("Emergency fund: rule of thumb vs. today", data, fixed_ids + spend_ids)]
 
 
 TOOL_DEFS = {

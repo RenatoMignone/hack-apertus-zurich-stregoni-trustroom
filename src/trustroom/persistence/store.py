@@ -392,6 +392,18 @@ def add_message(conv_id: int, role: str, content: str, blocks=None, guard=None, 
         return mid
 
 
+def set_figure_links(conv_id: int, links: list[dict]) -> None:
+    """Keep the figure links of the latest assistant message (in its guard JSON, no schema change)."""
+    with _lock:
+        rows = _q("SELECT id, guard_json FROM messages WHERE conversation_id=? AND role='assistant' ORDER BY id DESC LIMIT 1", (conv_id,))
+        if not rows:
+            return
+        g = _loads(rows[0]["guard_json"]) or {}
+        if isinstance(g, dict):
+            g["figure_links"] = links
+            _x("UPDATE messages SET guard_json=? WHERE id=?", (_dumps(g), rows[0]["id"]))
+
+
 def list_conversations(cid: str, limit: int = 50) -> list[dict]:
     """Newest first, with message count and a preview of the last message."""
     return _q("""SELECT c.id, c.title, c.created_at, c.updated_at,
@@ -410,6 +422,7 @@ def get_conversation(cid: str, conv_id: int) -> dict | None:
     msgs = _q("SELECT * FROM messages WHERE conversation_id=? ORDER BY id", (conv_id,))
     for m in msgs:
         m["blocks"], m["guard"] = _loads(m.pop("blocks_json")), _loads(m.pop("guard_json"))
+        m["figure_links"] = m["guard"].pop("figure_links", []) if isinstance(m["guard"], dict) else []
     conv["messages"] = msgs
     conv["artifacts"] = [a for a in list_artifacts(cid) if a["conversation_id"] == conv_id]
     return conv

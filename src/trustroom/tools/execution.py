@@ -320,15 +320,19 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     if name == "savings_goal_plan":
         r = A.savings_goal_plan(led, float(a["target_chf"]), int(a["months"]), a.get("name") or "Goal")
         pr = r["proposal"]
+        # evidence: what went into the savings account in the last 6 months (the «left over per month» behind the plan)
+        since = (today - dt.timedelta(days=186)).isoformat()
+        goal_ids = list(dict.fromkeys(i for e in led.entries if pr.get("to_account") and e.account == pr["to_account"]
+                                      and e.amount > 0 and since <= e.date <= today.isoformat() for i in e.link_ids))[:400]
         if pr["to_account"]:
             first = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=25).isoformat()
             nm = lambda i: (led.account(i) or {}).get("name") or i   # noqa: E731  (account names, never internal IDs)
-            blocks.append({"kind": "proposal", "title": "Proposal: first monthly transfer", "pinnable": False, "booking_ids": [],
+            blocks.append({"kind": "proposal", "title": "Proposal: first monthly transfer", "pinnable": False, "booking_ids": goal_ids,
                            "spec": {"text": f"First transfer of CHF {pr['amount']:.2f} from {nm(pr['from_account'])} to {nm(pr['to_account'])} for «{r['goal']}», "
                                             f"on {first[8:10]}.{first[5:7]}.{first[:4]}. To repeat it every month, set it up as a standing order in the e-banking. "
                                             "You review and confirm everything yourself.",
                                     "deep_link": f"/payments/transfer?from={pr['from_account']}&to={pr['to_account']}&amount={pr['amount']:.2f}&date={first}"}})
-        blocks.append({"kind": "kpi", "title": r["goal"], "pinnable": True, "booking_ids": [],
+        blocks.append({"kind": "kpi", "title": r["goal"], "pinnable": True, "booking_ids": goal_ids,
                        "spec": {"type": "kpi", "title": r["goal"], "value": r["monthly_needed"], "unit": "CHF / month", "currency": "CHF",
                                 "subtitle": f"Target CHF {r['target']:.2f} by {r['target_date']}",
                                 "footnote": f"Left over per month in the last 6 months: CHF {r['average_left_over_per_month_6m']:.2f}"}})

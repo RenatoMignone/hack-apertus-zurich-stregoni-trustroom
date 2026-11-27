@@ -313,6 +313,9 @@ def online_shopping(led: Ledger, date_from: str | None = None, date_to: str | No
                   "columns": [{"key": "shop", "label": "Shop"}, {"key": "count", "label": "Purchases", "format": "number"},
                               {"key": "amount", "label": "Amount", "format": "currency"}],
                   "rows": rows, "footer": {"shop": "Total", "count": len(buys), "amount": tot},
+                  # the purchases behind the total and the returns behind the refund figure (figure links in the answer)
+                  "evidence": [{"label": "Online-shop purchases", "value": tot, "booking_ids": _ids(buys)},
+                               *([{"label": "Refunds/returns", "value": ref, "booking_ids": _ids(refunds)}] if refunds and buys else [])],
                   "footnote": "Online shops = online retailers and marketplaces (Galaxus, Digitec, Zalando, Amazon, Brack, Ricardo, AliExpress, Temu, …) and other online card purchases of goods. Marketplaces such as Ricardo and Vinted are counted; streaming, travel, tickets and food delivery are not."}}
     return {"period": period, "verdict": verdict, "total": tot, "purchases": len(buys), "refunds": ref,
             "shops": [{k: r[k] for k in ("shop", "count", "amount")} for r in rows[:8]]}, [b]

@@ -17,12 +17,12 @@ from trustroom.banking.ledger import Ledger
 from trustroom.documents import analysis, ask, uploads
 from trustroom.persistence import calls, store
 from trustroom.tools.charts import requested_chart
-from trustroom.tools.execution import run_tool
+from trustroom.tools.execution import run_tool as _run_tool
 from trustroom.tools.registry import TOOL_DEFS, tool_error
 from trustroom.web import feedback
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
-from . import guardrails as G, periods
+from . import guardrails as G, periods, trace
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
 from .output import apply_answer_conventions, checked_blocks, guard, output_allowed, swiss_thousands
 from .refinement import (
@@ -187,13 +187,54 @@ def payment_followup(question: str, messages: list[dict]) -> str | None:
     return None
 
 
+class EvidenceRequest(BaseModel):
+    context: dict
+    ids: list[str]
+
+
+@router.post("/api/evidence")
+async def evidence(req: EvidenceRequest) -> dict:
+    """What a figure is made of: the customer's own bookings and card purchases behind a list of IDs (from blocks or
+    figure_links), with the e-banking routes that open them (movements for bookings, the card statement for card purchases)."""
+    led = await authorized_ledger(req.context.get("access_token"), req.context)
+    want = set(i for i in req.ids[:1000] if isinstance(i, str))
+    items, seen = [], set()
+    for e in led.entries:
+        if e.id in seen or not (e.id in want or (e.type != "credit_card" and want & set(e.link_ids))):
+            continue
+        seen.add(e.id)
+        card = e.type == "credit_card"
+        items.append({"id": e.id, "date": e.date, "text": e.counterparty or e.text[:60], "detail": e.text[:80], "amount": e.amount,
+                      "kind": "card" if card else "booking", "card": e.account if card else None, "statement": e.statement or None,
+                      "booking_ids": [i for i in e.link_ids if i != e.id] if card else [e.id]})
+    items.sort(key=lambda x: x["date"], reverse=True)
+    statements = sorted({(x["card"], x["statement"]) for x in items if x["kind"] == "card" and x["statement"]})
+    return {"items": items, "total": round(sum(x["amount"] for x in items), 2),
+            "movements_ids": sorted(i for i in want if i not in {x["id"] for x in items if x["kind"] == "card"}),
+            "statements": [{"card": c, "statement": st, "path": f"/cards?card={c}&statement={st}"} for c, st in statements]}
+
+
+def run_tool(led, name, args):
+    """Run a tool and remember its raw result for the figure links of this turn."""
+    res, bl = _run_tool(led, name, args)
+    trace.record(name, res, led)
+    return res, bl
+
+
 @router.post("/api/chat")
 async def chat(req: ChatRequest) -> dict:
     """One chat turn. Every answer is also written to the answer log (web/feedback.py, rating null) with the
     response time measured here, from request start to reply; the response gets the answer's `message_id`
     so the «Good / Bad / Terribly bad answer» buttons can refer to it."""
     started = time.time()
+    results = trace.start_turn()
     res = await chat_turn(req)
+    try:
+        res["figure_links"] = trace.figure_links(res.get("reply") or "", res.get("blocks") or [], results)
+    except Exception:   # never fail an answer because of the links
+        res["figure_links"] = []
+    if res["figure_links"] and res.get("conversation_id"):
+        store.set_figure_links(res["conversation_id"], res["figure_links"])
     feedback.log_answer(res, started, time.time())
     return res
 

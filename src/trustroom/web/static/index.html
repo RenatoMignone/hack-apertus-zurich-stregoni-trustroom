@@ -135,6 +135,26 @@
   .msg.user { margin-left: auto; width: fit-content; background: var(--teal); color: #fff; border-bottom-right-radius: var(--s1); padding: var(--s2) var(--s4); }
   /* answers: one readable measure, comfortable leading; "- " and "1. " lines keep their line breaks (pre-wrap) */
   .msg.assistant { background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: var(--s1); margin-top: var(--s3); font-size: 14.5px; line-height: 1.6; color: var(--text); }
+  /* figure links: every amount in an answer that has evidence opens the bookings (or the document passage) behind it */
+  .fig-link { color: var(--teal); font-weight: 600; text-decoration: underline; text-decoration-style: dotted; text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: pointer; border-radius: 3px; white-space: nowrap; }
+  .ev-back { position: fixed; inset: 0; z-index: 45; background: rgba(16,32,43,.38); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .ev-box { background: var(--card); color: var(--text); border-radius: 12px; width: min(560px, 100%); max-height: min(80vh, 720px); display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(16,32,43,.3); }
+  .ev-head { display: flex; align-items: flex-start; gap: 8px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  .ev-head > div { flex: 1; }
+  .ev-x { font-size: 22px; line-height: 1; color: var(--muted); }
+  .ev-sub { color: var(--muted); font-size: 12px; }
+  .ev-list { overflow-y: auto; padding: 4px 16px; }
+  .ev-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .ev-table td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .ev-table td:first-child { white-space: nowrap; color: var(--muted); padding-left: 0; }
+  .ev-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-right: 0; }
+  .ev-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+  .fig-link:hover { background: var(--teal-soft); text-decoration-style: solid; }
+  .fig-link:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+  .fig-pop { position: absolute; z-index: 40; max-width: 340px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(16,32,43,.18); padding: 10px 12px; font-size: 13px; line-height: 1.45; white-space: normal; }
+  .fig-pop b { display: block; margin-bottom: 2px; }
+  .fig-pop .sec { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .fig-pop q { display: block; border-left: 3px solid var(--teal-line); padding-left: 8px; font-style: italic; }
   .msg.error { background: var(--red-soft); color: var(--red); margin-top: var(--s3); border: 1px solid #f2c9c6; }
   .msg.note { background: transparent; color: var(--muted); font-size: 12px; padding: var(--s1) 2px; }
   .guard-note {
@@ -651,9 +671,92 @@ function navigate(path) {
   if (DEMO || !send("navigate", { path })) toast("In the e-banking this opens: " + path);
 }
 
-function showBookings(ids) {
+// The answer text with every figure that has evidence (server: figure_links) as a link. Figures without evidence stay plain.
+function replyParts(t) {
+  const text = plain(t.reply);
+  const links = (Array.isArray(t.figureLinks) ? t.figureLinks : [])
+    .filter((l) => l && typeof l.text === "string" && l.text && ((Array.isArray(l.ids) && l.ids.length) || l.source === "document"))
+    .sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+  const out = [];
+  let pos = 0;
+  for (const l of links) {
+    const at = text.indexOf(l.text, pos);
+    if (at < 0) continue;
+    if (at > pos) out.push(text.slice(pos, at));
+    out.push(figureLink(l));
+    pos = at + l.text.length;
+  }
+  out.push(text.slice(pos));
+  return out;
+}
+function figureLink(l) {
+  const n = (l.ids || []).length;
+  const label = l.source === "document"
+    ? `${l.text}: from your document ${l.document || ""}${l.section ? ", section " + l.section : ""}`
+    : `${l.text}: ${n} transaction${n === 1 ? "" : "s"}`;
+  const open = (e) => { e.preventDefault(); e.stopPropagation(); l.source === "document" ? docPopover(e.currentTarget, l) : showBookings(l.ids, `${l.text}${l.label ? " · " + l.label : ""}`); };
+  return h("span", { class: "fig-link", role: "button", tabindex: "0", "aria-label": label, title: l.source === "document" ? "Show the passage in your document" : `Show the ${n} transaction${n === 1 ? "" : "s"} behind this figure`,
+    onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") open(e); }, text: l.text });
+}
+function docPopover(anchor, l) {
+  document.querySelectorAll(".fig-pop").forEach((x) => x.remove());
+  const pop = h("div", { class: "fig-pop", role: "dialog", "aria-label": "Source of " + l.text, tabindex: "-1" },
+    h("b", { text: l.document || "Your document" }),
+    l.section ? h("div", { class: "sec", text: "Section «" + l.section + "»" }) : null,
+    l.passage ? h("q", { text: l.passage }) : null);
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8)) + "px";
+  pop.style.top = (window.scrollY + r.bottom + 6) + "px";
+  pop.focus();
+  const close = (e) => {
+    if (e.type === "keydown" && e.key !== "Escape") return;
+    if (e.type === "mousedown" && pop.contains(e.target)) return;
+    pop.remove(); document.removeEventListener("mousedown", close, true); document.removeEventListener("keydown", close, true);
+    if (e.type === "keydown") anchor.focus();
+  };
+  setTimeout(() => { document.addEventListener("mousedown", close, true); document.addEventListener("keydown", close, true); });
+}
+
+// What a figure is made of, inside the TrustRoom: bookings AND credit-card purchases (the e-banking /movements page only
+// knows account bookings), with buttons to open the bookings in movements and the card statement(s) involved.
+async function showBookings(ids, title) {
   const unique = [...new Set((ids || []).filter((x) => typeof x === "string" && x))];
   if (!unique.length) return;
+  if (DEMO) return openMovements(unique);
+  let d = null;
+  try {
+    const r = await fetch("/api/evidence", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: currentContext(), ids: unique.slice(0, 1000) }) });
+    if (r.ok) d = await r.json();
+  } catch (_) { d = null; }
+  if (!d || !Array.isArray(d.items) || !d.items.length) return openMovements(unique);
+  evidenceDialog(d, title);
+}
+function evidenceDialog(d, title) {
+  document.querySelectorAll(".ev-back").forEach((x) => x.remove());
+  const prev = document.activeElement;
+  const nCard = d.items.filter((x) => x.kind === "card").length, nBk = d.items.length - nCard;
+  const close = () => { back.remove(); document.removeEventListener("keydown", onKey, true); if (prev && prev.focus) prev.focus(); };
+  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } };
+  const rows = d.items.slice(0, 300).map((x) => h("tr", {},
+    h("td", { text: fmtDate(x.date) }),
+    h("td", {}, h("div", { text: x.text || "" }), x.kind === "card" ? h("div", { class: "ev-sub", text: "Card purchase · " + (x.card || "") + (x.statement ? " · " + x.statement : "") } ) : h("div", { class: "ev-sub", text: "Booking " + x.id })),
+    h("td", { class: "num" + (x.amount < 0 ? " neg" : ""), text: fmtNum(x.amount) })));
+  const box = h("div", { class: "ev-box", role: "dialog", "aria-modal": "true", "aria-label": "What this figure is made of", tabindex: "-1" },
+    h("div", { class: "ev-head" },
+      h("div", {}, h("b", { text: title || "What this figure is made of" }),
+        h("div", { class: "ev-sub", text: `${d.items.length} item${d.items.length === 1 ? "" : "s"}` + (nCard ? ` · ${nCard} card purchase${nCard === 1 ? "" : "s"}` : "") + (nBk ? ` · ${nBk} booking${nBk === 1 ? "" : "s"}` : "") + ` · total CHF ${fmtNum(d.total)}` })),
+      h("button", { class: "icon-btn ev-x", type: "button", "aria-label": "Close", text: "×", onclick: close })),
+    h("div", { class: "ev-list" }, h("table", { class: "ev-table" }, h("tbody", {}, ...rows))),
+    h("div", { class: "ev-actions" },
+      (d.movements_ids || []).length ? h("button", { class: "rail-btn", type: "button", text: "Open in movements", onclick: () => { openMovements(d.movements_ids); } }) : null,
+      ...(d.statements || []).map((st) => h("button", { class: "rail-btn", type: "button", text: `Open card statement ${st.statement.replace(/^STMT-/, "")}`, onclick: () => navigate(st.path) }))));
+  const back = h("div", { class: "ev-back", onclick: (e) => { if (e.target === back) close(); } }, box);
+  document.body.append(back);
+  document.addEventListener("keydown", onKey, true);
+  box.focus();
+}
+function openMovements(unique) {
   const list = unique.slice(0, MAX_IDS);
   navigate("/movements?ids=" + list.map(encodeURIComponent).join(","));
   if (unique.length > MAX_IDS) toast(`Showing the first ${MAX_IDS} of ${unique.length} transactions.`);
@@ -1647,7 +1750,7 @@ function renderTurn(t, i) {
   if (t.files && t.files.length) el.append(h("div", { class: "msg-files", text: "📎 " + t.files.join(" · ") }));
   if (t.error) el.append(h("div", { class: "msg error", text: t.error }));
   if (t.note) el.append(h("div", { class: "msg note", text: t.note }));
-  if (t.reply != null) el.append(barryWrap(h("div", { class: "msg assistant", text: plain(t.reply) }), t));
+  if (t.reply != null) el.append(barryWrap(h("div", { class: "msg assistant" }, ...replyParts(t)), t));
   if (t.reply != null) { const seal = trustSeal(t); if (seal) el.append(seal); }
   if (t.reply != null && (t.messageId != null || DEMO)) el.append(feedbackRow(t));
   conv.append(el);
@@ -1799,6 +1902,7 @@ async function ask(question) {
     turn.reply = typeof body.reply === "string" ? body.reply : "";
     turn.blocks = Array.isArray(body.blocks) ? body.blocks : [];
     turn.guard = body.guard || null;
+    turn.figureLinks = Array.isArray(body.figure_links) ? body.figure_links : [];
     turn.guardrail = body.guardrail || null;
     turn.model = body.model || null;
     turn.seconds = typeof body.response_seconds === "number" ? body.response_seconds : (typeof body.seconds === "number" ? body.seconds : null);
@@ -2456,6 +2560,7 @@ async function loadConversation(id, trigger) {
         cur.reply = typeof m.content === "string" ? m.content : "";
         cur.blocks = Array.isArray(m.blocks) ? m.blocks : [];
         cur.guard = m.guard || null;
+        cur.figureLinks = Array.isArray(m.figure_links) ? m.figure_links : [];
         cur.model = m.model || null;
         cur.messageId = m.id ?? null;
         cur.convId = conv.id ?? id;
@@ -2562,7 +2667,7 @@ async function demoAnswer() {
     if (!r.ok) throw new Error(`Fixture ${fx} not found`);
     const d = await r.json();
     $("demoBanner").textContent = "Demo mode: recorded TrustRoom answer for a demo persona (fixture " + fx + "), replayed without a backend.";
-    return { reply: d.reply, blocks: d.blocks || [], guard: d.guard || { ok: true }, model: /apertus/i.test(d.model || "") ? d.model : null, seconds: d.seconds };
+    return { reply: d.reply, blocks: d.blocks || [], figure_links: d.figure_links || [], guard: d.guard || { ok: true }, model: /apertus/i.test(d.model || "") ? d.model : null, seconds: d.seconds };
   }
   await new Promise((r) => setTimeout(r, 900));
   return {
