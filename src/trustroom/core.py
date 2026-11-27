@@ -58,10 +58,21 @@ def categorize(b):
     return "Sonstiges"
 
 # ---------------------------------------------------------------- tools (executed in code)
+# generic words the model adds to a search term («Zalando purchases») that never appear in booking texts
+STOP = set("""purchase purchases purchased payment payments paid pay spending spend spent transaction transactions booking bookings
+order orders buy bought shopping shop at from to the my all of in on for and with costs cost bills bill
+kauf käufe einkauf einkäufe einkaufen zahlung zahlungen ausgaben buchung buchungen bei von für meine alle
+acquisti acquisto pagamenti pagamento spese spesa transazioni da di per i miei tutti
+achats achat paiements paiement dépenses transactions chez de pour mes tous""".split())
+
+
 def _match(b, q):
-    if not q: return True
+    if not q:
+        return True
     hay = (b["booking_text"] + " " + b["counterparty_name"]).lower()
-    return all(w in hay for w in q.lower().split())
+    words = [w for w in re.findall(r"[\wäöüéèàç&'.+-]+", q.lower()) if w not in STOP] or q.lower().split()
+    return all(w in hay for w in words)
+
 
 def _filter(P, today, a):
     f = a.get("date_from") or "0000-00-00"; t = min(a.get("date_to") or "9999-12-31", today.isoformat())

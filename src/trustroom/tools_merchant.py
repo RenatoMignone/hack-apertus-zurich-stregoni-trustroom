@@ -1,0 +1,166 @@
+"""Everything paid to (or received from) one merchant / payee / keyword — «my Zalando purchases», «what did I spend
+at IKEA», «all my rent payments», «Migros this year». All time by default (36 months of data), so nothing is cut
+off by a guessed period. Matches the counterparty AND the booking text (e.g. «Klarna *IKEA», «Kreditkarte ZALANDO»),
+card purchases included; refunds are listed separately. Computed in code with the booking IDs of every line."""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+
+from . import analytics as A
+from .core import STOP
+from .ledger import Ledger
+
+SYNONYMS = {  # customer words → words that really appear in Swiss booking texts
+    "rent": ["miete", "mietzins"], "miete": ["miete", "mietzins"], "affitto": ["miete", "mietzins"], "loyer": ["miete", "loyer"],
+    "salary": ["lohn", "salär", "gehalt"], "lohn": ["lohn", "salär"], "stipendio": ["lohn", "salär"], "salaire": ["lohn", "salaire"],
+    "health insurance": ["krankenkasse", "assura", "helsana", "kpt", "css", "mythen", "sanitas", "swica", "visana"],
+    "dentist": ["zahnarzt"], "dentista": ["zahnarzt"],
+}
+
+
+def _fmt(x: float) -> str:
+    return f"{x:,.2f}".replace(",", "'")
+
+
+def _terms(q: str) -> list[list[str]]:
+    """Alternatives (any of) of required words (all of)."""
+    ql = q.lower().strip()
+    for k, v in SYNONYMS.items():
+        if k in ql:
+            return [[w] for w in v]
+    words = [w for w in re.findall(r"[\wäöüéèàç&'.+-]+", ql) if w not in STOP]
+    return [words] if words else [[ql]]
+
+
+def purchases_at(led: Ledger, a: dict):
+    q = (a.get("merchant") or a.get("q") or "").strip()
+    if not q:
+        return {"verdict": "Tell me the shop, payee or keyword (e.g. Zalando, IKEA, rent)."}, []
+    f, t = a.get("date_from") or "0000-01-01", a.get("date_to") or led.today.isoformat()
+    alts = _terms(q)
+    hits = [e for e in led.entries if f <= e.date <= t and e.date <= led.today.isoformat()
+            and any(all(w in f"{e.counterparty} {e.text}".lower() for w in ws) for ws in alts)]
+    widened = ""
+    if not hits and (a.get("date_from") or a.get("date_to")):
+        # nothing in the guessed period: look at the whole history instead of answering «none»
+        f, t = "0000-01-01", led.today.isoformat()
+        hits = [e for e in led.entries if e.date <= t and any(all(w in f"{e.counterparty} {e.text}".lower() for w in ws) for ws in alts)]
+        widened = f"Nothing in the requested period ({a.get('date_from') or '…'} to {a.get('date_to') or '…'}); over your whole history: "
+    if not hits:
+        return {"verdict": f"I found no bookings for «{q}» between {f if f != '0000-01-01' else 'the start of your data'} and {t}."}, []
+    out = [e for e in hits if e.amount < 0]
+    back = [e for e in hits if e.amount > 0]
+    tot_c, back_c = -sum(A._c(e.amount) for e in out), sum(A._c(e.amount) for e in back)
+    per_year = defaultdict(int)
+    for e in out:
+        per_year[e.date[:4]] += -A._c(e.amount)
+    first, last = hits[0].date, hits[-1].date
+    years = ", ".join(f"{y}: CHF {_fmt(A._chf(v))}" for y, v in sorted(per_year.items()))
+    verdict = (widened + f"«{q}»: {len(out)} payments, CHF {_fmt(A._chf(tot_c))} in total ({years}), from {first} to {last}"
+               + (f"; {len(back)} refunds/credits CHF {_fmt(A._chf(back_c))}" if back else "") + ". "
+               + "Latest: " + "; ".join(f"{e.date} CHF {_fmt(-e.amount if e.amount < 0 else e.amount)} {e.counterparty or e.text[:30]}" for e in hits[-3:][::-1]) + ".")
+    per_month = defaultdict(lambda: [0, []])
+    for e in out:
+        per_month[e.date[:7]][0] += -A._c(e.amount)
+        per_month[e.date[:7]][1] += e.link_ids
+    rows = [{"date": e.date, "text": (e.counterparty or "") + " · " + e.text[:60], "amount": e.amount, "_booking_ids": e.link_ids} for e in hits[::-1][:60]]
+    blocks = [{"kind": "table", "title": f"«{q}»: all bookings", "pinnable": True, "booking_ids": [i for e in hits for i in e.link_ids][:400],
+               "spec": {"type": "table", "title": f"«{q}»: all bookings", "currency": "CHF",
+                        "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "text", "label": ""},
+                                    {"key": "amount", "label": "Amount", "format": "currency"}],
+                        "rows": rows, "footnote": f"{len(hits)} bookings, newest first" + (" (60 shown)" if len(hits) > 60 else "") + "."}}]
+    if len(per_month) > 1:
+        blocks.append({"kind": "chart", "title": f"«{q}» per month", "pinnable": True, "booking_ids": [i for e in out for i in e.link_ids][:400],
+                       "spec": {"type": "bar", "title": f"«{q}» per month", "currency": "CHF",
+                                "data": [{"label": k, "value": A._chf(v[0]), "booking_ids": v[1][:200]} for k, v in sorted(per_month.items())]}})
+    return {"verdict": verdict, "count": len(out), "total": A._chf(tot_c), "refunds": A._chf(back_c),
+            "per_year": {y: A._chf(v) for y, v in per_year.items()}, "first": first, "last": last}, blocks
+
+
+TOOL_DEFS = {
+    "purchases_at": {
+        "description": "All payments to ONE shop, payee or keyword over the whole history (default) or a period: «my Zalando purchases», "
+                       "«what did I spend at IKEA», «all rent payments», «Migros this year», «Swisscom bills». Includes card and Klarna purchases; refunds separately.",
+        "parameters": {"type": "object", "properties": {
+            "merchant": {"type": "string", "description": "shop/payee name or keyword, e.g. Zalando, IKEA, rent"},
+            "date_from": {"type": "string", "description": "YYYY-MM-DD, optional (default: all history)"},
+            "date_to": {"type": "string", "description": "YYYY-MM-DD, optional"}}, "required": ["merchant"]},
+    }
+}
+
+
+def run(led: Ledger, name: str, args: dict):
+    return purchases_at(led, args or {})
+
+
+def card_spending(led: Ledger, a: dict):
+    """Purchases made with a card (credit card by default) in a period; default = last full month."""
+    kind = (a.get("card") or "credit").lower()
+    types = {"credit": {"credit_card"}, "debit": {"debit_card"}, "any": {"credit_card", "debit_card"}}.get(kind, {"credit_card"})
+    m = A.last_full_months(led.today, 1)[0]
+    f = a.get("date_from") or m + "-01"
+    t = a.get("date_to") or (A._month_add(__import__("datetime").date.fromisoformat(m + "-01"), 1) - __import__("datetime").timedelta(days=1)).isoformat()
+    es = [e for e in led.entries if e.type in types and f <= e.date <= t]
+    if not any(e.type in types for e in led.entries):
+        return {"verdict": f"You have no {kind} card purchases in your data (no such card)."}, []
+    out = [e for e in es if e.amount < 0]
+    tot = -sum(A._c(e.amount) for e in out)
+    by_cat = defaultdict(int)
+    for e in out:
+        by_cat[e.category] += -A._c(e.amount)
+    top = sorted(by_cat.items(), key=lambda x: -x[1])[:4]
+    verdict = (f"{kind.capitalize()} card purchases from {f} to {t}: {len(out)} purchases, CHF {_fmt(A._chf(tot))}"
+               + (" (" + ", ".join(f"{c} CHF {_fmt(A._chf(v))}" for c, v in top) + ")" if top else "") + ".")
+    rows = [{"date": e.date, "text": e.counterparty or e.text[:50], "category": e.category, "amount": e.amount, "_booking_ids": e.link_ids} for e in es[::-1][:60]]
+    return {"verdict": verdict, "count": len(out), "total": A._chf(tot)}, [
+        {"kind": "table", "title": f"{kind.capitalize()} card {f} – {t}", "pinnable": True, "booking_ids": [i for e in es for i in e.link_ids][:400],
+         "spec": {"type": "table", "title": f"{kind.capitalize()} card {f} – {t}", "currency": "CHF",
+                  "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "text", "label": ""}, {"key": "category", "label": "Category"},
+                              {"key": "amount", "label": "Amount", "format": "currency"}], "rows": rows,
+                  "footnote": "Card purchases one by one (the monthly card bill on the account is not counted twice)."}}]
+
+
+def next_salary(led: Ledger, a: dict):
+    """When the next salary is expected, from the salary credits of the last months."""
+    sal = [e for e in led.entries if e.type == "salary" and e.amount > 0]
+    if not sal:
+        return {"verdict": "I found no salary credits in your accounts."}, []
+    last = sal[-1]
+    days = sorted(int(e.date[8:10]) for e in sal[-6:])
+    typical = days[len(days) // 2]
+    import datetime as _dt
+    nm = A._month_add(led.today.replace(day=1), 0 if led.today.day < typical and last.date[:7] != led.today.strftime("%Y-%m") else 1)
+    nxt = nm.replace(day=min(typical, 28))
+    amounts = [e.amount for e in sal[-6:]]
+    verdict = (f"Your last salary was CHF {_fmt(last.amount)} on {last.date} ({last.counterparty}). It usually arrives around day {typical} of the month, "
+               f"so the next one is expected around {nxt.isoformat()} (expected, not yet booked). Last 6 salaries: " + ", ".join(f"CHF {_fmt(x)}" for x in amounts) + ".")
+    return {"verdict": verdict, "last": {"date": last.date, "amount": last.amount}, "typical_day": typical, "next_expected": nxt.isoformat()}, [
+        {"kind": "table", "title": "Salary credits", "pinnable": False, "booking_ids": [i for e in sal[-6:] for i in e.link_ids],
+         "spec": {"type": "table", "title": "Salary credits (last 6)", "currency": "CHF",
+                  "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "from", "label": "From"}, {"key": "amount", "label": "Amount", "format": "currency"}],
+                  "rows": [{"date": e.date, "from": e.counterparty, "amount": e.amount, "_booking_ids": e.link_ids} for e in sal[-6:][::-1]],
+                  "footnote": f"Next salary expected around {nxt.isoformat()} (from the usual day)."}}]
+
+
+TOOL_DEFS.update({
+    "card_spending": {
+        "description": "«How much did I spend on my credit card in October?», «debit card purchases last month»: card purchases one by one in a period (default last full month).",
+        "parameters": {"type": "object", "properties": {"card": {"type": "string", "enum": ["credit", "debit", "any"]},
+                       "date_from": {"type": "string", "description": "YYYY-MM-DD"}, "date_to": {"type": "string", "description": "YYYY-MM-DD"}}},
+    },
+    "next_salary": {
+        "description": "«When is my next salary?», «when do I get paid?», «last salary»: last salary credit and the expected date of the next one.",
+        "parameters": {"type": "object", "properties": {"note": {"type": "string", "description": "optional, leave empty"}}},
+    },
+})
+_run_purchases = run
+
+
+def run(led: Ledger, name: str, args: dict):  # noqa: F811
+    if name == "card_spending":
+        return card_spending(led, args or {})
+    if name == "next_salary":
+        return next_salary(led, args or {})
+    return _run_purchases(led, name, args)

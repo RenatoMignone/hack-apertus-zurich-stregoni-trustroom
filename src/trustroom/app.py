@@ -336,7 +336,7 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                           "_booking_ids": x["ids"][:50]} for x in r["recurring"]]}})
         return r, blocks
     if name == "liquidity_forecast":
-        r = A.liquidity_forecast(led, int(a.get("days") or 60))
+        r = A.liquidity_forecast(led, max(7, min(int(a.get("days") or 60), 120)))  # forecast horizon capped: only scheduled payments + regular income are known
         pts = r["points"]
         data = [{"label": today.isoformat(), "value": r["start_balance"], "series": "planned"},
                 {"label": today.isoformat(), "value": r["start_balance"], "series": "with daily spending"}]
@@ -440,7 +440,7 @@ def system_prompt(led: Ledger, ctx: dict) -> str:
         f"You are the TrustRoom, the customer's own assistant inside the e-banking of ti&m Demo Bank. Today is {led.today:%A, %d.%m.%Y} ({led.today.isoformat()}). "
         f"Customer: {c.get('first_name')} {c.get('last_name')}, {c.get('city', '')}. Accounts: {accs}. The customer is on page '{page}'.\n"
         "Rules:\n"
-        "- Taxes: always add that this is an indication only and the bank does not provide tax advice. Say an amount «belongs in the tax return as …»; never say «deductible», «you can deduct» or what it saves in tax.\n"
+        "- Only when the question is about taxes: add that this is an indication only and the bank does not provide tax advice. Say an amount «belongs in the tax return as …»; never say «deductible», «you can deduct» or what it saves in tax.\n"
         "- Never add your own estimates or round example amounts (like «CHF 500»); only figures from the tool results.\n"
         "- Write amounts in full exactly as in the tool results (e.g. CHF 114'599.33), never abbreviated (no «k», «Mio»).\n"
         "- You CAN read the customer's accounts through the tools; never say you have no access. You only never execute payments.\n"
@@ -497,7 +497,7 @@ def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
 # ------------------------------------------------------------------------------------------- tool routing
 # ~46 tools do not fit the 8B's 8k context together. Step 1: the 8B picks up to 4 tools from a one-line
 # catalogue (multilingual, ~1.5k tokens). Step 2: the real call gets only those + a small core set.
-CORE_TOOLS = ["financial_overview", "search_bookings", "aggregate_bookings", "get_accounts"]  # overview = safety net
+CORE_TOOLS = ["financial_overview", "purchases_at", "search_bookings", "aggregate_bookings", "get_accounts"]  # overview = safety net
 ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any language)
     (re.compile(r"unterhalt|alimente|child support|mantenimento|pension alimentaire", re.I), ["child_support_status"]),
     (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|giornalier)", re.I), ["daily_balance"]),
@@ -510,6 +510,9 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any l
     (re.compile(r"save (chf )?\d+|where could i save|wo (könnte|kann) ich .*sparen|dove (potrei|posso) risparmiare", re.I), ["saving_candidates"]),
     (re.compile(r"(subscription|abo)\w*.*(more expensive|teurer|rincar|plus cher)|(more expensive|teurer|rincar|plus cher).*(subscription|abo)", re.I), ["subscription_price_changes"]),
     (re.compile(r"(answer|antwort|rispond|répond).*(offer|angebot|offerta|offre)|(offer|angebot|offerta|offre).*(15\.? ?dec|15\.? ?dez|15 dic)", re.I), ["mortgage_maturities"]),
+    (re.compile(r"credit ?card|kreditkarte|carta di credito|carte de crédit|debit ?card", re.I), ["card_spending"]),
+    (re.compile(r"salary|paycheck|payday|get paid|lohn\b|gehalt|stipendio|salaire", re.I), ["next_salary"]),
+    (re.compile(r"(balance|saldo|kontostand|solde).{0,40}(future|next|coming|end of|in \d+|forecast|will)|(forecast|predict|prognos|prevision|prévision|vorhersage|will i have|werde ich|avrò|aurai)", re.I), ["liquidity_forecast"]),
     (re.compile(r"am i saving|saving (something|anything|money)? ?over time|do i (save|put aside)|how am i doing|analysis of my finances|financial (situation|health|overview)|overview of my|spare ich|überblick|wie stehe ich|risparmio qualcosa|come sto|panoramica|est-ce que j'?épargne|aperçu", re.I), ["financial_overview"]),
     (re.compile(r"(make|do|send)\b.{0,15}\bpayments?|pay (my |the )?bills|zahlung(en)? (machen|erfassen|ausführen)|rechnungen (zahlen|bezahlen)|fare (dei |i )?pagament|pagare (le )?fatture|faire (des )?paiements|payer (mes )?factures", re.I), ["payments_overview"]),
     (re.compile(r"\b(targets?|goals?|ziele?|sparziel|obiettiv\w*|objectifs?)\b", re.I), ["savings_goals_status"]),
@@ -569,7 +572,7 @@ async def route_tools(question: str, history: list[dict], prevs: list[dict], is_
 
 def split_questions(text: str) -> list[str]:
     """Split a message into separate questions: on «?» and on «and also / und auch / e anche / et aussi»."""
-    chunks = re.split(r"\?\s+|\?$|\s+(?:and also|and then|und auch|e anche|et aussi)\s+", text.strip())
+    chunks = re.split(r"\?\s+|\?$|\s+(?:and also|and then|und auch|e anche|et aussi)\s+|,?\s+and (?=(?:when|what|how|did|is|are|do|does|where|which|show)\b)|,?\s+und (?=(?:wann|was|wie|wo|welche|zeig)\b)|,?\s+e (?=(?:quando|cosa|come|quanto|dove|quale|mostra)\b)|,?\s+et (?=(?:quand|que|comment|où|quel|montre)\b)", text.strip())
     return [c.strip(" ,;.") for c in chunks if c and len(c.strip().split()) >= 3]
 
 
