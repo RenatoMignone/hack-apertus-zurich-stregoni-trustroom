@@ -135,6 +135,11 @@ async def load(token: str, today: str | None = None) -> Ledger:
                              round(-float(t["amount_chf"]), 2), "Kreditkarte " + t["merchant_text"],
                              t.get("merchant_name") or "", card_id, "credit_card", categorize(row), False, t.get("statement_id") or ""))
     entries.sort(key=lambda e: (e.date, e.id))
+    try:   # payees the keyword rules do not know: Apertus picks the category (cached per customer, see categorizer.py)
+        from .categorizer import refine
+        await refine(str((customer or {}).get("customer_id") or ""), entries)
+    except Exception as exc:   # never block the banking data on the model: the payments simply stay «Sonstiges»
+        print(f"payee categorisation skipped: {type(exc).__name__}", flush=True)
     day = dt.date.fromisoformat(today) if today else dt.date.today()
     return Ledger(day, customer, accounts, entries, upcoming.get("items", []), standing.get("items", []),
                   loans.get("items", []), own_ibans, portfolio or {})

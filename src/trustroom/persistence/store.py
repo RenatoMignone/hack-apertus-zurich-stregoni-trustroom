@@ -345,6 +345,8 @@ def forget_customer(cid: str) -> dict:
         out["goal_progress"] = _x("DELETE FROM goal_progress WHERE goal_id IN (SELECT id FROM goals WHERE customer_id=?)", (cid,))
         for t in ("category_overrides", "goals", "splits", "tax_checks", "pinned_widgets", "sync_marker"):
             out[t] = _x(f"DELETE FROM {t} WHERE customer_id=?", (cid,))
+    from trustroom.banking import categorizer   # payee categories chosen by Apertus for this customer
+    out["payee_categories"] = categorizer.forget(cid)
     return out
 
 
