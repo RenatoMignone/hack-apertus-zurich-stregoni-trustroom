@@ -474,8 +474,10 @@ async def chat(req: ChatRequest, request: Request) -> dict:
 
     tools = [{"type": "function", "function": {"name": n, **d}} for n, d in TOOL_DEFS.items()]
     cat_hint = refine_category(last_user, strict=not is_refine)
+    lang = decision["lang"]   # language of the customer's last message (guardrails.detect_language: de/en/it/fr)
     msgs = [{"role": "system", "content": system_prompt(led, req.context) + refine_context(prevs, is_refine)
-             + (f"\nThe customer means the category '{cat_hint}': pass category='{cat_hint}'." if cat_hint else "")}, *req.messages[-12:]]
+             + (f"\nThe customer means the category '{cat_hint}': pass category='{cat_hint}'." if cat_hint else "")
+             + f"\nAnswer in {LANG_NAME[lang]}."}, *req.messages[-12:]]   # language enforced per turn (last system line)
     sources = [m.get("content", "") for m in req.messages if m.get("role") == "user"]
     blocks: list[dict] = []
     made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
@@ -522,6 +524,7 @@ async def chat(req: ChatRequest, request: Request) -> dict:
         except OpenAIError:
             pass
     reply = reply.replace("\u202f", " ").replace("\u00a0", " ")
+    reply = await enforce_language(reply, lang)
     if not reply.strip():
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
     text, bad = guard(reply, sources)
@@ -606,6 +609,24 @@ def refine_category(text: str, strict: bool = False) -> str | None:
         elif re.search(r"\b(" + rx + r")\b", text, re.I):
             return cat
     return None
+
+
+LANG_NAME = {"de": "German", "en": "English", "it": "Italian", "fr": "French"}
+
+
+async def enforce_language(reply: str, lang: str) -> str:
+    """Cheap check: if the answer is in another language than the question, ask the 8B once (no tools) to translate.
+    The output guard runs afterwards, so a translation that changes a number is still caught."""
+    if len(re.findall(r"\w+", reply)) < 6 or G.detect_language(reply, lang) == lang:
+        return reply
+    try:
+        resp = await llm.chat.completions.create(model=LLM_NAME, temperature=0, max_tokens=700, messages=[
+            {"role": "system", "content": f"You translate. Output only the translation in {LANG_NAME[lang]}."},
+            {"role": "user", "content": f"Translate your answer to {LANG_NAME[lang]}, keep every number exactly (same digits, same separators):\n\n{reply}"}])
+        out = (resp.choices[0].message.content or "").strip()
+        return out if out and G.detect_language(out, lang) == lang else reply
+    except OpenAIError:
+        return reply
 
 
 def enforce_refine(name: str, args: dict, prev: dict | None, text: str, cat_hint: str | None) -> dict:
