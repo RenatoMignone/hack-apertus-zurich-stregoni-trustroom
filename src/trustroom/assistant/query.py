@@ -126,7 +126,7 @@ LEDGER_CATEGORIES = sorted({c for _n, _r, s in CATEGORY_MAP for c in s.get("cate
 HOW_MUCH = re.compile(r"\b(how much|how many|wie ?viel\w*|wie ?vill?\w*|wiviel\w*|wievil\w*|wiefil\w*|quant[oaie]\b|quante volte|combien|total\w*|insgesamt|"
                       r"im ganzen|in totale|en tout|sum)\b", re.I)
 SPEND_VERB = re.compile(r"\b(spen[dt]\w*|paid|pay|cost\w*|usg\w*|usgeh\w*|ausgegeben|ausgaben|ausgeben|bezahlt|zahlt|gezahlt|zalt|kostet|"
-                        r"gekostet|speso|spese|spendo|pagat\w*|costat\w*|depens\w*|paye\w*|coute\w*|went|gone|ane)\b", re.I)
+                        r"gekostet|koschtet|kostet|choschtet|gchoschtet|zahle|zahlen|zahl|speso|spese|spendo|pagat\w*|pago|costat\w*|depens\w*|paye\w*|paie|coute\w*|went|gone|ane)\b", re.I)
 INCOME_VERB = re.compile(r"\b(receiv\w*|earn\w*|came in|income|eingegangen|eingang\w*|erhalten|bekommen|ubercho\w*|uberchoo\w*|verdien\w*|"
                          r"incassat\w*|ricevut\w*|entrat\w*|guadagn\w*|recu\w*|touche\w*|gagne\w*)\b", re.I)
 # «wie viel hat mir Mama geschickt und wie viel ich ihr?», «what did she send me and what did I send her?»: both directions
@@ -416,7 +416,7 @@ def extract(text: str, led: Ledger, voc: dict[str, str] | None = None) -> dict:
             if len(it) < 4 or it in GENERIC or merchants_in(item, voc) or EXAMPLES_RX.search(item):
                 continue
             rx = re.compile(r"(?<![a-z0-9])" + re.escape(it) + r"(?![a-z0-9])")
-            if any(rx.search(norm(e.text)) for e in led.entries if e.amount < 0):
+            if any(rx.search(norm(e.text)) or rx.search(norm(e.counterparty or "")) for e in led.entries if e.amount < 0):
                 terms.append(item.strip(" ."))
     if terms and (ms or not EXAMPLES_RX.search(text or "")):
         spec["text_terms"] = terms
@@ -511,7 +511,8 @@ def is_query_question(text: str, spec: dict) -> bool:
     t = norm(text)
     if spec.get("merchants"):   # «Erstell mir ein Widget: Bäckerei Steiner pro Monat»: a named payee's figures are a query
         t = re.sub(r"\b(widgets?|dashboards?)\b", " ", t)
-    if EXCLUDE.search(t) or RENT_CHECK.search(t) or SALARY_ARRIVED.search(t):
+    t_ex = re.sub(r"\bbudget\w*\b", " ", t) if spec.get("merchants") and (HOW_MUCH.search(t) or SPEND_VERB.search(t)) else t
+    if EXCLUDE.search(t_ex) or RENT_CHECK.search(t) or SALARY_ARRIVED.search(t):
         return False
     if "child_support" in spec["slots"] and PUNCTUAL.search(t) and not HOW_MUCH.search(t):
         return False   # «has the child support arrived / been on time»: child_support_status
@@ -527,7 +528,9 @@ def is_query_question(text: str, spec: dict) -> bool:
     if RECURRING.search(t):
         return False
     return bool(HOW_MUCH.search(t) or SPEND_VERB.search(t) or INCOME_VERB.search(t) or COUNT_WORD.search(t)
-                or (LIST_WORD.search(t) and spec["measure"] == "list"))
+                or (LIST_WORD.search(t) and spec["measure"] == "list")
+                # «Restaurant Engel, Seebeiz und The Bird: 2026 bis jetzt vs gleiche Periode 2025?»: named payees and a period
+                or (len(spec.get("merchants") or []) >= 2 and "period" in (spec.get("detected") or [])))
 
 
 # ------------------------------------------------------------------------------------------------ follow-ups
@@ -785,7 +788,7 @@ def _matches(spec: dict):
             wk = dt.date.fromisoformat(e.date).weekday() >= 5
             if wk != (spec["weekpart"] == "weekend"):
                 return False
-        return bool((m_rx and m_rx.search(m_hay)) or any(_short_of(m, e.counterparty or "") for m in m_names) or (x_rx and x_rx.search(norm(e.text))) or (t_rx and t_rx.search(hay)) or (cats and e.category in cats) or (types and e.type in types))
+        return bool((m_rx and m_rx.search(m_hay)) or any(_short_of(m, e.counterparty or "") for m in m_names) or (x_rx and (x_rx.search(norm(e.text)) or x_rx.search(norm(e.counterparty or "")))) or (t_rx and t_rx.search(hay)) or (cats and e.category in cats) or (types and e.type in types))
     return pred
 
 
@@ -967,7 +970,7 @@ def execute(led: Ledger, spec: dict, lang: str = "en") -> tuple[dict, list[dict]
             if g == "merchant" and (named or named_t):   # one row per payee / item the customer named
                 hay = norm(e.counterparty) if (e.counterparty or "").strip() else norm(e.text)
                 k = (next((m for m, r in named if r.search(hay)), None) or next((m for m, _r in named if _short_of(m, e.counterparty or "")), None)
-                     or next((m for m, r in named_t if r.search(norm(e.text))), k))
+                     or next((m for m, r in named_t if r.search(norm(e.text)) or r.search(norm(e.counterparty or ""))), k))
             if g == "week":
                 from trustroom.tools.widget_builder import _week_key
                 k = _week_key(e.date)

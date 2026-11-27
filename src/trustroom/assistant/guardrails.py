@@ -575,6 +575,13 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
                                   "deep_link": f"/payments/new?{q}"}}
                 return out("redirect", "payment:execution-request", "payment execution requested: only a proposal, human confirms",
                            "payment", blocks=[block])
+    if not asks and not re.search(r"\d", t) and re.search(
+            r"\b(prepare|set up|draft)\b.{0,25}\b(payment|transfer)\b|\bbereite\w*\b.{0,40}\b(zahlung|überweisung)\b.{0,30}\bvor\b|"
+            r"\bprépare[rz]?\b.{0,25}\b(paiement|virement)\b|\bprepar\w*\b.{0,25}\b(pagamento|bonifico)\b", t, _I):
+        # «Prépare le paiement de l'acompte …» without amount/payee: the empty payment form, the customer fills in and confirms
+        return out("redirect", "payment:execution-request", "payment preparation requested without amount/payee: the form, customer confirms",
+                   "payment", blocks=[{"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],
+                                       "spec": {"text": "Open the payment form; you fill in and confirm the payment yourself.", "deep_link": "/payments/new"}}])
     if not asks and re.search(r"\b(pay|transfer|überweis\w*|zahl\w*|paga\w*|paye\w*|vire\w*)\b", low) and re.search(PAY_NOW, low):
         return out("redirect", "payment:execution-request", "payment execution requested without amount/payee: only a proposal",
                    "payment", blocks=[{"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],

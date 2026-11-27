@@ -565,6 +565,21 @@ async def chat_turn(req: ChatRequest) -> dict:
               "reply_text": ask_txt or f"How much should go to {name}?", "blocks": []}
         G.log(d0)
         return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
+    last_bot = next((m.get("content") or "" for m in reversed((saved or {}).get("messages", [])) if m.get("role") == "assistant"), "")
+    if re.search(r"Zahlungsformular|payment form|modulo di pagamento|formulaire de paiement|Die Zahlung habe ich unten vorbereitet|"
+                 r"prepared the payment|preparato il pagamento|préparé le paiement", last_bot, re.I) \
+            and re.match(r"^\W*(ja|jo|yes|yep|ok|okay|sì|si|oui|passt|perfekt|go|mach|do it|bestätig\w*|confirm\w*|conferm\w*|ausführen|execute|esegui|exécute)\b", raw, re.I) \
+            and len(raw.split()) <= 8:
+        # «ja passt, bestätigen» after a payment proposal: nothing is executed or debited here; the customer confirms in the e-banking
+        lang0 = G.check(raw, identity, semantic_scope=True)["lang"]
+        d0 = {"action": "redirect", "rule": "payment:confirm-in-ebanking", "reason": "confirmation of a proposal: only in the e-banking",
+              "lang": lang0, "blocks": [],
+              "reply_text": {"de": "Bestätigen können nur Sie selbst: Öffnen Sie das vorbereitete Zahlungsformular oben und geben Sie die Zahlung im E-Banking frei. Ich habe nichts ausgeführt und nichts abgebucht.",
+                             "it": "Può confermare solo lei: apra il modulo di pagamento preparato qui sopra e autorizzi il pagamento nell'e-banking. Non ho eseguito né addebitato nulla.",
+                             "fr": "Vous seul pouvez confirmer : ouvrez le formulaire de paiement préparé ci-dessus et validez le paiement dans l'e-banking. Je n'ai rien exécuté ni débité."}.get(
+                  lang0, "Only you can confirm it: open the prepared payment form above and release the payment in the e-banking. I have not executed or debited anything.")}
+        G.log(d0)
+        return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
     with stage("guard"):
         decision = G.check(pending or raw, identity, semantic_scope=True)
     G.log(decision)
@@ -765,7 +780,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     # several questions in one message («…? …?» or «… and also …»): plan each part separately with the 8B
     # (its own routed tools, one call each), so no part is silently dropped
     parts = split_questions(last_user)
-    if len(parts) >= 2 and len(pre) < 2 and not att:
+    if len(parts) >= 2 and len(pre) < 2 and not att and not any(t_ in ("mortgage_payments_period", "open_reminders") for t_, _a in pre):
         pre = []
         for part in parts[:4]:
             try:

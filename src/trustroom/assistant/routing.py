@@ -153,7 +153,7 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
      ["spending_by_category", "aggregate_bookings"]),
     (re.compile(r"(rent|miete|mietzins|affitto|loyer)\b.{0,40}(salary|income|lohn|gehalt|einkommen|stipendio|reddito|salaire|revenu)|"
                 r"(salary|income|lohn|gehalt|einkommen|stipendio|reddito|salaire|revenu).{0,40}\b(rent|miete|mietzins|affitto|loyer)\b", re.I), ["rent_vs_salary"]),
-    (re.compile(r"\b(reminder|mahnung|sollecito|rappel)\b", re.I), ["open_reminders"]),
+    (re.compile(r"\b(reminders?|mahn\w*|sollecit\w*|rappels?)\b", re.I), ["open_reminders"]),
     (re.compile(r"(how (big|large|much)|size of|what size).{0,30}(emergency fund|rainy.day fund)|(emergency fund|rainy.day fund).{0,20}\b(should|must|ought)\b|"
                 r"wie (gross|groß|hoch|viel).{0,30}(notgroschen|notfallreserve|notfallfonds)|(notgroschen|notfallreserve).{0,30}(sollte|soll|muss)|"
                 r"quanto (grande|dovrebbe|deve).{0,30}(fondo (di )?emergenza)|(quelle|quel) (taille|montant).{0,30}(fonds d'urgence|réserve de secours)", re.I), ["emergency_fund_size"]),
@@ -229,7 +229,8 @@ def _year_in(q: str, default: int) -> int:
 _MONTHS_RX = "|".join(periods.MONTHS.values())
 # a period shorter than a year, or «this year» (booked + still scheduled): the period tool, not the yearly tax figure
 SUB_PERIOD = (r"(\b(" + _MONTHS_RX + r")\b|\bq[1-4]\b|quartal|quarter|trimestre|" + periods.THIS_YEAR + "|" + periods.THIS_MONTH +
-              r"|next month|nächsten monat|prossimo mese|mois prochain)")
+              r"|next month|nächsten monat|prossimo mese|mois prochain|"
+              r"\b(last|past|previous|letzte[nm]?|vergangene[nm]?|ultimi|derniers)\s+\d{1,3}\s*(months?|monate?n?|mesi|mois|years?|jahre?n?|anni|ans)\b)")
 MORTGAGE_WORD = r"(mortgage|hypothek|hypo\w*zins|ipotec|hypoth[eéè]\w*|saron)"
 MORTGAGE_MONEY = r"(interest|zins|interess|intér|amorti|ammort)"
 
@@ -276,6 +277,9 @@ PRE_RUN = [  # (pattern, tool, args(question, today)) — run in code, results h
      "taxes_paid", lambda q, t: {k: v for k, v in zip(("date_from", "date_to"), periods.resolve(q, t) or ())}),
     # «pay the dentist in instalments or all at once?»: the open reminder / bill, then what is left until the salary
     (BILL_CHOICE_RX, "open_reminders", lambda q, t: {}),
+    # «wie viel muss ich inkl. Mahngebühr zahlen und bis wann?»: the reminder scheduled in the e-banking (amount, fee, due date)
+    (re.compile(r"^(?=.*\b(mahn\w*|reminders?|sollecit\w*|rappels?)\b)(?=.*\b(wie ?viel\w*|how much|quanto|combien|bis wann|by when|entro quando|jusqu'à quand|fällig|due)\b)", re.I | re.S),
+     "open_reminders", lambda q, t: {}),
     (BILL_CHOICE_RX, "left_until_next_salary", lambda q, t: {}),
     (re.compile(r"(tranche|matur|fällig|ablauf|scaden|échéance|renew|verlänger|rinnov|renouvel)", re.I), "mortgage_maturities", lambda q, t: {}),
     # «what is left this month after the rent?», «the money never lasts until the end of the month»: balance minus the
