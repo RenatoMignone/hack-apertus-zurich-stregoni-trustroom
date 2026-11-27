@@ -7,8 +7,8 @@ Definitions (agree on these as a team; the engine must use the same ones):
 - TODAY = 2026-11-27 (GET /system/info). "Last month" = October 2026.
 - Spending = all money leaving the customer, net of refunds. NOT spending: transfers between own accounts,
   savings/3a standing orders, securities_buy, the Visa LSV bill (card_settlement; replaced by the individual
-  card purchases). ATM withdrawals and mortgage amortisation ARE counted (money out; the app shows
-  amortisation as its own category "Mortgage repayment").
+  card purchases), mortgage amortisation (debt repayment: shown separately as "Mortgage repayment" and
+  included in the house costs). ATM withdrawals ARE counted.
 - A card purchase counts on its transaction_date (the day it was made), as on the card statement.
 - Online shops = e-commerce retailers and marketplaces (Zalando, Galaxus, Digitec, Brack, Microspot, Etsy, Amazon,
   AliExpress, Blacksocks, Vinted, Klarna-financed orders, Ricardo purchases, and card purchases
@@ -36,7 +36,7 @@ PERSONAS = {
 SHOP_CP = {"Zalando", "Galaxus", "Digitec", "Digitec Galaxus", "Brack", "Microspot", "Etsy",
            "Amazon.de", "AliExpress", "Blacksocks", "Interdiscount", "Vinted"}
 CARD_RETAIL_ONLINE = SHOP_CP | {"IKEA"}
-NOT_SPENDING_TYPES = {"account_transfer", "securities_buy", "card_settlement"}
+NOT_SPENDING_TYPES = {"account_transfer", "securities_buy", "card_settlement", "loan_amortisation"}
 
 
 def load(persona):

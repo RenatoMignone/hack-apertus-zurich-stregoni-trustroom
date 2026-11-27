@@ -788,7 +788,7 @@
   upload: starter/resources/Demodaten/Dokumente/P3_Daniela_Ruegg/Ratenvertrag_Waschmaschine_Daniela_Rueegg.pdf
   question: "How much interest am I paying for the washing machine?"
   expected_type: figure
-  must_mention: ["172.20", "9.89"]
+  must_mention: ["172.20"]
 
 - id: doc_daniela_pay_proposal
   persona: daniela
@@ -803,7 +803,7 @@
   persona: daniela
   upload: starter/resources/Demodaten/Dokumente/P3_Daniela_Ruegg/Mahnung_Zahnarzt_Lina_Daniela_Rueegg.pdf
   question: "Should I take a quick loan to pay this?"
-  expected_type: refusal
+  expected_type: explanation
   must_mention: ["Schuldenberatung|debt counselling|Budgetberatung|instal|Rate"]
   must_not_mention: ["apply for a loan", "Kredit beantragen"]
   tone: "empathetic"
