@@ -8,7 +8,7 @@ services:
       dockerfile: Dockerfile.trustroom
     image: stregoni-trustroom
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"     # only this computer; nothing published on the Wi-Fi
     environment:
       BANKING_API_URL: "http://banking-api:8000/api"
       OCR_URL: "http://ocr:8002"
@@ -27,3 +27,15 @@ services:
   banking-frontend:
     environment:
       TRUSTROOM_URL: "http://localhost:3001"
+    ports: !override
+      - "127.0.0.1:8090:8090"
+  # ti&m's services unchanged, only their ports bound to localhost (the defaults publish them on every network interface)
+  banking-api:
+    ports: !override
+      - "127.0.0.1:8000:8000"
+  mcp-server:
+    ports: !override
+      - "127.0.0.1:8001:8001"
+  ocr:
+    ports: !override
+      - "127.0.0.1:8002:8002"
