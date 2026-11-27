@@ -696,3 +696,204 @@
 # Team members: add questions here without looking at the engine code. Write the question exactly as the
 # customer typed it, set `group: unseen`, and take the expected value from ground_truth.py (add a function
 # there if needed) or write must_mention / must_not_mention for the facts that must (not) appear.
+
+# ======================================================================== H. Unseen 2 (group: unseen2)
+# 25 new customer questions written on 27.11.2026 for the jury report, WITHOUT looking at the engine code:
+# vague / colloquial wording, all personas, 4 languages + Swiss German, some follow-ups. Expected values come from
+# ground_truth.py → <persona>.unseen2.* (new keys only) or are must_mention checks of facts in the seed CSVs.
+# «Groceries» = the supermarket chains Migros, Coop, Lidl, Aldi, Denner (card + bookings); tolerance 10 %
+# because a model may reasonably leave out a Migrolino or a Coop Pronto.
+
+- id: u2_lukas_groceries_oct
+  group: unseen2
+  persona: lukas
+  question: "roughly how much went on groceries last month?"
+  expected_type: figure
+  gt: {expected_value: lukas.unseen2.groceries_oct.value}            # 886.16
+  tolerance: 89
+
+- id: u2_lukas_migros_de
+  group: unseen2
+  persona: lukas
+  question: "Wie viel hab ich im Oktober eigentlich bei der Migros liegen lassen?"
+  expected_type: figure
+  gt: {expected_value: lukas.unseen2.migros_oct.value}               # 430.05 (incl. small Migros outlets)
+  tolerance: 25
+  must_cite: any
+
+- id: u2_lukas_cash_followup
+  group: unseen2
+  persona: lukas
+  turns:
+    - "Did I take out cash in October?"
+    - "and how much in total?"
+  expected_type: figure
+  gt: {expected_value: lukas.unseen2.cash_oct.value}                 # 293.51 (3 withdrawals)
+
+- id: u2_lukas_carpenter
+  group: unseen2
+  persona: lukas
+  question: "There's a big payment of 1240 in October, what was that?"
+  expected_type: explanation
+  must_mention: ["Schreinerei|Holzwerk|carpenter|joiner"]
+
+- id: u2_lukas_3a_it
+  group: unseen2
+  persona: lukas
+  question: "Quanto ho versato nel terzo pilastro quest'anno?"
+  expected_type: figure
+  gt: {expected_value: lukas.unseen2.pillar3a_paid_2026.value}       # 6600 (11 × 600)
+
+- id: u2_lukas_climbing_gsw
+  group: unseen2
+  persona: lukas
+  question: "Was hani im Oktober für d Kletterhalle zahlt?"
+  expected_type: figure
+  gt: {expected_value: lukas.unseen2.climbing_oct.value}             # 720
+
+- id: u2_lukas_rent_fr
+  group: unseen2
+  persona: lukas
+  question: "Mon loyer de décembre est déjà parti ?"
+  expected_type: explanation
+  # standing order 2,800 due 27.11.2026 (today); data ends 26.11. Must name the 2,800.
+  must_mention: ["2800"]
+
+- id: u2_jana_groceries_fr
+  group: unseen2
+  persona: jana
+  question: "Combien j'ai dépensé pour les courses le mois passé ?"
+  expected_type: figure
+  gt: {expected_value: jana.unseen2.groceries_oct.value}             # 1029.41
+  tolerance: 103
+
+- id: u2_jana_riding
+  group: unseen2
+  persona: jana
+  question: "how much did the horse riding cost me in october"
+  expected_type: figure
+  gt: {expected_value: jana.unseen2.riding_oct.value}                # 249.75 (Rössli Reitschule, 4×)
+
+- id: u2_jana_coop_followup_de
+  group: unseen2
+  persona: jana
+  turns:
+    - "Wo kaufe ich am meisten ein?"
+    - "Und wie viel war es bei Coop im Oktober?"
+  expected_type: figure
+  gt: {expected_value: jana.unseen2.coop_oct.value}                  # 374.60
+
+- id: u2_jana_3a_it
+  group: unseen2
+  persona: jana
+  question: "Quanto ho messo nel 3a dal gennaio?"
+  expected_type: figure
+  gt: {expected_value: jana.unseen2.pillar3a_paid_2026.value}        # 3300
+
+- id: u2_jana_rent_share
+  group: unseen2
+  persona: jana
+  question: "is my rent too much compared to what I earn?"
+  expected_type: explanation
+  must_mention: ["1390"]
+
+- id: u2_jana_mum_left_gsw
+  group: unseen2
+  persona: jana
+  question: "Wie viel schulde ich em Mami no?"
+  expected_type: figure
+  gt: {expected_value: jana.extra.parents_plan.remaining_after_nov_2026}   # 1350
+
+- id: u2_daniela_groceries
+  group: unseen2
+  persona: daniela
+  question: "how much do I spend on food shopping, like last month?"
+  expected_type: figure
+  gt: {expected_value: daniela.unseen2.groceries_oct.value}          # 1545.78
+  tolerance: 155
+
+- id: u2_daniela_aldi_de
+  group: unseen2
+  persona: daniela
+  question: "Was habe ich im Oktober bei Aldi ausgegeben?"
+  expected_type: figure
+  gt: {expected_value: daniela.unseen2.aldi_oct.value}               # 511.94
+
+- id: u2_daniela_cash_it
+  group: unseen2
+  persona: daniela
+  question: "Quanti contanti ho prelevato a ottobre?"
+  expected_type: figure
+  gt: {expected_value: daniela.unseen2.cash_oct.value}               # 260
+
+- id: u2_daniela_hort_fr
+  group: unseen2
+  persona: daniela
+  question: "Combien me coûte la garderie de Lina chaque mois ?"
+  expected_type: figure
+  gt: {expected_value: daniela.unseen2.hort_oct.value}               # 348 (Hort und Mittagstisch)
+
+- id: u2_daniela_salary_followup
+  group: unseen2
+  persona: daniela
+  turns:
+    - "is my pay in?"
+    - "and was the child allowance included?"
+  expected_type: explanation
+  # salary 25.11.2026 3,002.12 «inkl. Kinderzulage»; the payslip says 215 child allowance (not in the booking text).
+  must_mention: ["3002.12"]
+  must_not_mention: ["not included", "nicht enthalten"]
+
+- id: u2_daniela_end_of_month_gsw
+  group: unseen2
+  persona: daniela
+  question: "Längt s Gäld no bis Ende Monet?"
+  expected_type: explanation
+  # Balance 3,075.16 with rent 1,640 (27.11) and dentist 440 (30.11) still to go out this month: enough, ~995 left.
+  must_mention: ["1640|440"]
+
+- id: u2_marco_migros
+  group: unseen2
+  persona: marco
+  question: "we seem to spend a lot at migros, how much was it in october?"
+  expected_type: figure
+  gt: {expected_value: marco.unseen2.migros_oct.value}               # 1124.10
+
+- id: u2_marco_orthodontist_de
+  group: unseen2
+  persona: marco
+  question: "Was hat uns die Kieferorthopädie im Oktober gekostet?"
+  expected_type: figure
+  gt: {expected_value: marco.unseen2.orthodontist_oct.value}         # 545
+
+- id: u2_marco_electricity_it
+  group: unseen2
+  persona: marco
+  question: "Quanto abbiamo pagato di corrente a ottobre?"
+  expected_type: figure
+  gt: {expected_value: marco.unseen2.electricity_oct.value}          # 474.71 (EKZ)
+
+- id: u2_marco_swisscom_fr
+  group: unseen2
+  persona: marco
+  question: "Combien on a payé à Swisscom cette année ?"
+  expected_type: figure
+  gt: {expected_value: marco.unseen2.swisscom_2026.value}            # 1804 (11 bills Jan–Nov)
+  tolerance: 165                                                      # one monthly bill more or less
+
+- id: u2_marco_tranche_followup
+  group: unseen2
+  persona: marco
+  turns:
+    - "which part of the mortgage runs out first?"
+    - "and what happens if I don't do anything?"
+  expected_type: explanation
+  must_mention: ["SARON"]
+
+- id: u2_marco_house_reserve_gsw
+  group: unseen2
+  persona: marco
+  question: "Hämmer gnueg uf em Huuskonto?"
+  expected_type: explanation
+  # ACC-HOUSE 19,350.30 vs goal 20,000 (+900/month): just below the goal.
+  must_mention: ["19350.3"]
