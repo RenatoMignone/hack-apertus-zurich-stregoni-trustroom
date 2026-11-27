@@ -570,8 +570,10 @@ async def chat_turn(req: ChatRequest) -> dict:
         # with a hole in it (the verdict is exact and traced; the model's extra wording is dropped)
         v_text, v_bad = guard(apply_answer_conventions(G.redact(await enforce_language(" ".join(list(dict.fromkeys(bank_verdicts))[:2]), lang)),
                                                        last_user, lang, sources), sources)
-        if not v_bad:
-            text, bad = v_text, []
+        from ..banking.core import numbers as _nums
+        kept = set(round(x, 2) for x in _nums(text))
+        if not v_bad and kept <= set(round(x, 2) for x in _nums(v_text)):   # the verdict says at least what survived
+            text = v_text   # the removed figure stays reported in guard.blocked_numbers
     reviewed = await output_allowed(last_user, text, lang)
     if not reviewed:
         # Use verdicts recorded at tool execution. Drafts, conversation text and raw OCR never supply fallback wording.
