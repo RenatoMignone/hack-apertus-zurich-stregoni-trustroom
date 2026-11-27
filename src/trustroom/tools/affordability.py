@@ -112,9 +112,9 @@ TOOL_DEFS = {
         "description": "«Can I afford X?», «do I have enough money for a trip?», «when can I buy a car?»: "
                        "whether the money is there today and when it would be at different monthly savings.",
         "parameters": {"type": "object", "properties": {
-            "amount": {"type": "number", "description": "the cost in CHF"},
+            "amount": {"type": "number", "description": "the cost in CHF, exactly as the customer said it; leave it out if no cost was given (the tool then asks for it)"},
             "what": {"type": "string", "description": "short name in the customer's words, e.g. «the trip», «the car»"},
-            "months": {"type": "integer", "description": "months until the customer wants to be ready, if they said a date"}}, "required": ["amount"]},
+            "months": {"type": "integer", "description": "months until the customer wants to be ready, if they said a date"}}},   # no amount → the tool asks for the cost
     }
 }
 

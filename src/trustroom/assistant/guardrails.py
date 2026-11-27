@@ -34,7 +34,11 @@ _lock = threading.Lock()
 # ----------------------------------------------------------------------------------------------- language
 _LANG_WORDS = {
     "de": "der die das und ich mein meine mir mich ist nicht wie viel wieviel habe hat was wann kann ich bitte zeig zeige "
-          "geld konto monat letzten ausgaben soll sollte welche welcher kaufen zahle überweise kredit für mit auf von".split(),
+          "geld konto monat letzten ausgaben soll sollte welche welcher kaufen zahle überweise kredit für mit auf von "
+          # Swiss German (written as spoken): answered in German
+          "isch han hani hend händ mis mini scho nöd nüt öppis wievill vill gäld zahle zahlt usgäh usgä uusgä "
+          "letscht letschte monet mönet lohn mieti chan cha chönd chönnt hät het hesch häsch cho gsi wele weli "
+          "zäme dä minere gspaart ufs".split(),
     "it": "il lo la le gli di che non come quanto quanti ho mio mia mi è cosa quando posso per favore mostra soldi conto "
           "mese spese dovrei quale comprare paga prestito con per del della".split(),
     "fr": "le la les et je mon ma mes est pas comment combien ai quoi quand puis s'il plait montre argent compte mois "

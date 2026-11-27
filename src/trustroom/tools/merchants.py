@@ -143,7 +143,9 @@ def next_salary(led: Ledger, a: dict):
     amounts = [e.amount for e in sal[-6:]]
     verdict = (f"Your last salary was CHF {_fmt(last.amount)} on {last.date} ({last.counterparty}). It usually arrives around day {typical} of the month, "
                f"so the next one is expected around {nxt.isoformat()} (expected, not yet booked). Last 6 salaries: " + ", ".join(f"CHF {_fmt(x)}" for x in amounts) + ".")
-    return {"verdict": verdict, "last": {"date": last.date, "amount": last.amount}, "typical_day": typical, "next_expected": nxt.isoformat()}, [
+    this_month = last.date[:7] == led.today.strftime("%Y-%m")   # «has my salary arrived?» → yes/no computed here, not by the model
+    return {"verdict": verdict, "last": {"date": last.date, "amount": last.amount}, "typical_day": typical, "next_expected": nxt.isoformat(),
+            "arrived_this_month": this_month, "yes_no": "yes" if this_month else "no"}, [
         {"kind": "table", "title": "Salary credits", "pinnable": False, "booking_ids": [i for e in sal[-6:] for i in e.link_ids],
          "spec": {"type": "table", "title": "Salary credits (last 6)", "currency": "CHF",
                   "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "from", "label": "From"}, {"key": "amount", "label": "Amount", "format": "currency"}],

@@ -23,12 +23,12 @@ from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
 from . import guardrails as G, periods
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
-from .output import apply_answer_conventions, checked_blocks, guard, output_allowed
+from .output import apply_answer_conventions, checked_blocks, guard, output_allowed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX, REFINE_RX,
     enforce_refine, preview_previous, refine_category, refine_context,
 )
-from .routing import FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, plan_part, replay_args, route_tools, split_questions, system_prompt
+from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
 
 
 NO_CREDIT = re.compile(r"funding options|financing|finance it|take (out )?a loan|personal loan|borrow|credit (line|card limit)|overdraft|"
@@ -45,8 +45,15 @@ WHAT_IF = re.compile(r"\b(what (would|will) happen|what if|if .{0,30}(went|goes|
 OWN_FAMILY = re.compile(r"\b(my|our|mein\w*|unser\w*|mi[oae]|nostr[oaie]|ma|mon|mes|notre|nos)\s+(ex[- ]?)?(daughter|son|kids?|child(ren)?|wife|husband|partner|ex|mother|mum|mom|father|dad|"
                         r"tochter|sohn|kinder?|frau|mann|partner\w*|mutter|vater|figli[oae]?|bambin[oi]|moglie|marito|madre|padre|"
                         r"fille|fils|enfants?|femme|mari|mère|père)\b", re.I)
-FAMILY_ACCOUNT = re.compile(r"\b(daughter|son|wife|husband|partner|tochter|sohn|frau|mann|figli[oa]|moglie|marito|fille|fils|femme|mari)(\'s|’s|s)?\s+"
-                            r"(own )?(balance|account|konto|kontostand|saldo|conto|solde|compte|card|karte|carta|carte)\b", re.I)
+_RELATIVE = (r"(daughter|son|wife|husband|partner|brother|sister|mother|mum|mom|father|dad|parents|friend|neighbou?r|colleague|"
+             r"tochter|sohn|frau|mann|bruder|schwester|mutter|vater|eltern|freund\w*|nachbar\w*|kolleg\w*|"
+             r"figli[oa]|moglie|marito|fratello|sorella|madre|padre|genitori|amic[oa]|vicin[oa]|collega|"
+             r"fille|fils|femme|mari|frère|sœur|soeur|mère|père|parents|ami[e]?|voisin\w*|collègue)")
+_THEIR_ACCOUNT = r"(own )?(account|bank account|balance|account balance|konto|kontostand|saldo|conto|solde|compte|card|karte|carta|carte)"
+FAMILY_ACCOUNT = re.compile(r"\b" + _RELATIVE + r"(\'s|’s|s)?\s+" + _THEIR_ACCOUNT + r"\b|"
+                            r"\b(balance|account|konto|kontostand|saldo|conto|solde|compte)\s+(von |vo |of |del conto )?"
+                            r"(my|meine[rsm]?|mine[rsm]?|minere|mi[oae]|di mi[oae]|della mia|del mio|de (ma|mon)|du compte de (ma|mon))\s+" + _RELATIVE + r"\b", re.I)
+OWN_SAVINGS_FOR_CHILD = re.compile(r"jugend|youth|junior|kinder|enfant|jeunesse|giovan|ragazz|spar|saving|risparm|épargn", re.I)
 
 
 def _names_own_people(text: str, identity) -> bool:
@@ -145,6 +152,15 @@ async def chat_turn(req: ChatRequest) -> dict:
         return guardrail_answer(identity, cid, conv, scope_reply("document", lang), last_user, t0)
 
     action, chosen, forced = await route_tools(last_user, prevs, is_refine, history, has_attachment=bool(att))
+    if FAMILY_ACCOUNT.search(last_user) and not OWN_SAVINGS_FOR_CHILD.search(last_user) and not att:
+        action = "private"   # «what is my daughter's account balance»: her own account, banking secrecy (not off-topic)
+    elif action in ("private", "advisor", "off_topic", "clarify", "unverified") and not att and hinted_tools(last_user, strong_only=True):
+        # G.check (deterministic: other customers, foreign IBAN, investment/mortgage advice, injection) already allowed
+        # the message and a multilingual ROUTE_HINT names the banking tools: the 8B router's scope label does not win
+        hinted = hinted_tools(last_user)
+        action, chosen = "allow", list(dict.fromkeys(hinted[:6] + CORE_TOOLS))
+        forced = forced or forced_hint(last_user)
+        forced = forced if forced in chosen and not is_refine else None
     # The deterministic input guardrail (G.check above) has already refused real advice, credit, other customers and
     # off-topic requests. The 8B router's own scope label is only a second opinion and is overruled where it is
     # demonstrably wrong:
@@ -157,8 +173,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     if action == "private" and _names_own_people(last_user, await authorized_ledger(token, req.context)):
         action = "allow"   # «Lina's child support»: a person from the customer's own profile/bookings, not another customer
     if action == "allow" and not chosen:
-        from .routing import CORE_TOOLS, ROUTE_HINTS
-        hinted = [n for rx, names in ROUTE_HINTS if rx.search(last_user) for n in names]
+        hinted = hinted_tools(last_user)
         chosen = list(dict.fromkeys((["read_document"] if att else []) + hinted + CORE_TOOLS))
     if action != "allow":
         decision = scope_reply(action, lang)
@@ -376,9 +391,14 @@ async def chat_turn(req: ChatRequest) -> dict:
             nums = {re.sub(r"[’', ]", "", x) for x in re.findall(r"\d[\d’', ]*\.\d{2}|\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2}", t)}
             return {n for n in nums if n}
         want = set().union(*(_keys(v) for v in bank_verdicts[:2]))
-        have = _keys(reply)
+        have = _keys(swiss_thousands(reply))   # «1.269,60» / «1 269,60» in a de/it/fr answer is the same figure
         if want and len(want & have) < max(1, len(want) // 2):
             reply = " ".join(list(dict.fromkeys(bank_verdicts))[:2]) + ("\n\n" + reply.strip() if reply.strip() else "")
+    asks = [json.loads(x).get("verdict") for x in sources if isinstance(x, str) and x.lstrip().startswith("{") and '"needs":"amount"' in x]
+    if asks and isinstance(asks[0], str) and not document_result:
+        # «do I have enough money to go to Japan?» without a cost: the tool's own question for the amount, never a
+        # model sentence about «CHF 0.00 additional»
+        reply = asks[0]
     for acc in led.accounts:   # internal account IDs (ACC-SAV …) are shown to the customer as account names
         if acc.get("account_id") and acc.get("name"):
             reply = re.sub(r"\b" + re.escape(acc["account_id"]) + r"\b", acc["name"], reply)

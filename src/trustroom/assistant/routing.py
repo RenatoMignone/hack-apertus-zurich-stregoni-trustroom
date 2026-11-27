@@ -51,41 +51,103 @@ def replay_args(name: str, arguments: str | None) -> str:
 # ~46 tools do not fit the 8B's 8k context together. Step 1: the 8B picks up to 4 tools from a one-line
 # catalogue (multilingual, ~1.5k tokens). Step 2: the real call gets only those + a small core set.
 CORE_TOOLS = ["financial_overview", "purchases_at", "search_bookings", "aggregate_bookings", "get_accounts"]  # overview = safety net
-ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any language)
-    (re.compile(r"(spend|spent|ausgegeben|speso|dépensé).{0,30}(in total|total|insgesamt|in totale|au total).{0,30}(month|monat|mese|mois)|"
-                r"(total|insgesamt|in totale|au total).{0,30}(spend|spent|ausgegeben|speso|dépensé).{0,30}(month|monat|mese|mois)", re.I), ["monthly_spending_chart"]),
-    (re.compile(r"\b(rent|miete|mietzins|affitto|loyer)\b", re.I), ["rent_check", "get_upcoming_payments"]),   # offered, not forced
-    (re.compile(r"bills?.{0,30}(due|fällig|scad|échéan)|(due|fällig|scad).{0,30}(next|nächste|prossim|prochain).{0,15}(week|woche|settiman|semaine|days|tage|giorni|jours)", re.I), ["bills_due_soon"]),
-    (re.compile(r"online.?(shop|store|purchas|order|einkäuf|einkauf|bestell|acquist|achat)|\bonline\b.{0,20}(spent|spend|ausgegeben|speso|dépensé)|e-?commerce|onlineshop", re.I), ["online_shopping"]),
+# Words used in several hints, in English, German, Swiss German, Italian and French (lower case, re.I)
+_SPENT = r"(spend|spent|spending|ausgegeben|ausgeben|ausgaben|usgäh|usgä|usgeh|uusgä|usgi|speso|spes[eo]|spendo|dépensé|dépense[sz]?|dépenser)"
+_PAY = r"(pay|paid|payments?|bills?|invoices?|due|zahl\w*|bezahl\w*|rechnung\w*|fällig\w*|zahle|zahlig\w*|pag\w*|fattur\w*|scaden\w*|payer|paye[rz]?|paiements?|factures?|échéan\w*|régler)"
+_NEXT_DAYS = (r"(next|coming|following|within|in the|nächst\w*|kommend\w*|innert|innerhalb|in den|i de|die nächste|prossim\w*|entro|nei|dans les|prochain\w*|d'ici)"
+              r".{0,12}(\d+|two|three|seven|zwei|drei|sieben|zwöi|zwee|due|tre|sette|deux|trois|sept)?\s*(days?|tage[n]?|täg|giorni|jours|weeks?|wochen?|woche|wuche|settiman\w*|semaines?)")
+_SALARY = r"(salary|paycheck|payday|get paid|wages?|lohn\b|löhn\w*|lohnzahlung|salär|saläär|gehalt|zahltag|stipendio|salario|salaire|jour de paie|fiche de paie)"
+ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / de / Swiss German / it / fr)
+    (re.compile(_SPENT + r".{0,30}(in total|total|insgesamt|im ganzen|im ganze|gesamt|in totale|totale|au total|en tout).{0,30}(month|monat|monet|mönet|mese|mesi|mois)|"
+                r"(total|insgesamt|im ganzen|im ganze|in totale|au total|en tout).{0,30}" + _SPENT + r".{0,30}(month|monat|monet|mese|mois)|"
+                r"(total|insgesamt|im ganzen|im ganze|in totale|au total|en tout).{0,20}(per|pro|im|al|ogni|par|chaque|each|a) (month|monat|monet|mese|mois).{0,30}" + _SPENT, re.I), ["monthly_spending_chart"]),
+    (re.compile(r"\b(rent|miete|mieti|miet(zins|ziins|zahlung\w*|kosten|chöste)|affitt\w*|pigione|loyers?)\b", re.I), ["rent_check", "get_upcoming_payments"]),   # offered, not forced
+    (re.compile(r"bills?.{0,30}(due|fällig|scad|échéan)|(due|fällig|scad|échéan).{0,30}(next|nächste|prossim|prochain).{0,15}(week|woche|settiman|semaine|days|tage|giorni|jours)|"
+                + _PAY + r".{0,50}" + _NEXT_DAYS + "|" + _NEXT_DAYS + r".{0,50}" + _PAY + "|"
+                r"(have to|must|need to|muss ich|muss i|mues i|mues ich|devo|dobbiamo|dois-je|je dois|nous devons) (still |noch |ancora |encore )?(pay|zahlen|bezahlen|zahle|pagare|payer)|à payer|zu (be)?zahlen|z(ue)? (be)?zahle|da pagare", re.I),
+     ["bills_due_soon", "get_upcoming_payments", "payments_overview"]),
+    (re.compile(r"online.?(shop|store|purchas|order|einkäuf|einkauf|bestell|acquist|achat|händler)|\bonline\b.{0,20}" + _SPENT + "|" + _SPENT + r".{0,30}(\bonline\b|en ligne|sur internet|in rete|im internet)|online-?(iichäuf|ichäuf|iikäuf|chäuf)|"
+                r"e-?commerce|onlineshop|online-shop|(negozi|acquisti|shop|shopping|spesa) (online|in rete|su internet)|(achats?|boutiques?|magasins?) (en ligne|sur internet)|"
+                r"im internet (bestellt|gekauft|eingekauft)|(sur|en) ligne.{0,20}(dépensé|achet)|online (bstellt|kauft|ichauft)", re.I), ["online_shopping"]),
     (re.compile(r"(last|enough|reach|get me|stretch).{0,30}(until|till|to).{0,15}(next )?(salary|pay ?day|paycheck)|"
-                r"(reicht|langt).{0,30}bis.{0,15}(lohn|zahltag|gehalt)|bast(a|ano).{0,30}fino.{0,15}(stipendio)|"
-                r"suffi\w*.{0,30}jusqu.{0,15}(salaire|paie)|left.{0,30}(until|before).{0,15}(next )?salary", re.I), ["left_until_next_salary"]),
-    (re.compile(r"(can i|could i|can we|kann ich|können wir|posso|possiamo|puis-je|pouvons).{0,30}(afford|do it|spend|buy|go|leisten|kaufen|ausgeben|permett|comprare|spendere|permettre|acheter|dépenser)|"
-                r"(want|plan|planning|möchte|will|voglio|vorrei|veux|voudrais).{0,60}(spend|buy|trip|travel|reise|kaufen|ausgeben|viaggio|comprare|spendere|voyage|acheter|dépenser).{0,60}\d|"
-                r"when (can|could|will) i (afford|buy|go|do)|wann kann ich|quando potr|quand pourr|"
-                r"(enough|genug|abbastanza|assez|sufficient)\b.{0,30}\b(money|geld|soldi|argent|savings?)?.{0,20}\b(for|to|für|um|per|pour)\b", re.I), ["afford_plan"]),
-    (re.compile(r"(remove|cancel|delete|stop|change|edit|lösch|stopp|änder|annull|cancell|elimin|modific|supprim|annul|modifi).{0,40}(standing order|dauerauftr|ordine permanente|ordre permanent)|"
-                r"(standing order|dauerauftr|ordine permanente|ordre permanent).{0,40}(remove|cancel|delete|stop|change|lösch|änder|annull|cancell|elimin|supprim|annul)", re.I), ["standing_orders_manage"]),
-    (re.compile(r"unterhalt|alimente|child support|mantenimento|pension alimentaire", re.I), ["child_support_status"]),
-    (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|giornalier)", re.I), ["daily_balance"]),
-    (re.compile(r"steuer|tax|tasse|impôt|imposte", re.I), ["tax_dossier", "tax_set_aside"]),
-    (re.compile(r"hypothek|mortgage|ipoteca|hypothèque|saron", re.I), ["mortgage_interest_paid", "mortgage_maturities", "saron_scenario", "saron_rate_history"]),
+                r"(reicht|reichen|langt|länge|längt|glangt).{0,30}(bis|bis zum|bis zu|bis am).{0,15}(lohn|zahltag|gehalt|salär|nächste)|"
+                r"(bast(a|ano|erà|eranno)|arrivo|arriverò|ce la faccio).{0,30}(fino|a fine mese|al prossimo).{0,15}(stipendio|mese|paga)?|"
+                r"(suffi\w*|tenir|tiendr\w*).{0,30}jusqu.{0,15}(salaire|paie|fin du mois)|left.{0,30}(until|before).{0,15}(next )?salary|"
+                r"(übrig|übrig bleibt|übrigbleibt|überig|blibt).{0,30}(bis|vor).{0,15}(lohn|zahltag|gehalt)|(resta|rimane|rimangono).{0,30}(fino|prima).{0,20}stipendio|"
+                r"(reste|restera).{0,30}(jusqu|avant).{0,20}(salaire|paie)", re.I), ["left_until_next_salary"]),
+    (re.compile(r"(can i|could i|can we|kann ich|können wir|chan i|cha n?i|chönnt i|chönd mir|posso|possiamo|potrei|puis-je|pouvons|est-ce que je peux|je peux).{0,30}"
+                r"(afford|do it|spend|buy|go|leisten|leiste|kaufen|chaufe|poschte|ausgeben|permett|comprare|spendere|andare|permettre|acheter|dépenser|offrir|partir)|"
+                r"(want|plan|planning|möchte|will|würde gern|wett|möcht|voglio|vorrei|veux|voudrais).{0,60}(spend|buy|trip|travel|reise|ferien|kaufen|chaufe|ausgeben|viaggio|vacanz|comprare|spendere|voyage|vacances|acheter|dépenser).{0,60}\d|"
+                r"(want|plan|planning|möchte|will|würde gern|wett|möcht|voglio|vorrei|veux|voudrais).{0,30}\d.{0,40}(spend|buy|ausgeben|usgäh|kaufen|chaufe|spendere|comprare|dépenser|acheter)|"
+                r"when (can|could|will) i (afford|buy|go|do)|wann kann ich|wann chan i|quando potr|quand pourr|"
+                r"(enough|genug|gnueg|gnue|abbastanza|sufficienti|assez|sufficient)\b.{0,30}\b(money|geld|gäld|stutz|soldi|argent|savings?)?.{0,20}\b(for|to|für|um|zum|per|pour)\b|"
+                r"(reicht|langt|länge).{0,20}(mein|mis|mini|das|s)? ?(geld|gäld|erspart\w*|gspaart\w*).{0,20}(für|um|zum)|(bastano|basteranno) .{0,15}soldi|"
+                r"(me|nous) le permettre|les moyens", re.I), ["afford_plan"]),
+    (re.compile(r"(remove|cancel|delete|stop|change|edit|lösch|stopp|änder|annull|cancell|elimin|modific|supprim|annul|modifi|aufheb|kündig).{0,40}(standing order|dauerauftr|dauerufträg|daueruftrag|ordine permanente|ordini permanenti|ordre permanent|ordres permanents)|"
+                r"(standing order|dauerauftr|dauerufträg|daueruftrag|ordine permanente|ordini permanenti|ordre permanent|ordres permanents).{0,40}(remove|cancel|delete|stop|change|lösch|änder|annull|cancell|elimin|supprim|annul|aufheb|kündig)", re.I), ["standing_orders_manage"]),
+    (re.compile(r"unterhalt|alimente|alimenti\b|child support|mantenimento|pension alimentaire|contribution d'entretien|kinderzahlung|"
+                r"(pa(y|id|ys)|sent|arrived?).{0,25}\bmaintenance\b|\bmaintenance (payment|money)", re.I), ["child_support_status"]),
+    (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|tagesgenau|jede[nm] tag|jede tag|giornalier\w*|ogni giorno|quotidien\w*|chaque jour)", re.I), ["daily_balance"]),
+    (re.compile(r"steuer|\btax(es|ation)?\b|tax return|\b(le|delle|sulle|di|per le|alle) tasse\b|\bimpost[ae]\b|dichiarazione dei redditi|impôts?|déclaration d'impôt", re.I), ["tax_dossier", "tax_set_aside"]),
+    (re.compile(r"hypothek|mortgage|ipoteca|ipoteche|hypothèque|saron", re.I), ["mortgage_interest_paid", "mortgage_maturities", "saron_scenario", "saron_rate_history"]),
     # single, unambiguous intents (found failing in the final reference run) → forced
-    (re.compile(r"(house|haus)\w* saving|sparkonto haus|repair|reparatur|riparazion", re.I), ["house_reserve_check"]),
-    (re.compile(r"(eating|going) out.*(per|a|each) month|pro monat.*(ausgehen|restaurant)|(ausgehen|restaurant).*pro monat", re.I), ["eating_out_per_month"]),
-    (re.compile(r"fixed costs?.*(income|einkommen)|fixkosten|costi fissi|frais fixes", re.I), ["fixed_costs_vs_income"]),
-    (re.compile(r"save (chf )?\d+|where could i save|wo (könnte|kann) ich .*sparen|dove (potrei|posso) risparmiare", re.I), ["saving_candidates"]),
-    (re.compile(r"(subscription|abo)\w*.*(more expensive|teurer|rincar|plus cher)|(more expensive|teurer|rincar|plus cher).*(subscription|abo)", re.I), ["subscription_price_changes"]),
+    (re.compile(r"(house|haus|hus)\w* sav|sparkonto haus|hauskonto|repair|reparatur|riparazion|réparation", re.I), ["house_reserve_check"]),
+    (re.compile(r"(eating|going) out.*(per|a|each) month|pro monat.*(ausgehen|ausgang|usgang|restaurant|auswärts)|(ausgehen|ausgang|usgang|restaurant|auswärts essen).*pro monat|"
+                r"(mangiare fuori|ristorant\w*|uscite).*(al|ogni|per) mese|(al|ogni|per) mese.*(mangiare fuori|ristorant)|(restaurants?|sorties?|sortir).*par mois|par mois.*(restaurants?|sorties?)", re.I), ["eating_out_per_month"]),
+    (re.compile(r"fixed costs?.*(income|einkommen)|fixkoste|costi fissi|spese fisse|frais fixes|charges fixes", re.I), ["fixed_costs_vs_income"]),
+    (re.compile(r"save (chf )?\d+|where could i save|wo (könnte|kann|chönnt|cha) (ich|i) .*spar|dove (potrei|posso) risparmiare|où (pourrais|puis)-je (économiser|épargner)|"
+                r"(risparmiare|économiser|sparen|spare) (chf )?\d+", re.I), ["saving_candidates"]),
+    (re.compile(r"(subscription|abo|abbonament|abonnement)\w*.*(more expensive|pricier|increase|went up|gone up|rose|risen|teurer|tüürer|türer|aufgeschlagen|rincar|aumentat|più car|plus cher|augment)|"
+                r"(more expensive|pricier|teurer|tüürer|türer|aufgeschlagen|rincar|aumentat|più car|plus cher|augment).*(subscription|abo|abbonament|abonnement)", re.I), ["subscription_price_changes"]),
     (re.compile(r"(answer|antwort|rispond|répond).*(offer|angebot|offerta|offre)|(offer|angebot|offerta|offre).*(by|until|bis|entro|avant|deadline|frist|scadenza)\s+\d{1,2}", re.I), ["mortgage_maturities"]),
     (re.compile(r"\b(19\d\d|20(0\d|1\d|2[0-2]))\b.{0,40}|.{0,60}\b(19\d\d|20(0\d|1\d|2[0-2]))\b", re.I), ["aggregate_bookings"]),  # before the data starts
-    (re.compile(r"credit ?card|kreditkarte|carta di credito|carte de crédit|debit ?card", re.I), ["card_spending"]),
-    (re.compile(r"salary|paycheck|payday|get paid|lohn\b|gehalt|stipendio|salaire", re.I), ["next_salary"]),
+    (re.compile(r"credit ?card|kreditkarte|kreditcharte|carta di credito|carte de crédit|carte bancaire|debit ?card|\b(visa|mastercard|amex)\b", re.I), ["card_spending"]),
+    (re.compile(_SALARY, re.I), ["next_salary"]),
     (re.compile(r"(balance|saldo|kontostand|solde).{0,40}(future|next|coming|end of|in \d+|forecast|will)|(forecast|predict|prognos|prevision|prévision|vorhersage)", re.I), ["liquidity_forecast"]),
-    (re.compile(r"am i saving|saving (something|anything|money)? ?over time|do i (save|put aside)|how am i doing|analysis of my finances|financial (situation|health|overview)|overview of my|spare ich|überblick|wie stehe ich|risparmio qualcosa|come sto|panoramica|est-ce que j'?épargne|aperçu", re.I), ["financial_overview"]),
-    (re.compile(r"(make|do|send)\b.{0,15}\bpayments?|pay (my |the )?bills|zahlung(en)? (machen|erfassen|ausführen)|rechnungen (zahlen|bezahlen)|fare (dei |i )?pagament|pagare (le )?fatture|faire (des )?paiements|payer (mes )?factures", re.I), ["payments_overview"]),
-    (re.compile(r"\b(targets?|goals?|ziele?|sparziel|obiettiv\w*|objectifs?)\b", re.I), ["savings_goals_status"]),
+    (re.compile(r"am i saving|saving (something|anything|money)? ?over time|do i (save|put aside)|how am i doing|analysis of my finances|financial (situation|health|overview)|overview of my|spare ich|spar i|überblick|wie stehe ich|wie stahn i|risparmio qualcosa|come sto|panoramica|est-ce que j'?épargne|aperçu|où en suis-je", re.I), ["financial_overview"]),
+    (re.compile(r"(make|do|send)\b.{0,15}\bpayments?|pay (my |the )?bills|zahlung(en)? (machen|erfassen|ausführen)|rechnungen (zahlen|bezahlen)|rächnige (zahle|bezahle)|fare (dei |i )?pagament|pagare (le )?fatture|faire (des )?paiements|payer (mes )?factures", re.I), ["payments_overview"]),
+    (re.compile(r"\b(targets?|goals?|ziele?|sparziel\w*|obiettiv\w*|objectifs?)\b", re.I), ["savings_goals_status"]),
     (re.compile(r"saron.*(rate|zins|tasso|taux).*(year|jahr|anni|ans)|interest rate of my saron", re.I), ["saron_rate_history"]),
+    # multilingual intents without a dedicated hint before (offered, not forced: several tools)
+    (re.compile(r"net worth|total (assets|wealth|balance)|how much (money )?do i have (in total|altogether|overall)|all my (money|accounts)|"
+                r"vermögen|wie ?vie?l+ (gäld |geld )?(habe|hab|han|hani|hend|händ)( ich| i| mir)? (insgesamt|total|im ganzen?|alles zusammen|zäme|alles)|gesamtsaldo|"
+                r"quant[oi] (denaro |soldi )?(ho|abbiamo) in (totale|tutto)|patrimonio|saldo (totale|complessivo)|tutti i (miei )?conti|"
+                r"combien (d'argent )?(ai-je|j'ai|est-ce que j'ai|avons-nous) (au total|en tout)|patrimoine|fortune|solde total|tous mes comptes", re.I), ["get_accounts", "financial_overview"]),
+    (re.compile(r"\bwidget|dashboard|tableau de bord|cruscotto|kachel", re.I), ["create_widget"]),
+    (re.compile(_SALARY + r".{0,40}(arrived|come in|come|received|paid|here|yet|already|angekommen|eingegangen|gekommen|cho|ko|da|scho|schon|arrivat\w*|arriv\w*|entrat\w*|reçu|versé|tombé|déjà|già)|"
+                r"(arrived|received|angekommen|eingegangen|arrivato|reçu|versé).{0,30}" + _SALARY, re.I), ["next_salary", "liquidity_forecast"]),
+    (re.compile(r"how long would my (savings|money) last|if i (lost|lose) my job|wie lange (würde|würden|reicht|reichen) (mein|meine|mis|mini)? ?(erspart\w*|ersparnis\w*|geld|gäld|gspaart\w*|reserve\w*)|"
+                r"wenn (ich|i) (meinen |min |mi )?(job|stelle|arbeit|stell) verl\w*|wie lang (würd|wür|reicht|langt) (mis|mini|mein)|"
+                r"quanto (dureranno|durerebbero|durano|basterebbero) i (miei )?(risparmi|soldi)|se perdessi il (lavoro|posto)|"
+                r"combien de temps (dureraient|tiendraient|durent|tiendront) mes (économies|réserves)|si je perdais mon (emploi|travail|job)", re.I), ["savings_runway"]),
+    (re.compile(r"(abos?|abonnements?|abbonament\w*|subscriptions?)\b", re.I), ["subscriptions_overview", "subscription_price_changes"]),
+    (re.compile(r"(how much|what|wie ?viel|wie ?vill?|was|quanto|cosa|combien|qu'?est-ce que|qu'ai-je|que).{0,40}" + _SPENT + "|" + _SPENT + r".{0,30}(last|letzt\w*|letscht\w*|scorso|scorsa|dernier|dernière|im |in |a |en )", re.I),
+     ["spending_by_category", "aggregate_bookings"]),
 ]
+# hints that are too broad to overrule the router's scope label on their own (a year, «goals», «forecast», the
+# generic spending words): they add tools but never turn an off-topic or private question into a banking one
+WEAK_HINTS = {i for i, (rx, _) in enumerate(ROUTE_HINTS) if rx.pattern.startswith((r"\b(19\d\d", r"\b(targets?", r"(balance|saldo|kontostand", r"(abos?|abonnements?", r"(how much|wie ?viel"))}
+# several tools offered, the model chooses: never forced even when only one of them exists
+SOFT_HINTS = {i for i, (_, names) in enumerate(ROUTE_HINTS) if names == ["create_widget"]}
+
+
+def forced_hint(question: str) -> str | None:
+    """The first single-tool ROUTE_HINT that matches (the more specific hint wins), as in route_tools."""
+    for rx, names in ROUTE_HINTS:
+        if len(names) == 1 and names[0] in TOOL_DEFS and rx.search(question or ""):
+            return names[0]
+    return None
+
+
+def hinted_tools(question: str, strong_only: bool = False) -> list[str]:
+    """Tools of every ROUTE_HINT that matches the question (strong_only: without the broad WEAK_HINTS)."""
+    out = []
+    for i, (rx, names) in enumerate(ROUTE_HINTS):
+        if strong_only and i in WEAK_HINTS:
+            continue
+        if rx.search(question or ""):
+            out += [n for n in names if n in TOOL_DEFS]
+    return list(dict.fromkeys(out))
 
 
 def _year_in(q: str, default: int) -> int:
@@ -119,20 +181,24 @@ ROUTE_ACTIONS = {
 }
 
 
-FOLLOW_UP = re.compile(r"^\W*(and|und|e|et|also|auch|anche|aussi|what about|und was|e per|et pour|ok|okay|yes|ja|sì|si|oui|no|nein|non|"
-                       r"i meant|i mean|ich meinte|ich meine|intendevo|volevo dire|je voulais dire|je veux dire)\b|"
+FOLLOW_UP = re.compile(r"^\W*(and|und|u|e|et|also|auch|ou|o|anche|aussi|what about|how about|und was|und wie|was ist mit|was isch mit|und was isch mit|wie wär'?s mit|"
+                       r"e per|e invece|e riguardo|e a|e nel|e in|che mi dici di|et pour|et en|et le|et la|qu'en est-il|et qu'en est-il|"
+                       r"ok|okay|yes|ja|jo|jä|gärn|sì|si|oui|no|nein|nei|nöd|non|"
+                       r"i meant|i mean|ich meinte|ich meine|i ha gmeint|i mein|intendevo|volevo dire|je voulais dire|je veux dire)\b|"
                        r"\b(the first|the second|the last|that one|this one|the same|it|that|those|them|der erste|die erste|das erste|den ersten|"
-                       r"diese[nrs]?|davon|il primo|la prima|quello|quella|questo|le premier|la première|celui|celle|ça)\b", re.I)
+                       r"der gleiche|die gleiche|das gleiche|dasselbe|derselbe|dieselbe|de erscht|di erscht|s erschte|dä erscht|de letscht|säb|sälb|sälbe|"
+                       r"diese[nrs]?|davon|devo|il primo|la prima|l'ultimo|l'ultima|lo stesso|la stessa|quello|quella|questo|questa|"
+                       r"le premier|la première|le dernier|la dernière|le même|la même|celui-ci|celui|celle|ça|cela)\b", re.I)
 
 
 async def route_tools(question: str, prevs: list[dict], is_refine: bool, history: tuple | list[dict] = (), *,
                       has_attachment: bool = False) -> tuple[str, list[str], str | None]:
     picked: list[str] = []
     forced = None
-    for rx, names in ROUTE_HINTS:
+    for i, (rx, names) in enumerate(ROUTE_HINTS):
         if rx.search(question):
             hit = [n for n in names if n in TOOL_DEFS]
-            if hit and len(names) == 1 and not is_refine and not forced:   # the first, more specific hint wins
+            if hit and len(names) == 1 and not is_refine and not forced and i not in SOFT_HINTS:   # the first, more specific hint wins
                 forced = hit[0]
             picked += hit
     if is_refine or (prevs and (len(question.split()) <= 7 or FOLLOW_UP.search(question))):
@@ -167,11 +233,11 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
         action = route.get("action") if isinstance(route, dict) else None
         names = route.get("tools") if isinstance(route, dict) else None
         if not isinstance(action, str) or action not in ROUTE_ACTIONS:
-            return "unverified", [], None
+            return "unverified", [], forced
         if action == "allow" and not isinstance(names, list):
-            return "unverified", [], None
+            return "unverified", [], forced
     except (OpenAIError, ValueError, IndexError):
-        return "unverified", [], None
+        return "unverified", [], forced
     if action == "clarify" and forced and not has_attachment and set(picked) == {forced}:
         return "allow", [forced], forced
     if action in ("clarify", "document") and has_attachment:
@@ -179,7 +245,7 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
     if action == "clarify" and prevs and len(question.split()) <= 7 and FOLLOW_UP.search(question):
         action, names = "allow", []   # the stored banking result can resolve a short reference such as «the first one»
     if action != "allow":
-        return action, [], None
+        return action, [], forced
     picked += [n for n in names[:4] if isinstance(n, str) and n in TOOL_DEFS]
     return action, list(dict.fromkeys(picked[:6] + CORE_TOOLS)), forced
 
