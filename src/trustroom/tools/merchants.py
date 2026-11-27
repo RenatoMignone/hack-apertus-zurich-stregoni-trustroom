@@ -126,7 +126,12 @@ def card_spending(led: Ledger, a: dict):
          "spec": {"type": "table", "title": f"{kind.capitalize()} card {f} – {t}", "currency": "CHF",
                   "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "text", "label": ""}, {"key": "category", "label": "Category"},
                               {"key": "amount", "label": "Amount", "format": "currency"}], "rows": rows,
-                  "footnote": "Card purchases one by one (the monthly card bill on the account is not counted twice)."}}]
+                  "footnote": "Card purchases one by one (the monthly card bill on the account is not counted twice).",
+                  # the purchases behind each figure of the verdict (figure links in the answer)
+                  "evidence": [{"label": "Card purchases", "value": A._chf(tot), "booking_ids": A._ids(out)[:400]},
+                               *({"label": c, "value": A._chf(v), "booking_ids": A._ids([e for e in out if e.category == c])[:400]} for c, v in top),
+                               *([{"label": "Returns credited back", "value": A._chf(back_c), "booking_ids": A._ids(back)},
+                                  {"label": "Net card spending", "value": A._chf(tot - back_c), "booking_ids": A._ids(es)[:400]}] if back else [])]}}]
 
 
 def next_salary(led: Ledger, a: dict):

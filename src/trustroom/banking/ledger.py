@@ -39,6 +39,7 @@ class Entry:
     type: str
     category: str
     own_transfer: bool
+    statement: str = ""     # card purchases: the card statement (STMT-YYYY-MM) they were settled with
 
     def brief(self) -> dict:
         return {"id": self.id, "date": self.date, "amount": self.amount, "text": self.text[:70],
@@ -129,9 +130,10 @@ async def load(token: str, today: str | None = None) -> Ledger:
                "counterparty_name": t.get("merchant_name") or "", "booking_text": "Kreditkarte " + t["merchant_text"]}
         # A card purchase counts on the day it was made (transaction_date), as on the card statement. The card
         # booking_date is 1-3 days later, so purchases at a month end would otherwise land in the next month.
-        entries.append(Entry(t["card_transaction_id"], [settle] if settle else [], t.get("transaction_date") or t["booking_date"],
+        # link IDs: the card purchase itself (so a figure opens the purchases it is made of) and the settlement booking
+        entries.append(Entry(t["card_transaction_id"], [t["card_transaction_id"]] + ([settle] if settle else []), t.get("transaction_date") or t["booking_date"],
                              round(-float(t["amount_chf"]), 2), "Kreditkarte " + t["merchant_text"],
-                             t.get("merchant_name") or "", card_id, "credit_card", categorize(row), False))
+                             t.get("merchant_name") or "", card_id, "credit_card", categorize(row), False, t.get("statement_id") or ""))
     entries.sort(key=lambda e: (e.date, e.id))
     day = dt.date.fromisoformat(today) if today else dt.date.today()
     return Ledger(day, customer, accounts, entries, upcoming.get("items", []), standing.get("items", []),
