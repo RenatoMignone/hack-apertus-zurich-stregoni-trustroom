@@ -408,10 +408,10 @@
   .sov-m { overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 560px) { .sov-m { display: none; } .welcome h1 { font-size: 24px; line-height: 30px; } .welcome { padding-top: var(--s2); } }
 
-  /* layout: one centred column before results; then chat 34 % · results 66 % */
+  /* layout: one centred column before results; then chat and results side by side, split exactly in the middle */
   .chat-col { position: relative; }
   .chat-bar { display: none; }
-  body.wide .layout { display: grid; grid-template-columns: minmax(340px, 34%) minmax(0, 1fr); }
+  body.wide .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   body.wide:not(.has-results) .layout { display: flex; }
   body.wide:not(.has-results) .results-col { display: none; }
   body.wide:not(.has-results) .chat-col { border-right: 0; background: var(--bg); }
@@ -428,10 +428,25 @@
   body.chat-collapsed .chat-col > :not(.chat-bar) { display: none; }
   body.wide.has-results.chat-collapsed .chat-bar { flex-direction: column; justify-content: flex-start; padding: var(--s3) 0; border-bottom: 0; height: 100%; }
   body.chat-collapsed .chat-bar-t { display: none; }
-  body.chat-collapsed .rail-btn { flex-direction: column; height: auto; width: 40px; padding: var(--s2) 0; gap: var(--s2); }
-  body.chat-collapsed .rail-btn .rail-l { writing-mode: vertical-rl; transform: rotate(180deg); }
-  body.chat-collapsed .rail-btn .chev { transform: translateX(-4px) scaleX(-1); transform-origin: 14px 12px; }
+  body.chat-collapsed .chat-bar .rail-btn { flex-direction: column; height: auto; width: 40px; padding: var(--s2) 0; gap: var(--s2); }
+  body.chat-collapsed .chat-bar .rail-btn .rail-l { writing-mode: vertical-rl; transform: rotate(180deg); }
+  body.chat-collapsed .chat-bar .rail-btn .chev { transform: translateX(-4px) scaleX(-1); transform-origin: 14px 12px; }
   body.wide .results-col { padding: var(--s6) var(--s8) var(--s8); }
+  /* results column: a bar with «Hide results» above the scrolling results (mirror of the chat bar) */
+  .results-wrap, .results-bar { display: none; }
+  body.wide.has-results .results-wrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  body.wide.has-results .results-wrap > .results-col { flex: 1; min-height: 0; }
+  body.wide.has-results .results-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) var(--s5) var(--s2) var(--s3); border-bottom: 1px solid var(--line); flex: none; }
+  /* results collapsed: the results become a 56 px rail on the right, the chat takes the full width */
+  body.wide.has-results.results-collapsed .layout { grid-template-columns: minmax(0, 1fr) 56px; }
+  body.results-collapsed .results-wrap > .results-col { display: none; }
+  body.wide.has-results.results-collapsed .results-bar { flex-direction: column; justify-content: flex-start; padding: var(--s3) 0; border-bottom: 0; height: 100%; }
+  body.results-collapsed .results-bar .chat-bar-t { display: none; }
+  body.results-collapsed .results-bar .rail-btn { flex-direction: column; height: auto; width: 40px; padding: var(--s2) 0; gap: var(--s2); }
+  body.results-collapsed .results-bar .rail-btn .rail-l { writing-mode: vertical-rl; transform: rotate(180deg); }
+  body.results-collapsed .results-bar .rail-btn .chev { transform: translateX(4px) scaleX(-1); transform-origin: 10px 12px; }
+  body.wide.has-results.results-collapsed .scroll { padding: var(--s6) max(var(--s4), calc((100% - 820px) / 2)); }
+  body.wide.has-results.results-collapsed .composer { padding: var(--s3) max(var(--s3), calc((100% - 820px) / 2)) var(--s2); }
   /* focus mode (Expand, when the iframe may not go fullscreen): secondary chrome away */
   body.focus-mode .composer .hint, body.focus-mode .welcome .barry-fact, body.focus-mode .chat-bar-t { display: none; }
   body.focus-mode header.top { height: 40px; }
@@ -514,7 +529,7 @@
   .welcome .barry-fact { text-align: center; margin: var(--s2) auto var(--s3); border-top: 0; padding-top: 0; max-width: 70ch; font-size: 13px; }
 
   @media (max-width: 1040px) {
-    body.wide .layout { grid-template-columns: minmax(320px, 36%) minmax(0, 1fr); }
+    body.wide .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     body.wide .results-col { padding: var(--s5) var(--s5) var(--s8); }
     .card.hero { padding: var(--s5) var(--s5) var(--s4); }
   }
@@ -595,7 +610,16 @@
         <div class="hint" id="hint">Hold the mic, or Space in an empty box, to talk.</div>
       </div>
     </section>
-    <section class="results-col" id="results" aria-label="Results"></section>
+    <div class="results-wrap" id="resultsWrap">
+      <div class="results-bar" id="resultsBar">
+        <button class="rail-btn" id="resultsRailBtn" type="button" aria-expanded="true" aria-controls="results" title="Hide the results so the conversation uses the full width">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/><path class="chev" d="M9 10l2 2-2 2"/></svg>
+          <span class="rail-l">Hide results</span>
+        </button>
+        <span class="chat-bar-t">Results</span>
+      </div>
+      <section class="results-col" id="results" aria-label="Results"></section>
+    </div>
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
@@ -1766,8 +1790,9 @@ function renderAll() {
   // no results yet → one wide, centred conversation; results → chat + results side by side
   const has = turns.some((t) => t.blocks?.length);
   document.body.classList.toggle("has-results", has);
-  if (!has) document.body.classList.remove("chat-collapsed");
+  if (!has) document.body.classList.remove("chat-collapsed", "results-collapsed");
   syncRail();
+  syncResultsRail();
   turns.forEach((t, i) => renderTurn(t, i));
   if (busy) conv.append(typingBubble());
 }
@@ -1782,8 +1807,27 @@ function syncRail() {
 }
 $("railBtn").addEventListener("click", () => {
   document.body.classList.toggle("chat-collapsed");
+  document.body.classList.remove("results-collapsed");   // never both folded
   renderAll();   // charts re-measure their new width
   if (!document.body.classList.contains("chat-collapsed")) scrollToEnd(); else $("railBtn").focus();
+});
+
+// «Hide results»: the mirror of «Hide chat»: the results fold into a slim rail on the right, the chat uses the full width
+function syncResultsRail() {
+  const c = document.body.classList.contains("results-collapsed");
+  const b = $("resultsRailBtn");
+  b.setAttribute("aria-expanded", c ? "false" : "true");
+  b.title = c ? "Show the results again" : "Hide the results so the conversation uses the full width";
+  b.querySelector(".rail-l").textContent = c ? "Show results" : "Hide results";
+}
+function setResultsCollapsed(on) {
+  document.body.classList.toggle("results-collapsed", on);
+  if (on) document.body.classList.remove("chat-collapsed");   // never both folded
+  renderAll();   // charts re-measure their new width
+}
+$("resultsRailBtn").addEventListener("click", () => {
+  setResultsCollapsed(!document.body.classList.contains("results-collapsed"));
+  if (document.body.classList.contains("results-collapsed")) { $("resultsRailBtn").focus(); scrollToEnd(); }
 });
 
 // «Expand»: real fullscreen when the host iframe allows it, otherwise a focus mode inside the iframe. Esc leaves both.
@@ -1831,6 +1875,7 @@ function renderTurn(t, i) {
     const lede = heroLede(t.reply);
     blocks.forEach((b, k) => renderBlock(b, grid, k === 0 ? { hero: true, lede: b.kind === "kpi" ? null : lede } : {}));
     el.append(h("div", { class: "see-results" }, h("button", { class: "link", type: "button", text: `${blocks.length} result${blocks.length === 1 ? "" : "s"} on the right →`, onclick: () => {
+      if (document.body.classList.contains("results-collapsed")) { setResultsCollapsed(false); return; }   // folded: open the results first
       group.scrollIntoView({ behavior: "smooth", block: "start" });
       group.classList.add("flash"); setTimeout(() => group.classList.remove("flash"), 1200);
     } })));
