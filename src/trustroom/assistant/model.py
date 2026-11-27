@@ -10,9 +10,13 @@ from openai import AsyncOpenAI, OpenAIError
 from . import guardrails as G
 
 
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://127.0.0.1:18020/v1")
-LLM_API_KEY = os.getenv("LLM_API_KEY", "none")
-LLM_NAME = os.getenv("LLM_NAME", "trustroom")
+# Default = Apertus 8B on the CSCS / Keera gateway (what main and the jury use). The key must come from src/trustroom/.env.
+LLM_BASE_URL = os.getenv("LLM_BASE_URL") or "https://gateway.keera.ch/api/v1"
+LLM_API_KEY = os.getenv("LLM_API_KEY") or "none"
+LLM_NAME = os.getenv("LLM_NAME") or "apertus-v1-5-8b"
+if LLM_API_KEY == "none" and "keera" in LLM_BASE_URL:
+    print("!! LLM_API_KEY is missing: copy src/trustroom/.env.example to src/trustroom/.env and paste the team's Keera key. "
+          "Without it every answer fails.", flush=True)
 llm = AsyncOpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY, timeout=90)
 
 LANG_NAME = {"de": "German", "en": "English", "it": "Italian", "fr": "French"}

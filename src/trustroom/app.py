@@ -27,7 +27,9 @@ app.include_router(support.router)
 
 @app.get("/api/health")
 async def health() -> dict:
-    return {"ok": True, "model": LLM_NAME, "llm": LLM_BASE_URL}
+    from trustroom.assistant.model import LLM_API_KEY
+    key = LLM_API_KEY not in ("", "none")
+    return {"ok": key, "model": LLM_NAME, "llm": LLM_BASE_URL, "api_key_set": key}
 
 
 @app.get("/")
