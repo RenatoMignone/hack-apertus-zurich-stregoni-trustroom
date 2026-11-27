@@ -149,11 +149,25 @@ def query_terms(question: str) -> list[str]:
     return list(dict.fromkeys(terms))
 
 
+SUMMARY_Q = re.compile(r"summar|sum up|overview of (this|the) (document|offer|contract)|what is this (document|offer)|zusammenfass|worum geht|"
+                       r"riassum|di cosa si tratta|résum|de quoi s'agit", re.I)
+
+
 def passages(text: str, question: str, k: int = 5, limit: int = 2200) -> list[dict]:
     """The k segments that best match the question (BM25-style: rare terms weigh more, long segments a little less)."""
     segs = segments(text)
     if not segs:
         return []
+    if SUMMARY_Q.search(question or ""):
+        # «summarise this offer»: the document's key facts (the first segments that carry an amount or a date), in order
+        key = [dict(s, score=1.0, i=i) for i, s in enumerate(segs) if re.search(r"\d", s["text"])]
+        out, size = [], 0
+        for s in key:
+            if size + len(s["text"]) > limit or len(out) >= max(k, 8):
+                break
+            out.append(s)
+            size += len(s["text"])
+        return out
     terms = query_terms(question)
     docs = [(s["section"] + " " + (s["header"] or "") + " " + s["text"]).lower() for s in segs]
     n = len(docs)

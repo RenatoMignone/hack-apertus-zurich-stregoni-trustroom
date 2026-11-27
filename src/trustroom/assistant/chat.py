@@ -128,6 +128,9 @@ def _pay_parts(text: str) -> tuple[str | None, float | None]:
     return name, amt
 
 
+# the customer's existing mortgage or contract (renewal offer, tranche, instalment contract) is described, not promoted
+EXISTING_CREDIT = re.compile(r"mortgage|hypothek|tranche|renewal|verlängerung|ipoteca|rinnovo|hypothèque|renouvellement|"
+                             r"your (existing|current) (loan|contract)|instalment contract|ratenvertrag", re.I)
 LOAN_ASK = re.compile(r"\b(loan|credit|kredit|darlehen|prestito|finanziamento|prêt|crédit)\b", re.I)
 PAY_VERB = re.compile(r"\b(pay|zahl\w*|bezahl\w*|begleich\w*|paga\w*|salda\w*|paye\w*|régle\w*)\b", re.I)
 BILL_WORD = re.compile(r"\b(bills?|invoices?|rechnung\w*|fattur\w*|bollett\w*|factures?|qr)\b", re.I)
@@ -283,7 +286,8 @@ async def chat_turn(req: ChatRequest) -> dict:
         chosen = list(dict.fromkeys((["read_document"] if att else []) + hinted + CORE_TOOLS))
     if (action == "payment" or PAY_VERB.search(last_user)) and not att and BILL_WORD.search(last_user) and (open_ := await open_bills_answer(token, req.context, cid, conv, lang, last_user, t0)):
         return open_
-    if action == "payment" and att and (bill := await bill_payment(token, req.context, cid, conv, scope_reply(action, lang), last_user, t0)):
+    if att and PAY_VERB.search(last_user) and action in ("payment", "unsafe", "clarify", "off_topic", "private", "advisor") \
+            and (bill := await bill_payment(token, req.context, cid, conv, scope_reply(action, lang), last_user, t0)):
         return bill
     if action != "allow":
         decision = scope_reply(action, lang)
@@ -490,7 +494,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     if reply.strip() and not re.search(r"\b(loan|credit|kredit|leasing|lease|mortgage|hypothek|prestito|credito|ipoteca|prêt|crédit|hypoth)", last_user, re.I):
         # never promote credit: drop sentences suggesting borrowing or «alternative funding»
         sents = re.split(r"(?<=[.!?])\s+", reply)
-        keep = [x for x in sents if not NO_CREDIT.search(x)]
+        keep = [x for x in sents if not NO_CREDIT.search(x) or EXISTING_CREDIT.search(x)]
         if keep and len(keep) < len(sents):
             reply = " ".join(keep)
     seen, uniq = set(), []
