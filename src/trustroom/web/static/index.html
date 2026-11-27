@@ -1314,6 +1314,8 @@ function scrollToEnd(targetResults) {
 
 async function ask(question) {
   question = String(question || "").trim();
+  // an attachment alone is a question too: «what is this document and what does it mean for me?»
+  if (!question && attachments.length) question = "What is in this document, and what does it mean for my finances?";
   if (!question || busy) return;
   if (uploading) return toast("Wait until the attachments are ready.");
   busy = true;
@@ -1366,7 +1368,7 @@ function takeRefine() {
 // ---------------------------------------------------------------- 8. composer + push-to-talk
 const q = $("question");
 function autosize() { if (!q.value) { q.style.height = ""; return; } q.style.height = "auto"; q.style.height = Math.min(120, q.scrollHeight) + "px"; }
-function updateSend() { $("sendBtn").disabled = busy || uploading || !q.value.trim(); }
+function updateSend() { $("sendBtn").disabled = busy || uploading || (!q.value.trim() && !attachments.length); }
 q.addEventListener("input", () => { autosize(); updateSend(); });
 q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(q.value); } });
 $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask(q.value); });
@@ -1391,6 +1393,7 @@ function renderAttach() {
     chip.append("📎 ", name, a.truncated ? " · text limit reached" : " · text ready", x);
     return chip;
   }));
+  updateSend();
 }
 $("clipBtn").addEventListener("click", () => { if (!uploading) $("fileIn").click(); });
 $("fileIn").addEventListener("change", async () => {
