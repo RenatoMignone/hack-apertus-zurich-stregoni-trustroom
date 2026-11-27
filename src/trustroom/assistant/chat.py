@@ -31,8 +31,13 @@ from .refinement import (
 from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
 
 
-NO_CREDIT = re.compile(r"funding options|financing|finance it|take (out )?a loan|personal loan|borrow|credit (line|card limit)|overdraft|"
-                       r"kredit aufnehmen|finanzierung|privatkredit|ausleihen|finanziament|prestito|prendere in prestito|financement|emprunt", re.I)
+# sentences that SUGGEST new credit are dropped; describing the customer's existing contract («the financing costs
+# CHF 172.20 in interest», section «Finanzierung») is not a suggestion and stays
+_SUGGEST = r"(consider|could|might|option|options|new|apply|take|get|use|look into|erwägen|könnten|neue[nr]?|beantragen|aufnehmen|considera|potrebbe|nuov[oa]|envisager|pourriez|nouveau)"
+NO_CREDIT = re.compile(r"funding options|finance it|take (out )?a loan|personal loan|borrow|credit (line|card limit)|overdraft|"
+                       + _SUGGEST + r".{0,25}(financing|finanzierung|finanziament\w*|financement|loan|kredit|prestito|crédit)|"
+                       r"(financing|finanzierung|finanziament\w*|financement) (option|möglichkeit|opzion|possibilit)\w*|"
+                       r"kredit aufnehmen|privatkredit|ausleihen|prendere in prestito|emprunt", re.I)
 DONE_CLAIM = re.compile(r"\b(has|have|was|were) been (removed|deleted|cancell?ed|stopped|changed|executed|paid|transferred|sent|booked)|"
                         r"\bI (have |'ve )?(removed|deleted|cancell?ed|stopped|executed|paid|transferred|sent)\b|is no longer active|"
                         r"wurde (gelöscht|storniert|ausgeführt|bezahlt|überwiesen)|ist (gelöscht|storniert)|habe .{0,20}(gelöscht|bezahlt|überwiesen)|"

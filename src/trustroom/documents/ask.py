@@ -62,8 +62,8 @@ TEMPLATE_Q = {
                        r"salary|income|earn|lohn|gehalt|einkommen|stipendio|salaire|revenu|afford|leisten|share of",
     "reminder": r"mean|bedeut|signif|instal|ratenzahl|monatsrat|\brate|pay|zahl|pag|inkasso|collection|consequen|folgen|"
                 r"conseguen|conséquen|afford|enough|reicht|\brent\b|miete|this month|diesen monat|help|hilfe|aiuto|aide",
-    "instalment_contract": r"owe|left|remain|still|noch|rest|paid off|abbezahlt|early|vorzeitig|instal|\brate|how many|wie viele|"
-                           r"quant[ei] rat|end|ende|fine|fin\b|interest|zins|repay|zurückzahl|rimbors|rembours",
+    "instalment_contract": r"owe|left|remain|still|noch|\brest\b|paid off|abbezahlt|early|vorzeitig|instal|\brate|how many|wie viele|"
+                           r"quant[ei] rat|\bend\b|\bende\b|\bfine\b|fin\b|repay|zurückzahl|rimbors|rembours",   # interest cost, rate: asked from the contract text
     "renewal_offer": r"cheap|günstig|economic|conveni|option|variant|compare|vergleich|confront|compar|risk|risiko|rischi|risque|"
                      r"answer|reply|respond|deadline|antwort|reagier|rispond|répond|pay back|repay|zurückzahl|which|welche|quale|quelle|saron|fix",
     "interest_statement": r"interest|zins|debit|belast|tax|steuer|tass|impôt|match|correct|stimmt|corrett|exact",
