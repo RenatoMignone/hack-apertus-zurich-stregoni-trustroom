@@ -509,6 +509,7 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any l
     (re.compile(r"save (chf )?\d+|where could i save|wo (könnte|kann) ich .*sparen|dove (potrei|posso) risparmiare", re.I), ["saving_candidates"]),
     (re.compile(r"(subscription|abo)\w*.*(more expensive|teurer|rincar|plus cher)|(more expensive|teurer|rincar|plus cher).*(subscription|abo)", re.I), ["subscription_price_changes"]),
     (re.compile(r"(answer|antwort|rispond|répond).*(offer|angebot|offerta|offre)|(offer|angebot|offerta|offre).*(15\.? ?dec|15\.? ?dez|15 dic)", re.I), ["mortgage_maturities"]),
+    (re.compile(r"\b(targets?|goals?|ziele?|sparziel|obiettiv\w*|objectifs?)\b", re.I), ["savings_goals_status"]),
     (re.compile(r"saron.*(rate|zins|tasso|taux).*(year|jahr|anni|ans)|interest rate of my saron", re.I), ["saron_rate_history"]),
 ]
 
@@ -609,7 +610,7 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     msgs = [{"role": "system", "content": system_prompt(led, req.context) + refine_context(prevs, is_refine)
              + (f"\nThe customer means the category '{cat_hint}': pass category='{cat_hint}'." if cat_hint else "")
              + f"\nAnswer in {LANG_NAME[lang]}."}, *req.messages[-12:]]   # language enforced per turn (last system line)
-    sources = [m.get("content", "") for m in req.messages if m.get("role") == "user"]
+    sources = [m.get("content", "") for m in req.messages if m.get("role") in ("user", "assistant")]  # earlier answers were already checked
     blocks: list[dict] = []
     made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
     reply = ""  # if the model keeps calling tools until MAX_ROUNDS, the wording is asked for below without tools
