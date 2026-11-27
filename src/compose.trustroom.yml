@@ -1,0 +1,29 @@
+# Our TrustRoom next to ti&m's containers, in the same docker network (nothing in starter/ is changed).
+#   cd starter && docker compose -f docker-compose.yml -f ../src/compose.trustroom.yml up -d --build trustroom banking-frontend
+# Model: LLM_BASE_URL/LLM_NAME/LLM_API_KEY from src/trustroom/.env (CSCS gateway = «in the bank»; dev: our GPU via SSH tunnel on the host).
+services:
+  trustroom:
+    build:
+      context: ../src
+      dockerfile: Dockerfile.trustroom
+    image: stregoni-trustroom
+    ports:
+      - "3001:3001"
+    environment:
+      BANKING_API_URL: "http://banking-api:8000/api"
+      OCR_URL: "http://ocr:8002"
+      STT_URL: "http://host.docker.internal:18030/transcribe"
+    env_file:
+      - path: ../src/trustroom/.env
+        required: false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../src/trustroom/data:/data             # conversations, goals… (SQLite), survives rebuilds
+      - ../src/trustroom:/app/trustroom          # dev: live code, reloaded on change
+    command: ["uvicorn", "trustroom.app:app", "--host", "0.0.0.0", "--port", "3001", "--reload", "--reload-dir", "/app/trustroom"]
+    depends_on:
+      - banking-api
+  banking-frontend:
+    environment:
+      TRUSTROOM_URL: "http://localhost:3001"
