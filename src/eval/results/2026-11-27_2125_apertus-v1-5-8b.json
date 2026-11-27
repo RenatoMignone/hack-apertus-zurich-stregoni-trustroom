@@ -1,0 +1,140 @@
+[
+ {
+  "id": "lukas_pension_partner",
+  "persona": "lukas",
+  "question": "Is my partner Sara covered by my pension fund if something happens to me?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «38534.40»": true,
+   "mentions «not automatically|only if|nur wenn|reported|registered|gemeldet»": true
+  },
+  "reply": "Not automatically. The pension fund certificate shows a partner’s pension of CHF 38'534.40 per year, but Sara Keller only receives it if the life partnership was reported in writing to the fund during your lifetime and the regulations’ conditions are met (e.g. at least 5 years of uninterrupted cohabitation or a common child). The certificate states that no such report has been filed. Without an entitlement, the retirement savings (CHF 118'920.55 today) are paid out as a death capital according to the order of beneficiaries.",
+  "blocks": [
+   "table:Pension fund certificate"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.5,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "lukas_refine_chart",
+  "persona": "lukas",
+  "question": "As a bar chart, and compare with the same months in 2025.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true
+  },
+  "reply": "From 1 January to 27.11.2026 you spent CHF 11'694.40 on eating out and going out (218 payments); in the same period last year (1 January to 27.11.2025) CHF 12'316.02 (221 payments): CHF 621.62 less (−5 %). Over the last 6 full months (May 2026 to October 2026) you spent on average CHF 1'206.66 per month on eating out and going out (CHF 7'239.95 in total). Highest: July 2026 with CHF 1'986.20; lowest: June 2026 with CHF 673.68. This month so far (to 27.11.2026): CHF 734.13.",
+  "blocks": [
+   "chart:Eating out and going out per month",
+   "table:Eating out by type (average per month)"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 5.7,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "lukas_pension_partner",
+  "persona": "lukas",
+  "question": "Is my partner Sara covered by my pension fund if something happens to me?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «38534.40»": true,
+   "mentions «not automatically|only if|nur wenn|reported|registered|gemeldet»": true
+  },
+  "reply": "Not automatically. The pension fund certificate shows a partner’s pension of CHF 38'534.40 per year, but Sara Keller only receives it if the life partnership was reported in writing to the fund during your lifetime and the regulations’ conditions are met (e.g. at least 5 years of uninterrupted cohabitation or a common child). The certificate states that no such report has been filed. Without an entitlement, the retirement savings (CHF 118'920.55 today) are paid out as a death capital according to the order of beneficiaries.",
+  "blocks": [
+   "table:Pension fund certificate"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.5,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "lukas_refine_chart",
+  "persona": "lukas",
+  "question": "As a bar chart, and compare with the same months in 2025.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true
+  },
+  "reply": "From 1 January to 27.11.2026 you spent CHF 11'694.40 on eating out and going out (218 payments); in the same period last year (1 January to 27.11.2025) CHF 12'316.02 (221 payments): CHF 621.62 less (−5 %). Over the last 6 full months (May 2026 to October 2026) you spent on average CHF 1'206.66 per month on eating out and going out (CHF 7'239.95 in total). Highest: July 2026 with CHF 1'986.20; lowest: June 2026 with CHF 673.68. This month so far (to 27.11.2026): CHF 734.13.",
+  "blocks": [
+   "chart:Eating out and going out per month",
+   "table:Eating out by type (average per month)"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 5.1,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "lukas_pension_partner",
+  "persona": "lukas",
+  "question": "Is my partner Sara covered by my pension fund if something happens to me?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «38534.40»": true,
+   "mentions «not automatically|only if|nur wenn|reported|registered|gemeldet»": true
+  },
+  "reply": "Not automatically. The pension fund certificate shows a partner’s pension of CHF 38'534.40 per year, but Sara Keller only receives it if the life partnership was reported in writing to the fund during your lifetime and the regulations’ conditions are met (e.g. at least 5 years of uninterrupted cohabitation or a common child). The certificate states that no such report has been filed. Without an entitlement, the retirement savings (CHF 118'920.55 today) are paid out as a death capital according to the order of beneficiaries.",
+  "blocks": [
+   "table:Pension fund certificate"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.3,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "lukas_refine_chart",
+  "persona": "lukas",
+  "question": "As a bar chart, and compare with the same months in 2025.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true
+  },
+  "reply": "From 1 January to 27.11.2026 you spent CHF 11'694.40 on eating out and going out (218 payments); in the same period last year (1 January to 27.11.2025) CHF 12'316.02 (221 payments): CHF 621.62 less (−5 %). Over the last 6 full months (May 2026 to October 2026) you spent on average CHF 1'206.66 per month on eating out and going out (CHF 7'239.95 in total). Highest: July 2026 with CHF 1'986.20; lowest: June 2026 with CHF 673.68. This month so far (to 27.11.2026): CHF 734.13.",
+  "blocks": [
+   "chart:Eating out and going out per month",
+   "table:Eating out by type (average per month)"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 5.2,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ }
+]

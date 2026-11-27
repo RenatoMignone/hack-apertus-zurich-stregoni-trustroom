@@ -262,9 +262,24 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         return res, blocks
     if name == "get_upcoming_payments":
         f, t = a.get("date_from") or today.isoformat(), a.get("date_to") or (today + dt.timedelta(days=30)).isoformat()
+        from trustroom.assistant.periods import month_words
+        words = [w.lower() for w in re.findall(r"[\wäöüéèàç&'.+-]{3,}", str(a.get("q") or ""))]
+        mw = month_words(f, t) if a.get("date_from") else []   # «the premium for January 2027» is due in December: its description names the month
+
+        def _hit(u, any_date=False):
+            txt = f"{u['payee_name']} {u.get('description') or ''}".lower()
+            if words and not any(w in txt for w in words):
+                return False
+            if a.get("account_id") and u["debit_account_id"] != a["account_id"]:
+                return False
+            return any_date or f <= u["due_date"] <= t or any(m in txt for m in mw)
+        sel_u = [u for u in led.upcoming if _hit(u)]
+        if not sel_u and words:   # the payee named, nothing in that window: the next scheduled ones of that payee
+            sel_u = [u for u in led.upcoming if _hit(u, True) and u["due_date"] >= today.isoformat()][:3]
+            if sel_u:
+                f, t = min(u["due_date"] for u in sel_u), max(u["due_date"] for u in sel_u)
         it = [{"due_date": u["due_date"], "payee": u["payee_name"], "amount": float(u.get("amount_chf") or u["amount"]),
-               "type": u["type"], "description": (u.get("description") or "")[:80]} for u in led.upcoming
-              if f <= u["due_date"] <= t and (not a.get("account_id") or u["debit_account_id"] == a["account_id"])]
+               "type": u["type"], "description": (u.get("description") or "")[:80]} for u in sel_u]
         if a.get("min_amount"):
             it = [x for x in it if x["amount"] >= float(a["min_amount"])]
         it.sort(key=lambda x: x["due_date"])
@@ -277,8 +292,9 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                             {"key": "amount", "label": "CHF", "format": "currency"}],
                                 "rows": [{"due_date": x["due_date"], "payee": x["payee"], "amount": x["amount"]} for x in it],
                                 "footnote": "Scheduled in your e-banking: standing orders, eBills, direct debits and QR bills."}})
-        verdict = (f"{len(it)} payments are due from {f} to {t}: CHF {tot:,.2f} in total. ".replace(",", "'")
-                   + "; ".join(f"{x['due_date']} {x['payee']} CHF {x['amount']:,.2f}".replace(",", "'") for x in it[:12]) + ".")
+        verdict = ((f"Scheduled in your e-banking for «{a.get('q')}»: " if words else f"{len(it)} payments are due from {f} to {t}: CHF {tot:,.2f} in total. ".replace(",", "'"))
+                   + "; ".join(f"{x['due_date']} {x['payee']} CHF {x['amount']:,.2f}".replace(",", "'")
+                               + (f" ({x['description']})" if words and x.get("description") else "") for x in it[:12]) + ".")
         return {"verdict": verdict, "count": len(it), "total": tot, "payments": it[:20]}, blocks
     if name == "get_standing_orders":
         return {"standing_orders": [{"payee": s["payee_name"], "amount": s["amount"], "frequency": s["frequency"],

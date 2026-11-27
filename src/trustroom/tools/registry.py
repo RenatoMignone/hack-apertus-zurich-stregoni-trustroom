@@ -67,6 +67,7 @@ for module_name in PLUGIN_MODULES:
 
 TOOL_DEFS["get_upcoming_payments"]["parameters"].pop("required", None)  # defaults to the next 30 days
 TOOL_DEFS["get_upcoming_payments"]["parameters"]["properties"]["min_amount"] = {"type": "number", "description": "only payments of at least this CHF amount"}
+TOOL_DEFS["get_upcoming_payments"]["parameters"]["properties"]["q"] = {"type": "string", "description": "payee or keyword, e.g. «KPT», «leasing», «premium»"}
 TOOL_DEFS["create_widget"]["description"] = (
     "Preview a chart (pie, bar, line, histogram) or dashboard widget from a read-only data tool; the customer saves it separately. "
     "Use aggregate_bookings for histograms of individual transactions by amount range. "

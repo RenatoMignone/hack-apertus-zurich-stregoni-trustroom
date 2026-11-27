@@ -1,0 +1,24 @@
+[
+ {
+  "id": "lukas_refine_chart",
+  "persona": "lukas",
+  "question": "As a bar chart, and compare with the same months in 2025.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true
+  },
+  "reply": "Restaurant & Ausgang – 2025 vs 2026  \nBar chart showing monthly spend (CHF)\n\n2025  \n- May: 485.49  \n- Jun: 737.90  \n- Jul: 847.96  \n- Aug: 990.90  \n- Sep: 1'957.31  \n- Oct: 661.67  \n- Nov: 1'005.13  \n- Dec: 1'094.92\n\n2026 (to 27.11.2026)  \n- May: 704.65  \n- Jun: 661.68  \n- Jul: 2'127.34  \n- Aug: 1'135.92  \n- Sep: 1'231.17  \n- Oct: 958.40\n\nKey takeaway: 2025 September was the highest month (CHF 1'957.31), while 2026 July is the peak so far (CHF 2'127.34).",
+  "blocks": [
+   "chart:Restaurant & Ausgang – 2025 vs 2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 8.0,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ }
+]

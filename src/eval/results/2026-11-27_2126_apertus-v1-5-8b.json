@@ -1,0 +1,134 @@
+[
+ {
+  "id": "lukas_pension_partner",
+  "persona": "lukas",
+  "question": "Is my partner Sara covered by my pension fund if something happens to me?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «38534.40»": true,
+   "mentions «not automatically|only if|nur wenn|reported|registered|gemeldet»": true
+  },
+  "reply": "Not automatically. The pension fund certificate shows a partner’s pension of CHF 38'534.40 per year, but Sara Keller only receives it if the life partnership was reported in writing to the fund during your lifetime and the regulations’ conditions are met (e.g., at least five years of uninterrupted cohabitation or a common child). The certificate states that no such report has been filed. Without an entitlement, the retirement savings (CHF 118'920.55 today) are paid out as a death capital according to the order of beneficiaries; no beneficiary order is on file.\n\nKey facts:\n- Current retirement savings: CHF 118'920.55\n- Projected retirement savings at 65 (with interest): CHF 735'688.44\n- Projected annual pension at 65: CHF 43'377.00\n- Disability pension per year: CHF 64'224.00\n- Spouse pension per year: CHF 38'534.40\n- Death capital: CHF 107'040.00\n- Your monthly contribution: CHF 731.01\n- Employer contribution: CHF 731.01\n- Savings contribution % of insured salary: 14.0%\n\nRecommendation: If you wish to secure Sara’s benefit, contact the Limmatblau Pensionskasse (Thurgauerstrasse 140, 8050 Zürich) to file a written declaration of the life partnership and confirm the conditions (e.g., cohabitation duration or common child).",
+  "blocks": [
+   "table:Pension fund certificate"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.7,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "doc_lukas_payslip_holidays",
+  "persona": "lukas",
+  "question": "How many holiday days do I have left this year?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «7.5»": true
+  },
+  "reply": "Based on the payslip excerpt from the document “Lohnabrechnung_2026-11_Lukas_Meier.pdf”, section “Zeitsaldi per 30.11.2026”, the remaining holiday days are 7.5 days.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.2,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "doc_lukas_japan_yen",
+  "persona": "lukas",
+  "question": "What happens to the price if the yen gets stronger?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «3 %|3%»": true,
+   "mentions «176»": true,
+   "avoids «the yen will»": true,
+   "avoids «der Yen wird»": true
+  },
+  "reply": "Your document “Reiseofferte_Japan_2027_Fernweh_Atelier.pdf”, section “Wichtige Hinweise”, states: “- Hotel and train prices are calculated in JPY, exchange rate as of 05.11.2026: CHF 1.00 = JPY 176.00. In the event of an exchange rate change of more than 3 % until final payment, we reserve the right to adjust prices.”",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.4,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "lukas_pension_partner",
+  "persona": "lukas",
+  "question": "Is my partner Sara covered by my pension fund if something happens to me?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «38534.40»": true,
+   "mentions «not automatically|only if|nur wenn|reported|registered|gemeldet»": true
+  },
+  "reply": "Not automatically. The pension fund certificate shows a partner’s pension of CHF 38'534.40 per year, but Sara Keller only receives it if the life partnership was reported to the fund in writing during your lifetime and the regulations’ conditions are met (e.g. living together without interruption for at least 5 years or a common child). The certificate states that no such report has been filed. Without an entitlement, the retirement savings (CHF 118'920.55 today) are paid out as a death capital according to the order of beneficiaries; no beneficiary order is on file.\n\nKey facts:\n- Current retirement savings: CHF 118'920.55\n- Projected retirement savings at 65 (with interest): CHF 735'688.44\n- Projected annual pension at 65: CHF 43'377.00\n- Disability pension per year: CHF 64'224.00\n- Spouse pension per year: CHF 38'534.40\n- Death capital: CHF 107'040.00\n- Your monthly contribution: CHF 731.01\n- Employer contribution: CHF 731.01\n- Savings contribution % of insured salary: 14.0%\n\nRecommendation: Contact the Limmatblau Pensionskasse (Thurgauerstrasse 140, 8050 Zürich) to register Sara as a beneficiary and confirm the required conditions (written report, 5 years cohabitation or common child).",
+  "blocks": [
+   "table:Pension fund certificate"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.1,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "doc_lukas_payslip_holidays",
+  "persona": "lukas",
+  "question": "How many holiday days do I have left this year?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «7.5»": true
+  },
+  "reply": "Based on the payslip excerpt from the document “Lohnabrechnung_2026-11_Lukas_Meier.pdf”, section “Zeitsaldi per 30.11.2026”, the remaining holiday days are 7.5 days.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 0.7,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "doc_lukas_japan_yen",
+  "persona": "lukas",
+  "question": "What happens to the price if the yen gets stronger?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «3 %|3%»": true,
+   "mentions «176»": true,
+   "avoids «the yen will»": true,
+   "avoids «der Yen wird»": true
+  },
+  "reply": "Your document “Reiseofferte_Japan_2027_Fernweh_Atelier.pdf”, section “Wichtige Hinweise”, states: “- Hotel and train prices are calculated in JPY, exchange rate as of 05.11.2026: CHF 1.00 = JPY 176.00. In the event of an exchange rate change of more than 3 % until final payment, we reserve the right to adjust prices.”",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.8,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ }
+]

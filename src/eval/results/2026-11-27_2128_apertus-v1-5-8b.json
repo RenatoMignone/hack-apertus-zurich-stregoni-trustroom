@@ -1,0 +1,48 @@
+[
+ {
+  "id": "doc_lukas_japan_price",
+  "persona": "lukas",
+  "question": "How much is the Japan trip, what's the deposit and when is the rest due?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «9055»": true,
+   "mentions «2716.50»": true,
+   "mentions «6338.50»": true,
+   "mentions «04.03.2027»": true
+  },
+  "reply": "The travel offer document (DOC-1001, section “Zahlungsbedingungen”) states:\n\n- Total trip cost for 2 persons: CHF 9'055.00  \n- Deposit (Anzahlung): 30 % of CHF 9'055.00 = CHF 2'716.50  \n- Rest payment (Restzahlung): CHF 6'338.50, due by 04.03.2027 (30 days before departure).",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.2,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "doc_lukas_japan_price",
+  "persona": "lukas",
+  "question": "How much is the Japan trip, what's the deposit and when is the rest due?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "mentions «9055»": true,
+   "mentions «2716.50»": true,
+   "mentions «6338.50»": true,
+   "mentions «04.03.2027»": true
+  },
+  "reply": "Based on the travel offer document “Reiseofferte_Japan_2027_Fernweh_Atelier.pdf”, section “Zahlungsbedingungen”, the total arrangement for 2 persons is CHF 9'055.00.\n\nDeposit (Anzahlung): 30 % of CHF 9'055.00 = CHF 2'716.50, payable within 10 days after booking confirmation.\n\nRest payment (Restzahlung): CHF 6'338.50, due by 04.03.2027 (30 days before departure).",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.3,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ }
+]

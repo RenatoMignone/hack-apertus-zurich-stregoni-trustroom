@@ -209,6 +209,80 @@ async def evidence(req: EvidenceRequest) -> dict:
             "statements": [{"card": c, "statement": st, "path": f"/cards?card={c}&statement={st}"} for c, st in statements]}
 
 
+_NUM = r"(\d[\d'’]*(?:[.,]\d+)?)"
+BUFFER_RX = re.compile(r"(buffer|puffer|reserve|réserve|riserva|cuscinetto|coussin|notgroschen|notfall\w*|emergency|emergenza|urgence|polster|sicherheit)"
+                       r".{0,40}?" + _NUM + r"|" + _NUM + r"\s*(?:chf|fr\.?|franken|franchi|francs)?.{0,40}?"
+                       r"(buffer|puffer|reserve|réserve|riserva|cuscinetto|coussin|notgroschen|notfall\w*|emergency|emergenza|urgence|polster|sicherheit)", re.I)
+INSTAL_RX = re.compile(r"(\d{1,2})\s*(instal+ments?|monthly (?:payments|rates)|raten|rate\b|rata|mensualités|mensualites|versements|tranches|monatsraten)", re.I)
+HALF_RX = re.compile(r"(pays?|paid|zahlt|übernimmt|paga|paie|prend)\b.{0,20}\b(half|die hälfte|d'hälfti|halb|metà|la moitié)|"
+                     r"\b(half|hälfte|hälfti|metà|moitié)\b.{0,30}\b(pays?|zahlt|übernimmt|paga|paie)", re.I)
+
+
+FUTURE_RX = re.compile(r"\b(next|upcoming|coming|nächste\w*|kommende\w*|nächscht\w*|prossim\w*|prochain\w*)\b.{0,30}"
+                       r"(rate|instal+ment|premium|prämie|praemie|payment|zahlung|rechnung|bill|rata|premio|pagamento|fattura|prime|paiement|facture|mensualité|échéance)", re.I)
+_MONTH_WORDS = {w for n in periods.MONTHS.values() for w in n.split("|")}
+
+
+def upcoming_terms(question: str, led) -> str:
+    """Words of the question that name a payee of a scheduled payment («KPT», «leasing»), else ''."""
+    texts = [f"{u.get('payee_name') or ''} {u.get('description') or ''}".lower() for u in (led.upcoming or [])]
+    words = [w for w in re.findall(r"[a-zäöüéèàç]{3,}", question.lower())
+             if w not in _MONTH_WORDS and w not in STOP_UPCOMING and any(w in t for t in texts)]
+    return " ".join(dict.fromkeys(words))
+
+
+STOP_UPCOMING = {"the", "and", "for", "how", "much", "when", "what", "will", "next", "rate", "rates", "premium", "payment", "payments", "bill",
+                 "die", "der", "das", "und", "für", "wie", "viel", "wann", "nächste", "rate", "prämie", "zahlung", "rechnung", "meine", "mein",
+                 "il", "la", "per", "quando", "quanto", "prossima", "rata", "premio", "pagamento", "mia", "mio", "les", "pour", "quand", "combien",
+                 "prochaine", "prime", "paiement", "facture", "mon", "est", "ist", "sera", "will", "my", "be", "con", "von", "vom", "zum", "ich",
+                 "januar", "february", "monat", "month", "mois", "mese", "year", "jahr", "anno", "année", "zahle", "bezahlen", "pay", "paid", "due",
+                 "fällig", "scadenza", "échéance", "auto", "kasse"}
+BIGGEST_RX = re.compile(r"\b(?:biggest|largest|highest|top|grösst\w*|größt\w*|höchst\w*|grööscht\w*|maggior\w*|più (?:grandi|alte|grosse)|plus (?:grosses|grandes|grands|importantes)|principales)\s+"
+                        r"(\d{1,2})?\s*(?:single\s+)?(?:expenses|payments|spendings?|purchases|ausgaben|zahlungen|uusgabe|usgabe|spese|uscite|pagamenti|dépenses|paiements|achats)\b|"
+                        r"\b(\d{1,2})\s+(?:biggest|largest|highest|grösste\w*|größte\w*|höchste\w*|maggiori|plus grosses|plus grandes)\b", re.I)
+EXCLUDE_RX = re.compile(r"(?:excluding|except|without|apart from|ohne|ausser|außer|abgesehen von|escluso|esclusa|tranne|senza|hors|sauf|excepté|à part)\s+(?:the\s+|die\s+|den\s+|l'|il\s+|la\s+|le\s+|les\s+)?([\w'’ -]{2,30}?)(?:[?.!,]|$)", re.I)
+
+
+def param_followup(question: str, prev: dict) -> tuple[str, dict] | None:
+    """A follow-up that only changes one argument of the previous computation: the same tool, that argument changed."""
+    tool, args = prev.get("tool"), dict(prev.get("args") or {})
+    props = (TOOL_DEFS.get(tool, {}).get("parameters") or {}).get("properties", {})
+    if not props:
+        return None
+    if "buffer" in props and (m := BUFFER_RX.search(question)):
+        val = float(re.sub(r"[’']", "", (m.group(2) or m.group(3))).replace(",", "."))
+        if val > 0:
+            return tool, {**args, "buffer": val}
+    if "instalments" in props and (m := INSTAL_RX.search(question)) and int(m.group(1)) > 1:
+        return tool, {**args, "instalments": int(m.group(1))}
+    if "amount" in props and args.get("amount") and HALF_RX.search(question):
+        return tool, {**args, "amount": round(float(args["amount"]) / 2, 2), "what": f"your half of {args.get('what') or 'it'}"}
+    return None
+
+
+def compare_run(led, name, args: dict, res: dict, bl: list, question: str, is_refine: bool = False):
+    """«X in Q3 vs Q3 last year» on a tool that takes one period: the same tool once more on the reference period
+    (resolved in code), both results side by side, so the model never compares a year-to-date figure instead."""
+    props = (TOOL_DEFS.get(name, {}).get("parameters") or {}).get("properties", {})
+    if is_refine or "error" in res or "date_from" not in props or "compare_from" in props or name == "create_widget":
+        return res, bl
+    cmp = periods.compare(question, led.today)
+    if not cmp or (args.get("date_from"), args.get("date_to")) != cmp[0]:
+        return res, bl
+    try:
+        res2, bl2 = run_tool(led, name, {**args, "date_from": cmp[1][0], "date_to": cmp[1][1]})
+    except Exception:
+        return res, bl
+    if "error" in res2:
+        return res, bl
+    v1, v2 = res.get("verdict"), res2.get("verdict")
+    out = {"period_1": {"date_from": cmp[0][0], "date_to": cmp[0][1], **res}, "period_2": {"date_from": cmp[1][0], "date_to": cmp[1][1], **res2},
+           "note": "A comparison of the two periods: give the figure of each period with its dates."}
+    if isinstance(v1, str) and isinstance(v2, str):
+        out["verdict"] = f"{cmp[0][0]} to {cmp[0][1]}: {v1} Reference period {cmp[1][0]} to {cmp[1][1]}: {v2}"
+    return out, bl + bl2
+
+
 def run_tool(led, name, args):
     """Run a tool and remember its raw result for the figure links of this turn."""
     res, bl = _run_tool(led, name, args)
@@ -362,6 +436,8 @@ async def chat_turn(req: ChatRequest) -> dict:
     cat_hint = refine_category(last_user, strict=not is_refine)
     msgs = [{"role": "system", "content": system_prompt(led, req.context) + G.redact(refine_context(prevs, is_refine))
              + (f"\nThe customer means the category '{cat_hint}': pass category='{cat_hint}'." if cat_hint else "")
+             + (f"\nThe period the customer named is {per_sys[0]} to {per_sys[1]} (already resolved in code; the tools use exactly these dates): "
+                "never ask the customer for the period." if (per_sys := (None if is_refine else periods.resolve(last_user, led.today))) else "")
              + f"\nAnswer in {LANG_NAME[lang]}."}, *history, {"role": "user", "content": last_user}]
     sources = [last_user, *(m["content"] for m in history)]
     bank_verdicts: list[str] = []
@@ -407,6 +483,27 @@ async def chat_turn(req: ChatRequest) -> dict:
             args0 = periods.fill(TOOL_DEFS[p0["tool"]]["parameters"], {**(p0.get("args") or {})}, last_user, led.today)
             pre, followup = [(p0["tool"], {**args0, "min_amount": float(re.sub(r"[’']", "", thr.group(1)))})], True
             pick_item = True
+    future = bool(asked and asked[0] > led.today.isoformat())
+    if not att and not pre and not is_refine and (FUTURE_RX.search(last_user) or future) and (qw := upcoming_terms(last_user, led)):
+        # «the KPT premium for January 2027», «my next leasing rate»: the scheduled payments of that payee, from code
+        pre, followup, pick_item = [("get_upcoming_payments", {"q": qw, **({"date_from": asked[0], "date_to": asked[1]} if future else {})})], True, True
+    if not att and not pre and not is_refine and asked and periods.season_in(last_user) and "find_bookings" in TOOL_DEFS:
+        # «was hani im Summer für Ferie usgä?»: a season is a complete period, so the search runs at once instead of asking back
+        from trustroom.tools.search import CATEGORY_WORDS
+        if (cw := next((m.group(0) for rx in CATEGORY_WORDS if (m := re.search(rx, last_user, re.I))), None)):
+            pre, followup = [("find_bookings", {"q": cw, "date_from": asked[0], "date_to": asked[1]})], True
+    if not att and not pre and not is_refine and (big := BIGGEST_RX.search(last_user)) and "find_bookings" in TOOL_DEFS:
+        # «my biggest 5 expenses between … excluding rent»: the single largest payments of the period named, from code
+        per_b = periods.resolve(last_user, led.today)
+        ex = EXCLUDE_RX.search(last_user)
+        nb = int(big.group(1) or big.group(2) or 5) if (big.group(1) or big.group(2) or "").isdigit() else 5
+        bargs = {"q": "", "direction": "out", "largest": nb, **({"date_from": per_b[0], "date_to": per_b[1]} if per_b else {}),
+                 **({"exclude": ex.group(1).strip(" ?.!,")} if ex else {})}
+        pre, followup, pick_item = [("find_bookings", bargs)], True, True
+    if not att and not pre and prevs and not is_refine and (changed := param_followup(last_user, prevs[0])):
+        # «and if I keep 10k as a buffer?», «and in 12 instalments?», «if Sara pays half?»: the same tool with the changed
+        # argument, computed in code (the model never does that arithmetic)
+        pre, followup, pick_item = [changed], True, True
     if not att and not pre and prevs and not is_refine and len(last_user.split()) <= 7 and FOLLOW_UP.search(last_user):
         per = periods.resolve(last_user, led.today)
         p0 = prevs[0]
@@ -503,6 +600,10 @@ async def chat_turn(req: ChatRequest) -> dict:
                         args = prepare_widget_args(args, last_user, led.today, previous)
                     elif not is_refine:
                         args = periods.fill(TOOL_DEFS[c.function.name]["parameters"], args, last_user, led.today)
+                        if c.function.name == "afford_plan":   # buffer / instalments only when the customer said them, read in code
+                            args = {k: v for k, v in args.items() if k not in ("buffer", "instalments")}
+                            if (said_p := param_followup(last_user, {"tool": "afford_plan", "args": {}})):
+                                args = {**args, **{k: v for k, v in said_p[1].items() if k in ("buffer", "instalments")}}
                         per = periods.resolve(last_user, led.today) if c.function.name == "monthly_spending_chart" else None
                         if per and per[0][:7] == per[1][:7]:   # «how much did I spend last month»: that one month (not in the schema)
                             args = {**args, "date_from": per[0], "date_to": per[1]}
@@ -512,7 +613,14 @@ async def chat_turn(req: ChatRequest) -> dict:
                             amt = f"{float(args['amount']):.2f}".rstrip("0").rstrip(".")
                             if not any(x.split(".")[0] == amt.split(".")[0] for x in said):
                                 args = {k: v for k, v in args.items() if k != "amount"}
+                    if (c.function.name in ("find_bookings", "purchases_at", "search_bookings") and not is_refine and "get_upcoming_payments" in TOOL_DEFS
+                            and (args.get("q") or args.get("merchant")) and FUTURE_RX.search(last_user)
+                            or (c.function.name in ("find_bookings", "purchases_at") and asked and asked[0] > led.today.isoformat())):
+                        # «the KPT premium for January 2027», «my next leasing rate»: scheduled payments, not past bookings
+                        args = {"q": args.get("q") or args.get("merchant") or "", **({"date_from": asked[0], "date_to": asked[1]} if asked and asked[0] > led.today.isoformat() else {})}
+                        c.function.name = "get_upcoming_payments"
                     res, bl = run_tool(led, c.function.name, {**args, "_question": last_user} if c.function.name == "afford_plan" else args)
+                    res, bl = compare_run(led, c.function.name, args, res, bl, last_user, is_refine)
             except (ValueError, TypeError, KeyError):
                 res, bl = {"error": "The tool could not process those arguments."}, []
             for b in bl:
@@ -560,6 +668,18 @@ async def chat_turn(req: ChatRequest) -> dict:
                 reply = v
                 code_text = True
                 break
+    ran = [(str(a.get("date_from")), str(a.get("date_to"))) for (_n, a, _b) in made
+           if isinstance(a, dict) and a.get("date_from") and a.get("date_to")]
+    ran += [(str(a["compare_from"]), str(a["compare_to"])) for (_n, a, _b) in made if isinstance(a, dict) and a.get("compare_from") and a.get("compare_to")]
+    if (cmp_p := periods.compare(last_user, led.today)):
+        ran += [cmp_p[1]] if ran else []
+    if not code_text and ran and (off := periods.period_mismatch(reply, ran, " ".join(x for x in sources if isinstance(x, str)) + f" {led.today.isoformat()} {led.today:%d.%m.%Y} " + last_user)):
+        # the answer names a period («1 January to 27.11.2026», «October 2025») the tools did not compute: the tool's own verdict instead
+        vs = [json.loads(x).get("verdict") for x in sources if isinstance(x, str) and x.lstrip().startswith("{") and '"verdict"' in x]
+        v = next((v for v in vs if isinstance(v, str)), "")
+        if v:
+            print(f"period post-check: answer named {off!r} outside {ran}", flush=True)
+            reply, code_text = v, True
     if DONE_CLAIM.search(reply):
         # the assistant never executes anything: a sentence claiming it did is replaced by the tool's own wording
         vs = [json.loads(x).get("verdict") for x in sources if isinstance(x, str) and x.lstrip().startswith("{") and '"verdict"' in x]
