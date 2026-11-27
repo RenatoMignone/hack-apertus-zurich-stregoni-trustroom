@@ -88,7 +88,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     customer = await authenticated_customer(token)
     cid = str(customer["customer_id"])
     identity = SimpleNamespace(customer=customer, own_ibans=set())
-    last_user = G.redact(raw[:2000])
+    last_user = periods.expand_amounts(G.redact(raw[:2000]))   # «10K» → 10'000 for every later step
     saved = store.get_conversation(cid, req.conversation_id) if req.conversation_id else None
     conv = saved["id"] if saved else store.new_conversation(cid, last_user[:60])
     history = [{"role": m["role"], "content": G.redact(m["content"])[:3000]}
@@ -236,7 +236,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                         args = periods.fill(TOOL_DEFS[c.function.name]["parameters"], args, last_user, led.today)
                         if c.function.name == "afford_plan" and not att and args.get("amount") is not None:
                             # an amount the customer never said (and no document) is invented: ask for it instead
-                            said = {re.sub(r"[’', ]", "", x) for x in re.findall(r"\d[\d’', ]*(?:\.\d+)?", " ".join(m.get("content", "") for m in history if m.get("role") == "user") + " " + last_user)}
+                            said = {re.sub(r"[’', ]", "", x) for x in re.findall(r"\d[\d’', ]*(?:\.\d+)?", periods.expand_amounts(" ".join(m.get("content", "") for m in history if m.get("role") == "user")) + " " + last_user)}
                             amt = f"{float(args['amount']):.2f}".rstrip("0").rstrip(".")
                             if not any(x.split(".")[0] == amt.split(".")[0] for x in said):
                                 args = {k: v for k, v in args.items() if k != "amount"}

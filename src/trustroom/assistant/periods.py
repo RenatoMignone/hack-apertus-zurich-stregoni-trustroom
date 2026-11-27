@@ -67,3 +67,18 @@ def fill(tool_params: dict, args: dict, text: str, today: dt.date) -> dict:
     if not p:
         return args
     return {**args, "date_from": p[0], "date_to": p[1]}
+
+
+_MULT = [(r"k|tsd\.?|tausend|thousand|mila|mille|'000", 1_000), (r"m|mio\.?|mn|million|millions|millionen|milioni|mln", 1_000_000)]
+
+
+def expand_amounts(text: str) -> str:
+    """«10K», «10k CHF», «2.5 Mio», «5 mila», «3 mille», «20 Tausend» → plain numbers, in every language, before routing."""
+    def repl(m):
+        num = float(m.group(1).replace("'", "").replace("’", "").replace(",", "."))
+        unit = m.group(2).lower()
+        mult = next(v for rx, v in _MULT if re.fullmatch(rx, unit))
+        val = num * mult
+        return f"{val:,.0f}".replace(",", "'") if val == int(val) else f"{val:,.2f}".replace(",", "'")
+    return re.sub(r"(?<![\w.])(\d+(?:[.,]\d+)?)\s?(k|K|tsd\.?|Tsd\.?|tausend|Tausend|thousand|mila|mille|m|M|mio\.?|Mio\.?|mn|million|millions|Millionen|milioni|mln)(?![\w])",
+                  repl, text or "")

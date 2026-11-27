@@ -111,7 +111,8 @@ ROUTE_ACTIONS = {
 }
 
 
-FOLLOW_UP = re.compile(r"^\W*(and|und|e|et|also|auch|anche|aussi|what about|und was|e per|et pour|ok|okay|yes|ja|sì|si|oui|no|nein|non)\b|"
+FOLLOW_UP = re.compile(r"^\W*(and|und|e|et|also|auch|anche|aussi|what about|und was|e per|et pour|ok|okay|yes|ja|sì|si|oui|no|nein|non|"
+                       r"i meant|i mean|ich meinte|ich meine|intendevo|volevo dire|je voulais dire|je veux dire)\b|"
                        r"\b(the first|the second|the last|that one|this one|the same|it|that|those|them|der erste|die erste|das erste|den ersten|"
                        r"diese[nrs]?|davon|il primo|la prima|quello|quella|questo|le premier|la première|celui|celle|ça)\b", re.I)
 
