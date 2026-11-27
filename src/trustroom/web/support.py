@@ -90,13 +90,19 @@ async def transcribe(request: Request):
     if len(data) > 8 * 1024 * 1024:
         raise HTTPException(413, "Audio clip is too large.")
     files = {"audio": (up.filename or "audio.webm", data, up.content_type or "application/octet-stream")}
-    try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            r = await client.post(stt_url, files=files)
-    except httpx.TimeoutException:
-        raise HTTPException(503, "speech-to-text service timed out")
-    except httpx.HTTPError:
-        raise HTTPException(503, f"speech-to-text service unreachable at {stt_url} (is the SSH tunnel up?)")
+    # optional faster server first (e.g. a GPU Whisper), the local CPU container as fallback
+    urls = [u for u in (os.environ.get("STT_FAST_URL"), stt_url) if u]
+    r = None
+    for i, url in enumerate(urls):
+        try:
+            async with httpx.AsyncClient(timeout=8 if i < len(urls) - 1 else 60) as client:
+                r = await client.post(url, files=files)
+            if r.status_code == 200:
+                break
+        except httpx.HTTPError:
+            r = None
+    if r is None:
+        raise HTTPException(503, f"speech-to-text service unreachable at {stt_url}")
     if r.status_code != 200:
         raise HTTPException(r.status_code if r.status_code < 500 else 502, f"speech-to-text error: {r.text[:300]}")
     return r.json()
