@@ -266,7 +266,7 @@ PRE_RUN = [  # (pattern, tool, args(question, today)) — run in code, results h
      "get_loans", lambda q, t: {"lease_first": True} if re.search(r"\bleas", q, re.I) else {}),
     (re.compile(r"^(?=.*" + MORTGAGE_MONEY + r")(?=.*(" + MORTGAGE_WORD + r"|zins|amorti|ammort))(?=.*" + SUB_PERIOD + r")", re.I | re.S),
      "mortgage_payments_period", mortgage_period),
-    (re.compile(r"^(?!.*" + SUB_PERIOD + r")(?:.*(mortgage|hypothek|hypo\w*zins|ipotec|hypoth[eéè]\w*)\w*.*(interest|zins|interess|intér)|.*(interest|zins|interess|intér)\w*.*(mortgage|hypothek|ipotec|hypoth[eéè]\w*))", re.I | re.S),
+    (re.compile(r"^(?!.*" + SUB_PERIOD + r")(?:.*\bhypo\w*zins|.*(mortgage|hypothek|hypo\w*zins|ipotec|hypoth[eéè]\w*)\w*.*(interest|zins|interess|intér)|.*(interest|zins|interess|intér)\w*.*(mortgage|hypothek|ipotec|hypoth[eéè]\w*))", re.I | re.S),
      "mortgage_interest_paid", lambda q, t: {"year": _year_in(q, t.year - 1)}),
     # «how much tax have I paid (this year)?»: the tax office payments in the bookings
     (re.compile(r"^(?!.*(interest|zins|interess|intér|3a|säule|pilastro|pilier|pension|vorsorge))(?:.*"
@@ -278,6 +278,12 @@ PRE_RUN = [  # (pattern, tool, args(question, today)) — run in code, results h
     (BILL_CHOICE_RX, "open_reminders", lambda q, t: {}),
     (BILL_CHOICE_RX, "left_until_next_salary", lambda q, t: {}),
     (re.compile(r"(tranche|matur|fällig|ablauf|scaden|échéance|renew|verlänger|rinnov|renouvel)", re.I), "mortgage_maturities", lambda q, t: {}),
+    # «what is left this month after the rent?», «the money never lasts until the end of the month»: balance minus the
+    # scheduled bills (QR bills, rent, reminders) until the next salary
+    (re.compile(r"^(?=.*\b(rest\w*|rimane\w*|rimang\w*|übrig|bleibt|blibt|left|reste\w*|reicht|längt|reach|last|enough|dur\w*|bast\w*|suffi\w*)\b)"
+                r"(?=.*(this month|diesen monat|dä monet|de monet|dem monat|questo mese|ce mois|end of (the )?month|ende (des )?mon[ae]t|ände monet|"
+                r"fine (del )?mese|fin du mois|next salary|nächsten lohn|bis zum lohn|prossimo stipendio|prochain salaire))", re.I | re.S),
+     "left_until_next_salary", lambda q, t: {}),
     (re.compile(r"(unterhalt|alimente|alimänt|child support|mantenimento|pension alimentaire|(daughter|son|kid|child)\W{0,3}s?\W{0,2}support)", re.I), "child_support_status", lambda q, t: {}),
 ]
 

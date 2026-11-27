@@ -397,3 +397,63 @@ def checked_blocks(blocks: list[dict]) -> list[dict]:
             block = G.redact_block(block)
         checked.append(block)
     return checked
+
+
+# ------------------------------------------------------------------------------------------- instruction leaks
+_INSTR_LINE = re.compile(r"\b(never|always|do not|don't|must|should|suggest|propose|offer to|answer|use the|call |tool|the customer|say so)\b", re.I)
+
+
+def instruction_texts(sources: list, system: str = "") -> list[str]:
+    """Internal instructions the reply must never reproduce: every tool `note` and the instruction lines of the system prompt."""
+    out = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in ("note", "estimate_note", "instructions") and isinstance(v, str):
+                    out.append(v)
+                else:
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    for s_ in sources or []:
+        if isinstance(s_, str) and s_.lstrip().startswith("{"):
+            try:
+                walk(json.loads(s_))
+            except Exception:
+                pass
+    for line in re.split(r"\n+|(?<=[.!?])\s+", system or ""):
+        if len(line) >= 40 and _INSTR_LINE.search(line):
+            out.append(line)
+    return out
+
+
+def strip_instruction_leaks(reply: str, instructions: list[str], keep: list[str] | None = None, min_len: int = 45) -> str:
+    """Drop every sentence of the reply that copies ≥ min_len characters of an internal instruction (tool note, system
+    prompt), unless the same text is also in a customer-facing verdict (keep)."""
+    from difflib import SequenceMatcher
+    if not reply or not instructions:
+        return reply
+    low_instr = [i.lower() for i in instructions if len(i) >= min_len]
+    low_keep = [k.lower() for k in (keep or []) if k]
+
+    def leaks(sent: str) -> bool:
+        s_ = sent.lower().strip()
+        if len(s_) < min_len:
+            return False
+        for ins in low_instr:
+            m = SequenceMatcher(None, s_, ins, autojunk=False).find_longest_match(0, len(s_), 0, len(ins))
+            if m.size >= min_len:
+                frag = s_[m.a:m.a + m.size]
+                if not any(frag in k for k in low_keep):
+                    return True
+        return False
+    out_lines = []
+    for line in reply.split("\n"):
+        sents = re.split(r"(?<=[.!?])\s+", line)
+        kept = [x for x in sents if not leaks(x)]
+        if line.strip() and not kept:
+            continue
+        out_lines.append(" ".join(kept))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip()

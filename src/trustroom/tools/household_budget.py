@@ -697,7 +697,12 @@ def left_until_next_salary(led: Ledger, a: dict):
     if not nxt:
         return {"verdict": "I found no salary on your account, so I cannot tell when the next one comes. Try the balance forecast instead."}, []
     today = led.today
-    sched = sorted((u for u in led.upcoming if u["debit_account_id"] == aid and today.isoformat() <= u["due_date"] < nxt.isoformat()), key=lambda u: u["due_date"])
+    sched, seen_ = [], set()
+    for u in sorted((u for u in led.upcoming if u["debit_account_id"] == aid and today.isoformat() <= u["due_date"] < nxt.isoformat()), key=lambda u: u["due_date"]):
+        key = u.get("source_id") or (u.get("payee_name"), u.get("amount"), u.get("due_date"))
+        if key not in seen_:   # the same QR bill listed twice is paid once
+            seen_.add(key)
+            sched.append(u)
     # regular payments by card that are not scheduled in the e-banking (e.g. a monthly travel pass)
     payees = {u["payee_name"] for u in led.upcoming}
     extra = []
@@ -729,7 +734,9 @@ def left_until_next_salary(led: Ledger, a: dict):
             short = d
     missing = fc["missing_income"]
     verdict = (f"Your balance today is CHF {fmt(_chf(bal))}. Until your next salary (expected around {dmy(nxt)}, in {days} days) fixed costs of "
-               f"CHF {fmt(_chf(sched_c + extra_c))} are still due. That leaves CHF {fmt(_chf(left))} for everything else, about CHF {fmt(_chf(max(per_day, 0)))} per day.")
+               f"CHF {fmt(_chf(sched_c + extra_c))} are still due"
+               + (" (" + ", ".join(f"{u['payee_name']} CHF {fmt(float(u.get('amount_chf') or u['amount']))} on {dmy(u['due_date'])}" for u in sched[:5]) + ")" if sched else "")
+               + f". That leaves CHF {fmt(_chf(left))} for everything else, about CHF {fmt(_chf(max(per_day, 0)))} per day.")
     if short:
         from trustroom.assistant.guardrails import tight_note
         verdict += (f" Your usual day-to-day spending is CHF {fmt(_chf(daily))} per day (groceries, cash, TWINT, last 90 days). "

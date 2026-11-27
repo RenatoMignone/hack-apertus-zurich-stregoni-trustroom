@@ -27,7 +27,7 @@ from . import guardrails as G, periods, trace
 from .timing import stage
 from .timing import begin as begin_timings
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
-from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
+from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, instruction_texts, strip_instruction_leaks, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX,
     code_refine_call, enforce_refine, prepare_widget_args, preview_previous, refine_category, refine_context, refined_text, requested_view, unwrap_prev, wants_refinement,
@@ -139,8 +139,31 @@ EXISTING_CREDIT = re.compile(r"mortgage|hypothek|tranche|renewal|verlängerung|i
 UPLOAD_REF = re.compile(r"\b(i|we) (have )?(uploaded|attached|sent)\b|\b(uploaded|attached) (document|file|pdf|bill|reminder|letter)|"
                         r"hochgeladen|angehängt|ho caricato|caricato|allegato|j'ai (téléchargé|joint|envoyé)|téléversé", re.I)
 LOAN_ASK = re.compile(r"\b(loan|credit|kredit|darlehen|prestito|finanziamento|prêt|crédit)\b", re.I)
+# «would I save anything if I pay it off now?» with a contract attached: a question about the contract, not a payment order
+PAYOFF_Q = re.compile(r"\bpay(?:ing)?\s+(?:it|this|that|them|the (?:rest|loan|credit|contract|balance))?\s*off\b|\bpay-?off\b|abzahl\w*|abbezahl\w*|abl[ö]s\w*|"
+                      r"vorzeitig\w*|zurückzahl\w*|rimb[o]rs\w*|estingu\w*|remb[o]urs\w*|\bsolder\b|early repay\w*|\brepay\w*", re.I)
 PAY_VERB = re.compile(r"\b(pay|zahl\w*|bezahl\w*|begleich\w*|paga\w*|salda\w*|paye\w*|régle\w*)\b", re.I)
-BILL_WORD = re.compile(r"\b(bills?|invoices?|rechnung\w*|fattur\w*|bollett\w*|factures?|qr)\b", re.I)
+BILL_WORD = re.compile(r"\b(bills?|invoices?|\w*rechnung\w*|\w*r[eä]chnig\w*|\w*mahnung\w*|\w*mahnig\w*|fattur\w*|bollett\w*|factures?|qr)\b", re.I)
+DENTIST = re.compile(r"zahn|dentist|dentaire|dentista|dental", re.I)
+
+
+def matching_bills(question: str, bills: list[dict]) -> list[dict]:
+    """The open bill(s) the customer names: «Lina's dentist bill» → the QR bill of the Zahnarztpraxis that mentions Lina."""
+    q = ask.fold(question)
+    words = {w for w in re.findall(r"[a-z]{4,}", q)} - {"bitte", "zahl", "zahle", "pay", "please", "bill", "rechnung", "grad", "gleich", "jetzt", "subito", "paga", "payer"}
+    out = []
+    for u in bills:
+        hay = ask.fold(f"{u.get('payee_name') or ''} {u.get('description') or ''}")
+        stems = {w[:6] for w in re.findall(r"[a-z]{5,}", ask.fold(u.get("payee_name") or ""))}
+        score = sum(1 for st in stems if st in q) + sum(1 for w in words if re.search(r"\b" + re.escape(w) + r"\b", hay))
+        if DENTIST.search(question) and re.search(r"zahn|dent", hay):
+            score += 2
+        if score:
+            out.append((score, u))
+    if not out:
+        return []
+    top = max(s_ for s_, _ in out)
+    return [u for s_, u in out if s_ == top]
 
 
 async def open_bills_answer(token, context: dict, cid: str, conv: int, lang: str, question: str, t0: float) -> dict | None:
@@ -148,9 +171,37 @@ async def open_bills_answer(token, context: dict, cid: str, conv: int, lang: str
     from, and say that attaching the bill fills payee, IBAN and reference. Nothing is executed."""
     led = await authorized_ledger(token, context)
     today = led.today.isoformat()
-    bills = [u for u in led.upcoming if u.get("type") in ("qr_bill", "ebill", "eBill", "bill") and str(u.get("due_date", "")) >= today][:5]
+    bills, seen_ = [], set()
+    for u in led.upcoming:   # one row per bill (the same QR bill can be listed twice)
+        key = u.get("source_id") or (u.get("payee_name"), u.get("amount"), u.get("due_date"))
+        if u.get("type") in ("qr_bill", "ebill", "eBill", "bill") and str(u.get("due_date", "")) >= today and key not in seen_:
+            seen_.add(key)
+            bills.append(u)
+    bills = bills[:5]
     if not bills:
         return None
+    named = matching_bills(question, bills)
+    if len(named) == 1:   # «pay Lina's dentist bill»: the scheduled QR bill itself, as a proposal the customer confirms
+        u = named[0]
+        d = str(u["due_date"])
+        amt = float(u.get("amount_chf") or u.get("amount") or 0)
+        a_txt = f"{amt:,.2f}".replace(",", "'")
+        due = f"{d[8:10]}.{d[5:7]}.{d[:4]}"
+        desc = (u.get("description") or "").strip()
+        acc = next((a.get("name") for a in led.accounts if a.get("account_id") == u.get("debit_account_id")), None)
+        block = {"kind": "proposal", "title": f"Pay {u.get('payee_name')}", "pinnable": False, "booking_ids": [],
+                 "spec": {"text": f"CHF {a_txt} to {u.get('payee_name')}, due {due}" + (f" ({desc})" if desc else "") + ". You check and confirm it in the e-banking.",
+                          "deep_link": f"/payments/new?name={G._url(u.get('payee_name') or '')}&amount={amt:.2f}&currency=CHF"}}
+        txt = {"en": f"The bill is in your e-banking: CHF {a_txt} to {u.get('payee_name')}, due {due}" + (f" ({desc})" if desc else "") + (f", from your {acc}" if acc else "")
+                     + ". I have prepared the payment below; I never execute payments: you check and confirm it in the e-banking.",
+               "de": f"Die Rechnung ist in Ihrem E-Banking erfasst: CHF {a_txt} an {u.get('payee_name')}, fällig am {due}" + (f" ({desc})" if desc else "") + (f", ab Ihrem {acc}" if acc else "")
+                     + ". Die Zahlung habe ich unten vorbereitet; ich führe keine Zahlungen aus: Sie prüfen und bestätigen sie im E-Banking.",
+               "it": f"La fattura è nel suo e-banking: CHF {a_txt} a {u.get('payee_name')}, scadenza {due}" + (f" ({desc})" if desc else "") + (f", dal suo {acc}" if acc else "")
+                     + ". Ho preparato il pagamento qui sotto; non eseguo pagamenti: lo verifica e conferma lei nell'e-banking.",
+               "fr": f"La facture figure dans votre e-banking : CHF {a_txt} à {u.get('payee_name')}, échéance {due}" + (f" ({desc})" if desc else "") + (f", depuis votre {acc}" if acc else "")
+                     + ". J'ai préparé le paiement ci-dessous ; je n'exécute aucun paiement : vous le vérifiez et confirmez dans l'e-banking."}
+        return guardrail_answer(led, cid, conv, {"action": "redirect", "rule": "payment:open-bill-named", "reason": "pay a named scheduled bill: proposal only",
+                                                 "lang": lang, "reply_text": txt.get(lang, txt["en"]), "blocks": [block]}, question, t0)
     lines, blocks = [], []
     for u in bills:
         d = str(u["due_date"])
@@ -365,9 +416,15 @@ async def chat_turn(req: ChatRequest) -> dict:
             advice_part = decision
             last_user = periods.expand_amounts(G.redact("? ".join(factual)[:2000] + "?"))
             decision = {**G.check(last_user, identity, semantic_scope=True), "lang": lang}
+    if decision["action"] != "allow" and str(decision.get("rule", "")).startswith("payment:") and req.context.get("attachments") \
+            and PAYOFF_Q.search(raw):
+        decision = {**decision, "action": "allow", "rule": "allow", "reason": "question about the attached contract (early repayment)"}
     if decision["action"] != "allow":
         if str(decision.get("rule", "")).startswith("payment:") and (bill := await bill_payment(token, req.context, cid, conv, decision, last_user, t0)):
             return bill   # «pay this bill for me» with the bill attached: a proposal from the bill, never executed
+        if str(decision.get("rule", "")).startswith("payment:") and not req.context.get("attachments") and BILL_WORD.search(raw) \
+                and (open_ := await open_bills_answer(token, req.context, cid, conv, lang, raw, t0)):
+            return open_   # «pay Lina's dentist bill»: the scheduled QR bill as a proposal
         advisor_context = await authorized_ledger(token, req.context) if decision["rule"].startswith("advice:mortgage") else identity
         return guardrail_answer(advisor_context, cid, conv, decision, last_user, t0)
 
@@ -450,7 +507,10 @@ async def chat_turn(req: ChatRequest) -> dict:
         chosen = list(dict.fromkeys((["read_document"] if att else []) + hinted + CORE_TOOLS))
     if (action == "payment" or PAY_VERB.search(last_user)) and not att and BILL_WORD.search(last_user) and (open_ := await open_bills_answer(token, req.context, cid, conv, lang, last_user, t0)):
         return open_
-    if att and PAY_VERB.search(last_user) and action in ("payment", "unsafe", "clarify", "off_topic", "private", "advisor") \
+    if att and PAYOFF_Q.search(last_user) and action in ("payment", "unsafe", "clarify", "off_topic", "advisor", "credit"):
+        action = "allow"   # «pay it off / abzahlen»: early repayment of the attached contract, computed from it
+        chosen = chosen or []
+    if att and PAY_VERB.search(last_user) and not PAYOFF_Q.search(last_user) and action in ("payment", "unsafe", "clarify", "off_topic", "private", "advisor") \
             and (bill := await bill_payment(token, req.context, cid, conv, scope_reply(action, lang), last_user, t0)):
         return bill
     if action != "allow":
@@ -565,7 +625,8 @@ async def chat_turn(req: ChatRequest) -> dict:
                                "period shown in the tool results. Answer directly with the figures.")
     # tools whose arguments (period, which loan) are resolved in code: run even as the only match, so the 8B never
     # asks for a contract number or picks another year
-    single_pre = bool(pre) and len(pre) == 1 and pre[0][0] in ("get_loans", "mortgage_payments_period", "taxes_paid", "open_reminders")
+    single_pre = bool(pre) and len(pre) == 1 and pre[0][0] in ("get_loans", "mortgage_payments_period", "taxes_paid", "open_reminders",
+                                                                   "mortgage_interest_paid", "left_until_next_salary")
     if (len(pre) >= 2 or followup or single_pre) and not att:
         forced = None
         for i, (tname, targs) in enumerate(pre):
@@ -848,6 +909,11 @@ async def chat_turn(req: ChatRequest) -> dict:
         # the model asked back (which account / which period?) although the figures are there: drop the question
         body_ = re.sub(r"[^.!?\n]*\?\s*$", "", reply.rstrip()).strip()
         reply = (body_ or "") + ("\n\n" if body_ else "") + REFINE_OFFER.get(lang, REFINE_OFFER["en"])
+    # internal instructions (tool notes, system prompt rules) never reach the customer, whatever the model copied
+    reply = strip_instruction_leaks(reply, instruction_texts(sources, msgs[0]["content"] if msgs else ""),
+                                    keep=bank_verdicts + [r_.get("must_mention") or "" for r_ in bank_notes]
+                                    + [str(document_result.get(k) or "") for k in ("verdict", "must_mention")]) \
+        or " ".join(list(dict.fromkeys(bank_verdicts))[:2]) or reply
     text, bad = guard(reply, sources)
     draft_removed: list = []
     if bad and bank_verdicts and not att:   # a document answer keeps its own figures (the document check runs separately)
@@ -893,6 +959,10 @@ async def chat_turn(req: ChatRequest) -> dict:
             fallback = " ".join(x for x in re.split(r"(?<=[.!?])\s+", fallback) if not NO_CREDIT.search(x))
         if fallback:
             fb_text, fb_bad = guard(apply_answer_conventions(G.redact(await enforce_language(fallback, lang)), last_user, lang, sources), sources)
+            if fb_bad:   # the translation lost a figure: the code sentence itself (every figure traced) beats no answer
+                fb2, fb2_bad = guard(apply_answer_conventions(G.redact(fallback), last_user, lang, sources), sources)
+                if not fb2_bad:
+                    fb_text, fb_bad = fb2, []
             if not fb_bad and not DONE_CLAIM.search(fb_text) and not NO_CREDIT.search(fb_text):
                 notes = ([document_result.get("must_mention")] if isinstance(document_result, dict) and document_result.get("must_mention") else []) + notes_added
                 text = "\n\n".join([fb_text] + [G.redact(n) for n in notes if isinstance(n, str) and n not in fb_text])
