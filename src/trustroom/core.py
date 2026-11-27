@@ -55,7 +55,21 @@ def categorize(b):
         return "Sparen & Übertrag" if any(k in text for k in ("übertrag", "dauerauftrag von", "säule 3a")) else "Einkommen"
     for cat, kws in KW:
         if any(k in text for k in kws): return cat
+    for cat, kws in KW_FALLBACK:   # merchant-type words, only when no specific rule matched (keeps earlier results stable)
+        if any(k in text for k in kws): return cat
     return "Sonstiges"
+
+
+# Merchant-type words for card purchases abroad and shops without a specific rule (checked after KW).
+KW_FALLBACK = [
+    ("Restaurant & Ausgang", ["ramen", "burger", "kebap", "kebab", "taberna", "osteria", "starbucks", "shake shack", "in-n-out", "dishoom",
+                              "kantine", "xampanyet", "lido", "pathe", "pathé", "kino", "cinema", "berghain", "bistro", "brasserie", "sushi"]),
+    ("Mobilität", ["gas station", "fuel", "tankstelle", "chevron", "metro", "tram", "mvg", "tmb ", "carris", "taxi", "parking", "parkhaus"]),
+    ("Freizeit & Ferien", ["hotel", "tickets", "palace", "museum", "modern", "national park", "skipass", "sagrada", "bergoase", "airbnb", "booking.com"]),
+    ("Lebensmittel", ["market", "tesco", "albert heijn", "pingo doce", "vassilopoulos", "whole foods", "viktualienmarkt", "supermarket", "spar "]),
+    ("Shopping", ["etsy", "amazon", "aliexpress", "blacksocks", "target", "uniqlo", "jelmoli", "dussmann", "zalando", "galaxus", "digitec", "h&m", "zara"]),
+    ("Abos & Telekom", ["strava", "spotify", "netflix", "apple.com", "google"]),
+]
 
 # ---------------------------------------------------------------- tools (executed in code)
 # generic words the model adds to a search term («Zalando purchases») that never appear in booking texts

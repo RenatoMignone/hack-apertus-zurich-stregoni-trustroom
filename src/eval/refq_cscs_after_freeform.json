@@ -1,0 +1,579 @@
+[
+ {
+  "user": "lukas",
+  "q": "How much did I spend at online shops last month?",
+  "s": 1.3,
+  "reply": "Last month (October 2026) you spent CHF 962.44 at online shops across 8 purchases. The largest amounts were Zalando CHF 305.97, Interdiscount CHF 181.48 and IKEA CHF 143.41. Refunds totalled CHF 59.00.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 1.3,
+  "reply": "Yes, your rent was paid for each of the last 3 months: September (CHF 2'800.00, paid 28.08.2026); October (CHF 2'800.00, paid 28.09.2026); November (CHF 2'800.00, paid 28.10.2026). The rent for December 2026 (CHF 2'800.00) is scheduled for 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 6.1,
+  "reply": "Summary of your account balances as of 26 Nov 2026:\n\n- ACC-PRIV (Privatkonto): CHF 9'716.33  \n- ACC-TAX (Sparkonto Steuern): CHF 4'638.04  \n- ACC-RES (Sparkonto Rücklagen): CHF 6'779.02  \n- ACC-LT (Sparkonto Langfristig): CHF 37'566.29 (goal: Japan trip 2027 CHF 12'000)  \n- ACC-3A (Säule 3a): CHF 55'899.65  \n\nTotal: CHF 114'599.33\n\nYour monthly spending chart shows a total of CHF 68'946.76 over the last 6 months, averaging CHF 11'491.12 per month. The highest month was September 2026 at CHF 17'305.41 (including CHF 6'500.00 to Steueramt der Stadt Zürich), while August 2026 was the lowest at CHF 7'115.71. November so far (to 27 Nov 2026) is CHF 7'267.67.\n\nTip: With November already at CHF 7'267.67, you’re on track with the average; consider moving any idle cash from ACC-PRIV to ACC-TAX or ACC-RES to boost your tax-savings account.",
+  "blocks": [
+   "chart:Monthly spending",
+   "table:Your accounts"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Create a widget listing payments due in the next 30 days.",
+  "s": 1.9,
+  "reply": "**Payments due in the next 30 days (until 27.12.2026)**  \n10 bills totaling **CHF 8,302.59** are scheduled. Your current balance of **CHF 9,716.33** covers them all; after payment **CHF 1,413.74** will remain for groceries and daily needs.\n\nKey upcoming bills:\n- **27.11.2026** – Wohnbau Sihlfeld AG Liegenschaftsverwaltung: **CHF 2,800.00**  \n- **21.12.2026** – Visa Gold Abrechnung November 2026: **CHF 3,301.74**  \n- **23.12.2026** – Mythen Krankenversicherung AG: **CHF 489.90**  \n\n(Full table with all 10 payments shown below.)",
+  "blocks": [
+   "table:Bills due until 27.12.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "How much did I spend at online shops last month?",
+  "s": 1.2,
+  "reply": "Last month (October 2026) you spent a total of **CHF 494.65** across six online purchases: Galaxus CHF 231.80, Zalando CHF 106.75, Vinted CHF 81.20, and About You (via Klarna) CHF 74.90.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 1.2,
+  "reply": "Yes, your rent was paid for each of the last 3 months: September (CHF 1'390.00, paid 28.08.2026); October (CHF 1'390.00, paid 28.09.2026); November (CHF 1'390.00, paid 28.10.2026). The rent for December 2026 (CHF 1'390.00) is scheduled for 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 2.7,
+  "reply": "Your monthly spending over the last 6 months shows a total of CHF 33'071.58, averaging CHF 5'511.93 per month. June 2026 was the highest month at CHF 6'116.82 (including a Velo Bern purchase of CHF 1'290.00), while September 2026 was the lowest at CHF 4'454.57. November so far (to 27.11.2026) is CHF 3'744.96.\n\nKey takeaway: You're staying within a consistent monthly range, but November is running below the 6-month average. If you'd like to move some of that November cash into your ACC-SAV or ACC-3A accounts, I can show you the exact amounts available for transfer.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Create a widget listing payments due in the next 30 days.",
+  "s": 3.7,
+  "reply": "Widget – Payments due in the next 30 days  \nTotal due: CHF 3'155.45  \n6 bills listed below (sorted by due date)\n\n| Due date | Payee | Amount |\n|----------|-------|--------|\n| 27.11.2026 | Immobilien Aareblick AG | CHF 1'390.00 |\n| 30.11.2026 | Steuerverwaltung des Kantons Bern | CHF 1'180.00 |\n| 01.12.2026 | Activ Fitness AG | CHF 79.00 |\n| 07.12.2026 | Wingo (Swisscom Schweiz AG) | CHF 34.95 |\n| 14.12.2026 | Sunrise GmbH | CHF 49.90 |\n| 23.12.2026 | KPT Krankenkasse AG | CHF 421.60 |\n\nYour current balance (CHF 8'519.38) is sufficient to cover all six payments; after settlement CHF 5'363.93 will remain for daily expenses and groceries.",
+  "blocks": [
+   "table:Bills due until 27.12.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "How much did I spend at online shops last month?",
+  "s": 2.0,
+  "reply": "Last month (October 2026) you spent nothing at online shops. The only online purchase was Zalando school supplies via Klarna on 28 September 2026 for CHF 89.70.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 1.7,
+  "reply": "Yes, your rent was paid for each of the last 3 months: September (CHF 1'640.00, paid 28.08.2026); October (CHF 1'640.00, paid 28.09.2026); November (CHF 1'640.00, paid 28.10.2026). The rent for December 2026 (CHF 1'640.00) is scheduled for 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 1.6,
+  "reply": "Your spending in the last 6 full months (May 2026 to October 2026) was CHF 26'807.36 in total, on average CHF 4'467.89 per month; highest in August 2026 (CHF 4'793.17), lowest in June 2026 (CHF 3'994.05). November so far (to 27.11.2026): CHF 2'440.22.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Create a widget listing payments due in the next 30 days.",
+  "s": 4.4,
+  "reply": "Here are the payments due in the next 30 days (until 27 December 2026):\n\n8 bills totaling CHF 2,950.20 are due:\n\n- 27 November 2026: Wohnbaugenossenschaft Talgut – CHF 1,640.00  \n- 30 November 2026: Zahnarztpraxis Neuwiesen – CHF 440.00 (reminder)  \n- 7 December 2026: Ratenwerk Finanz AG – CHF 77.80  \n- 7 December 2026: Lebara Schweiz – CHF 19.90  \n- 10 December 2026: Stadt Winterthur, Betreuung Schule – CHF 348.00  \n- 15 December 2026: Sunrise GmbH – CHF 39.90  \n- 21 December 2026: Steueramt Winterthur – CHF 95.00  \n- 23 December 2026: Assura-Basis SA – CHF 289.60  \n\nYour current balance is CHF 3,075.16, so all bills can be paid without overdraft. After paying them, CHF 124.96 will remain for groceries and daily needs. The Zahnarztpraxis Neuwiesen bill (CHF 440.00) is flagged as a reminder—consider calling them to discuss instalment options if paying all at once is difficult.",
+  "blocks": [
+   "table:Bills due until 27.12.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much did I spend at online shops last month?",
+  "s": 2.0,
+  "reply": "Last month (October 2026) you spent nothing at online shops; your only online purchase was CHF 131.19 at Galaxus on 18 September 2026.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 1.3,
+  "reply": "You do not pay rent: there is no rent payment in your accounts. You own your home; the last mortgage interest was CHF 2'108.75 on 30.09.2026, the next is due on 31.12.2026.",
+  "blocks": [
+   "table:Mortgage interest and amortisation"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 3.5,
+  "reply": "Your spending in the last 6 full months (May 2026 to October 2026) was CHF 70'300.19 in total, on average CHF 11'716.69 per month; highest in August 2026 (CHF 18'496.99, incl. Malerei Hürlimann AG CHF 10'640.00), lowest in May 2026 (CHF 6'849.10). November so far (to 27.11.2026): CHF 6'244.83.\n\nChart: May 2026 (CHF 6'849.10) → June 2026 (CHF 17'093.20) → July 2026 (CHF 9'324.49) → August 2026 (CHF 18'496.99) → September 2026 (CHF 10'021.12) → October 2026 (CHF 8'515.29).",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Create a widget listing payments due in the next 30 days.",
+  "s": 6.9,
+  "reply": "**Upcoming Bills (next 30 days)**  \n*Total due: CHF 6,566.00*\n\n| Due Date | Payee | Amount |\n|----------|-------|--------|\n| 27.11.2026 | Sparkonto Haus | CHF 900.00 |\n| 27.11.2026 | Sparkonto Familie | CHF 1,500.00 |\n| 27.11.2026 | Vorsorgekonto Säule 3a | CHF 600.00 |\n| 01.12.2026 | Seeblick Auto-Leasing AG | CHF 489.00 |\n| 14.12.2026 | Swisscom (Schweiz) AG | CHF 164.00 |\n| 15.12.2026 | Stadt Wädenswil, Werke und Gebühren | CHF 142.70 |\n| 18.12.2026 | Vorsorgekonto Säule 3a | CHF 58.00 |\n| 21.12.2026 | Steueramt Wädenswil | CHF 1,450.00 |\n| 23.12.2026 | Helsana Versicherungen AG | CHF 1,262.30 |\n\nYour current balance (CHF 18,338.26) comfortably covers all these payments; after paying them CHF 11,772.26 will remain for groceries and daily expenses.",
+  "blocks": [
+   "table:Bills due until 27.12.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "What do I spend on going out compared to last year?",
+  "s": 2.1,
+  "reply": "Going out (restaurants, bars, cafés, cinema, concerts and your TWINT shares with friends), 1 January to 27 November: CHF 10'609.98 in 2026 vs CHF 10'650.84 in 2025, a decrease of CHF 40.86 (-0.4 %). Workday lunches and snacks (canteen, take-away, vending) are separate: CHF 746.46 vs CHF 907.64.",
+  "blocks": [
+   "chart:Going out 2025 vs 2026",
+   "table:Where you go out"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Which of my subscriptions got more expensive?",
+  "s": 2.6,
+  "reply": "Your Fitnesspark Zürich Stadelhofen, Swisscom (Schweiz) AG, Netflix, Kletterhalle Minimum AG, Tages-Anzeiger Digital, Spotify and SBB Halbtax subscriptions all increased in price since 01.12.2023.  \nCombined, they now cost about CHF 38.91 more per month than before.  \nOther fixed costs that rose: AXA motor insurance (CHF 1'152.70 → CHF 1'168.90 → CHF 1'184.30/year), Die Mobiliar household & liability insurance (CHF 398.40 → CHF 412.20 → CHF 418.60/year), and Mythen Krankenversicherung AG premium (CHF 432.80 → CHF 451.20 → CHF 467.40/month).  \nNo subscriptions decreased.",
+  "blocks": [
+   "table:Price increases of recurring payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "When is my car insurance due, and how much was it last year?",
+  "s": 2.8,
+  "reply": "Your car insurance is due every February.  \nLast year (2025) you paid CHF 1'168.90; the most recent payment was CHF 1'184.30 on 16 February 2026.  \nThe next due date is around 16 February 2027.",
+  "blocks": [
+   "table:AXA Versicherungen AG (Motorfahrzeug)"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Will my reserves account cover next year's annual bills?",
+  "s": 1.2,
+  "reply": "Your reserves account will comfortably cover next year’s annual bills.  \nThe account currently holds CHF 6,779.02 and the expected total bills for the next 12 months amount to CHF 4,230.55. With your monthly standing order of CHF 600.00, the balance never drops below CHF 6,369.92 during that period.",
+  "blocks": [
+   "table:Annual bills from Sparkonto Rücklagen"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "How much did our holiday in Italy cost in total?",
+  "s": 1.7,
+  "reply": "Your trip to Italy from 18.07.2026 to 01.08.2026 cost CHF 4'653.98 in total: CHF 2'436.64 spent there (37 card payments and cash withdrawals) and CHF 2'217.34 booked in advance (easyJet CHF 512.60, Airbnb CHF 1'326.78, Masseria Ulivo S.r.l. CHF 377.96). Sara Keller paid you back CHF 1'326.30 («Flüge Puglia», «Airbnb Hälfte», «Ferien Ausgleich»), so your own share was CHF 3'327.68.",
+  "blocks": [
+   "table:Trip to Italy 2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Am I on track for my Japan trip?",
+  "s": 1.0,
+  "reply": "Yes, you are on track for your Japan trip: your “Sparkonto Langfristig” already holds CHF 37'566.29, which is 313 % of the CHF 12'000 goal, and your standing order adds CHF 500 per month.",
+  "blocks": [
+   "kpi:Japanreise 2027"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "How has my spending changed since I started working?",
+  "s": 1.8,
+  "reply": "Since your first job salary on 25.09.2025 (CHF 5,553.64), your average monthly spending has risen from CHF 2,485.63 (2024-09 to 2025-08) to CHF 5,249.43 (2025-09 to 2026-10), an increase of CHF 2,763.80 (+111 %). The largest jumps are in Wohnen & Nebenkosten (+CHF 709.19), Shopping (+CHF 639.95), and Lebensmittel (+CHF 298.19 per month).",
+  "blocks": [
+   "chart:Monthly spending before and since your first job",
+   "table:What changed per month"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "What do I spend on eating out and going out per month?",
+  "s": 1.1,
+  "reply": "Over the last 12 months you spent an average of CHF 546.50 per month on eating out and going out, for a total of CHF 6,557.94. This month so far (to 27 November 2026) you have already spent CHF 690.59. The highest monthly amount was in July 2026 (CHF 781.90), and the lowest was in March 2026 (CHF 229.72).",
+  "blocks": [
+   "chart:Eating out and going out per month",
+   "table:Eating out by type (average per month)"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "How much do I still owe on instalments, and when are they paid off?",
+  "s": 1.9,
+  "reply": "You still owe CHF 1'350.00 on instalments: Andrea Widmer (9 more payments of CHF 150.00 each). The next payment is due on 28.12.2026 and the final payment will be on 26.08.2027. Everything is paid off on 26.08.2027.",
+  "blocks": [
+   "table:Instalments and repayments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Build me a simple monthly budget based on my last three months.",
+  "s": 1.8,
+  "reply": "Your monthly budget for the last three months (Aug–Oct 2026) shows:\n\n- Income: CHF 5,753.42  \n- Fixed costs (incl.",
+  "blocks": [
+   "table:Monthly budget (average 2026-08 – 2026-10)"
+  ],
+  "guard": {
+   "ok": false,
+   "blocked_numbers": [
+    300.0,
+    350.0
+   ]
+  }
+ },
+ {
+  "user": "jana",
+  "q": "How much should I put aside for taxes every month?",
+  "s": 1.2,
+  "reply": "Based on the tax bills you actually paid in the last 12 months, you should set aside **CHF 273.78 per month** for taxes.  \nYou already have CHF 1'180.00 scheduled on 30 November 2026 for the third provisional rate of 2026 taxes.  \nThis figure is derived solely from the bills you have already paid; your actual tax liability for the coming year could be higher or lower depending on changes in income or deductions.",
+  "blocks": [
+   "kpi:Put aside for taxes",
+   "table:Tax bills"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "How long would my savings last if I lost my job?",
+  "s": 1.6,
+  "reply": "Your available cash (Privatkonto + Sparkonto) is CHF 13'438.58. At your current average monthly spending of CHF 5'511.93, it would last about 2.4 months, until around 09.02.2027. If you only paid your regular fixed costs (CHF 2'230.60 per month), it would last about 6.0 months.  \nThe CHF 3'300.00 in your Säule 3a Vorsorgekonto is not counted in this calculation.  \nA common rule of thumb is to have an emergency fund covering 3–6 months of expenses; you currently have less than 3 months of usual spending.",
+  "blocks": [
+   "kpi:How long your savings last",
+   "chart:Available money vs. monthly spending"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Show me all subscriptions and recurring payments.",
+  "s": 3.2,
+  "reply": "Here are all your subscriptions and recurring payments:\n\n**Recurring Payments Summary (last 6 months):**\n- **Immobilien Aareblick AG** (Wohnen & Nebenkosten): CHF 1,390.00/month\n- **KPT Krankenkasse AG** (Versicherungen): CHF 399.40/month  \n- **Andrea Widmer** (Kredite & Leasing): CHF 150.00/month\n- **Libero Tarifverbund** (Mobilität): CHF 86.00/month\n- **Activ Fitness AG** (Freizeit & Ferien): CHF 79.00/month\n- **Sunrise GmbH** (Abos & Telekom): CHF 49.90/month\n- **Wingo (Swisscom Schweiz AG)** (Abos & Telekom): CHF 34.95/month\n- **ChatGPT Plus**: CHF 16.58/month\n- **Spotify**: CHF 13.95/month\n- **Disney+**: CHF 9.90/month\n- **Apple iCloud+**: CHF 1.00/month\n\n**Total monthly recurring cost: approximately CHF 2,230.60**\n\n**Note:** Several telecom providers are paid every month (Sunrise and Wingo). The hint suggests reviewing whether all contracts are still needed, as you might be paying for internet + mobile services.\n\nWould you like me to help you with any specific action regarding these recurring payments, such as consolidating services or finding savings opportunities?",
+  "blocks": [
+   "table:Recurring payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "When will I have paid back my parents?",
+  "s": 1.5,
+  "reply": "You have paid back CHF 1'650.00 to Andrea Widmer so far (11 payments since 26.01.2026) of the CHF 3'000.00 loan received on 06.10.2025. Still open: CHF 1'350.00 (stated in your standing order). With your standing order of CHF 150.00 per month (9 more payments) the last payment is on 26.08.2027. Other money from Andrea Widmer without the word “Darlehen” (CHF 16'400.00, e.g. support during studies or gifts) is not counted as loan.",
+  "blocks": [
+   "table:Loan from Andrea Widmer"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "How much money do I have left until my next salary, after all fixed costs?",
+  "s": 2.6,
+  "reply": "You currently have CHF 3'075.16 in your accounts.  \nYour next salary is expected around 24 December 2026 (about 27 days away).  \nFixed costs due before then total CHF 3'014.20, leaving you with CHF 60.96 after those are paid.  \nThat’s roughly CHF 2.25 per day, while your usual day-to-day spending is CHF 60.67.  \nYou would likely run short of money around 10 December 2026, before the salary arrives.  \nIf Patrick Rüegg’s CHF 1'050.00 (usually arriving by day 22) hasn’t come in yet this month, the situation tightens further.  \n\nStay calm—contact the payer of any missing income and consider small, concrete steps such as temporarily reducing variable spending or reaching out to free budget counselling (Budgetberatung Schweiz).",
+  "blocks": [
+   "table:Salary credits",
+   "kpi:Left until next salary",
+   "table:Fixed costs until 24.12.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Has Lina's child support arrived this month? When did it come in the past months?",
+  "s": 2.1,
+  "reply": "Lina’s child support has **not arrived this month** (as of 27.11.2026).  \nThe usual amount is **CHF 1'050.00**, normally paid around the **4th** of each month.  \nThe last payment was **CHF 1'050.00 on 22.10.2026** (late).  \nIn the past 12 months the support was on time in 9 months, split in two parts in March 2026, and late in June and October 2026.",
+  "blocks": [
+   "table:Child support from Patrick Rüegg",
+   "chart:Child support received per month",
+   "table:Child support from Patrick Rüegg",
+   "chart:Child support received per month"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Which bills are due in the next two weeks?",
+  "s": 3.2,
+  "reply": "In the next 14 days (until 11.12.2026) 5 payments are due, CHF 2'525.70 in total:  \n- 27.11.2026 Wohnbaugenossenschaft Talgut CHF 1'640.00  \n- 30.11.2026 Zahnarztpraxis Neuwiesen CHF 440.00 (reminder)  \n- 07.12.2026 Ratenwerk Finanz AG CHF 77.80  \n- 07.12.2026 Lebara Schweiz CHF 19.90  \n- 10.12.2026 Stadt Winterthur, Betreuung Schule CHF 348.00  \n\nYour current balance (CHF 3'075.16) covers them; after paying them CHF 549.46 remain for groceries and daily needs. The Zahnarztpraxis Neuwiesen bill (CHF 440.00) is a reminder due on 30.11.2026—if paying it all at once is hard, you can call them and ask for instalments.",
+  "blocks": [
+   "table:Bills due until 11.12.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Where could I save CHF 100 per month?",
+  "s": 3.2,
+  "reply": "You could free up CHF 100 per month by trimming a few recurring expenses.  \n- Telecom: two mobile contracts together cost CHF 59.80/month—see if one plan covers your needs.  \n- Shopping: monthly outlay is CHF 145.69 vs. CHF 43.01 last year—cutting back here could release CHF 102.68/month.  \n- Groceries: CHF 1'432.34/month now vs. CHF 1'210.97 last year—bringing it closer to last year’s level would free CHF 221.37/month.  \n- Cash withdrawals: CHF 286.67/month—tracking cash is hard; moving some to your own savings account ACC-SAV would help.  \n- Ratenwerk instalment: after 05.03.2027 you’ll pay only CHF 77.80/month instead of the current instalment.\n\nSmall steps: cancel one unused subscription, shift one grocery item to a cheaper brand, or move CHF 100 from cash withdrawals to ACC-SAV.",
+  "blocks": [
+   "table:Where CHF 100.00 per month could come from"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "How often did I have to use my emergency fund this year?",
+  "s": 1.5,
+  "reply": "In 2026 you took money out of your emergency savings account 7 times, for a total of CHF 1,800.00. No money was paid into the account during 2026. The balance today is CHF 284.25, while your goal is CHF 3,000.",
+  "blocks": [
+   "chart:Taken from Sparkonto Notgroschen per month in 2026",
+   "table:Movements Sparkonto Notgroschen 2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Show me my fixed costs compared to my income as a simple chart.",
+  "s": 2.2,
+  "reply": "Over the last 6 full months (May 2026 to October 2026) your fixed costs were on average CHF 2'596.80 per month, your income CHF 4'063.79 per month: fixed costs take 64 % of your income and CHF 1'466.99 per month remain for everything else. Largest fixed costs per month: Wohnbaugenossenschaft Talgut CHF 1'640.00, Stadt Winterthur, Betreuung Schule CHF 330.00, Assura-Basis SA CHF 271.40, Steueramt Winterthur CHF 95.00, Ratenwerk Finanz AG CHF 77.80, ZVV CHF 64.00.",
+  "blocks": [
+   "chart:Fixed costs compared with income"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much mortgage interest did we pay in 2025? Can I deduct that in my tax return?",
+  "s": 3.3,
+  "reply": "In 2025 you paid CHF 8'673.38 in mortgage interest, debited from your account. This interest belongs in the 2025 tax return as debt interest (Schuldzinsen: Schuldenverzeichnis Form 355, total to Form 300 Ziffer 12). The amortisation of CHF 5'000.00 is repayment of the mortgage, not interest. No tax amount is calculated here.",
+  "blocks": [
+   "table:Mortgage interest paid 2025"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Show me the interest rate of my SARON mortgage over the last 3 years.",
+  "s": 1.6,
+  "reply": "Your SARON mortgage rate over the last three years shows a clear downward trend: it started at 2.50 % in Q4 2023 and fell to 0.80 % in Q3 2026. The quarterly interest paid dropped from CHF 796.88 to CHF 227.50. The lowest rate reached was 0.80 % (Q3 2025), and the highest was 2.50 % (Q4 2023).",
+  "blocks": [
+   "chart:SARON mortgage: rate charged per quarter",
+   "table:SARON mortgage per quarter"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "When does my next mortgage tranche mature, and what do I have to decide?",
+  "s": 3.8,
+  "reply": "Your next tranche to mature is the Festhypothek 8 Jahre 0880-4471.02 of CHF 350'000.00 at 0.95 %, on 31.03.2027. The bank sent a renewal offer on 05.11.2026 and needs your decision by 15.12.2026 (18 days from today). Without a decision, the tranche is converted automatically into a SARON mortgage.\n\nOptions:\n- Renew it as a fixed-rate mortgage for a new term (rates and terms are in the bank's renewal offer).\n- Switch it to a SARON mortgage (the rate follows SARON plus a margin and is set every quarter).\n- Repay all or part of it at maturity from your own money.\n- A combination of these, where the offer allows it.\n\nFor advice you can contact Thomas Wyss at +41 44 555 02 40.",
+  "blocks": [
+   "table:Your mortgage tranches by maturity"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "What would happen to our costs if SARON went up by 1 %?",
+  "s": 2.5,
+  "reply": "Scenario verdict: if SARON rose by 1 percentage point, the interest on your SARON mortgage (balance CHF 112'500.00) would increase from CHF 900.00 per year to CHF 2'025.00 per year, an extra CHF 1'125.00 annually or CHF 281.25 more each quarter. The Festhypothek 8 Jahre 0880-4471.02 (CHF 350'000.00) would add CHF 3'500.00 more per year if it were on SARON. This is a what-if calculation, not a forecast or recommendation.",
+  "blocks": [
+   "table:What if SARON rises by 1 %-point"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much do we spend on the house per year, including interest, amortisation and maintenance?",
+  "s": 2.4,
+  "reply": "The house cost CHF 22'298.01 in 2025 (mortgage interest CHF 8'673.38, amortisation CHF 5'000.00, maintenance and repairs CHF 3'860.45, insurance and fees CHF 2'401.73, electricity CHF 2'362.45).  \nFor 2026 up to 27 November the total is CHF 35'382.45, with maintenance and repairs alone accounting for CHF 20'740.50.",
+  "blocks": [
+   "table:What the house costs per year",
+   "chart:House costs per year"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much do we owe in total, including the car lease?",
+  "s": 1.5,
+  "reply": "In total you owe about CHF 871,791.00: mortgage CHF 862,500.00 in 3 tranches; car lease with Seeblick Auto-Leasing AG: 19 instalments of CHF 489.00 = CHF 9,291.00. For the lease this is the sum of the remaining instalments; a residual value or end-of-lease costs are not visible in your bookings.",
+  "blocks": [
+   "table:What you owe"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Is our house savings account enough for the next bigger repair?",
+  "s": 1.9,
+  "reply": "Your Sparkonto Haus holds CHF 19'350.30, CHF 649.70 below the minimum reserve of CHF 20'000.00 you set for this account. It would cover repairs the size of the Geschirrspüler (paid from the house account) in 2025 (CHF 1'849.00) or the Reparatur Boiler (Zürichsee Haustechnik AG) in 2024 (CHF 1'268.40). A project the size of the Fassadenrenovation (Malerei Hürlimann AG) in 2026 (CHF 18'640.00) would almost empty it (CHF 710.30 left), while the account also pays regular house bills of CHF 4'187.57 in the last 12 months. Your standing order adds CHF 900.00 per month.",
+  "blocks": [
+   "kpi:Sparkonto Haus",
+   "table:Bigger repairs in the past"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ }
+]
