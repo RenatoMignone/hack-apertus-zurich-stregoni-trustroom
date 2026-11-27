@@ -9,7 +9,7 @@ ti&m defines as «inside the bank» for this challenge; optionally our self-serv
 flowchart LR
   subgraph Browser["Customer's browser"]
     EB["ti&m e-banking UI<br/>(banking-frontend :8090)"]
-    TRUI["TrustRoom page<br/>(iframe, static/index.html)"]
+    TRUI["TrustRoom page<br/>(iframe, web/static/index.html)"]
     EB --- TRUI
   end
 

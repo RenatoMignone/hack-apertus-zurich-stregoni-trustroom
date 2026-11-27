@@ -21,8 +21,8 @@ import json
 import os
 import re
 
-from .analytics import _c, _chf, _ids
-from .ledger import Entry, Ledger
+from trustroom.banking.analytics import _c, _chf, _ids
+from trustroom.banking.ledger import Entry, Ledger
 
 MAPPING = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tax_mapping.json"), encoding="utf-8"))
 

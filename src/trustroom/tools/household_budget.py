@@ -14,8 +14,8 @@ import re
 import statistics
 from collections import defaultdict
 
-from . import analytics as A
-from .ledger import Entry, Ledger
+from trustroom.banking import analytics as A
+from trustroom.banking.ledger import Entry, Ledger
 
 _c, _chf, _ids = A._c, A._chf, A._ids
 

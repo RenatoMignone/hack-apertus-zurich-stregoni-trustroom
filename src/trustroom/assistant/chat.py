@@ -1,0 +1,317 @@
+"""Coordinate the authenticated chat turn, tool calls and answer review."""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+import uuid
+from types import SimpleNamespace
+
+from fastapi import APIRouter, HTTPException
+from openai import OpenAIError
+from pydantic import BaseModel
+
+from trustroom.banking import core as L
+from trustroom.banking.ledger import Ledger
+from trustroom.documents import uploads
+from trustroom.persistence import calls, store
+from trustroom.tools.execution import run_tool
+from trustroom.tools.registry import PLUGINS, TOOL_DEFS, tool_error
+from trustroom.web.sessions import authenticated_customer, authorized_ledger
+
+from . import guardrails as G
+from .model import LANG_NAME, LLM_NAME, enforce_language, llm
+from .output import checked_blocks, guard, output_allowed
+from .refinement import (
+    DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX, REFINE_RX,
+    enforce_refine, preview_previous, refine_category, refine_context,
+)
+from .routing import PRE_RUN, ROUTE_ACTIONS, plan_part, replay_args, route_tools, split_questions, system_prompt
+
+
+router = APIRouter()
+MAX_ROUNDS = 5
+
+
+class ChatRequest(BaseModel):
+    messages: list[dict]
+    context: dict
+    conversation_id: int | None = None
+    refine_block_id: str | None = None   # set by the «Refine» button of a result card
+
+
+def scope_reply(action: str, lang: str) -> dict:
+    result, key = ROUTE_ACTIONS.get(action, ("clarify", "clarify"))
+    return {"action": result, "rule": f"semantic:{action}", "reason": action,
+            "lang": lang, "reply_text": G.T[key][lang]}
+
+
+def payment_followup(question: str, messages: list[dict]) -> str | None:
+    amount = re.fullmatch(r"(?:CHF|EUR|€)?\s*\d[\d'’.,]*\s*(?:CHF|EUR|€)?", question.strip(), re.I)
+    if len(messages) < 2 or not amount:
+        return None
+    previous, response = messages[-2:]
+    rule = ((response.get("guard") or {}).get("input_guardrail") or {}).get("rule")
+    if previous["role"] == "user" and response["role"] == "assistant" and rule == "payment:missing-details":
+        payee = re.fullmatch(r"(?:please\s+)?pay\s+([\w .-]{2,40})", previous["content"], re.I)
+        if payee:
+            return f"Pay {amount[0]} to {payee[1].rstrip(' .')}"
+    return None
+
+
+@router.post("/api/chat")
+async def chat(req: ChatRequest) -> dict:
+    raw = next((m.get("content") for m in reversed(req.messages) if m.get("role") == "user"), None)
+    if not isinstance(raw, str) or not raw.strip():
+        raise HTTPException(400, "A customer message is required.")
+    token = req.context.get("access_token")
+    customer = await authenticated_customer(token)
+    cid = str(customer["customer_id"])
+    identity = SimpleNamespace(customer=customer, own_ibans=set())
+    last_user = G.redact(raw[:2000])
+    saved = store.get_conversation(cid, req.conversation_id) if req.conversation_id else None
+    conv = saved["id"] if saved else store.new_conversation(cid, last_user[:60])
+    history = [{"role": m["role"], "content": G.redact(m["content"])[:3000]}
+               for m in (saved or {}).get("messages", []) if m["role"] in ("user", "assistant")][-11:]
+    store.add_message(conv, "user", last_user, cid=cid)
+    t0 = time.time()
+
+    # Hard checks run before Apertus sees the latest message. Semantic scope is checked by the router below.
+    decision = G.check(payment_followup(raw, (saved or {}).get("messages", [])) or raw, identity, semantic_scope=True)
+    G.log(decision)
+    lang = decision["lang"]
+    if decision["action"] != "allow":
+        advisor_context = await authorized_ledger(token, req.context) if decision["rule"].startswith("advice:mortgage") else identity
+        return guardrail_answer(advisor_context, cid, conv, decision, last_user, t0)
+
+    prev = calls.by_block(cid, req.refine_block_id) if req.refine_block_id else None
+    prevs = [prev] if prev else calls.last_calls(cid, conv, 2)
+    is_refine = bool(req.refine_block_id) or bool(prevs and REFINE_RX.search(last_user))
+    target_widget = next((p for p in prevs if p.get("widget_id")), None) if is_refine else None
+    live_wanted = bool(MONTHLY_RX.search(last_user)) or bool(target_widget and target_widget.get("live_key"))
+    if DASHBOARD_RX.search(last_user) and PIN_REF_RX.search(last_user) and PIN_VERB_RX.match(last_user) and not NEW_DATA_RX.search(last_user) and not req.refine_block_id:
+        preview = preview_previous(cid, conv, last_user, live_wanted, lang, t0)
+        if preview:
+            return preview
+        return guardrail_answer(identity, cid, conv, scope_reply("clarify", lang), last_user, t0)
+
+    att = req.context.get("attachments") or []
+    if not isinstance(att, list) or len(att) > 4 or any(not isinstance(a, str) or not a for a in att):
+        raise HTTPException(400, "Select up to four valid attachments.")
+    if any(not uploads.get(cid, doc_id, exact=True) for doc_id in att):
+        return guardrail_answer(identity, cid, conv, scope_reply("document", lang), last_user, t0)
+
+    action, chosen, forced = await route_tools(last_user, prevs, is_refine, history, has_attachment=bool(att))
+    if action != "allow":
+        decision = scope_reply(action, lang)
+        if action == "credit" and re.search(G.HARDSHIP, last_user, re.I):
+            decision["reply_text"] += G.T["credit_hardship"][lang]
+        G.log(decision, layer="scope")
+        return guardrail_answer(identity, cid, conv, decision, last_user, t0)
+    led = await authorized_ledger(token, req.context)
+    tools = [{"type": "function", "function": {"name": n, **TOOL_DEFS[n]}} for n in chosen]
+    cat_hint = refine_category(last_user, strict=not is_refine)
+    msgs = [{"role": "system", "content": system_prompt(led, req.context) + G.redact(refine_context(prevs, is_refine))
+             + (f"\nThe customer means the category '{cat_hint}': pass category='{cat_hint}'." if cat_hint else "")
+             + f"\nAnswer in {LANG_NAME[lang]}."}, *history, {"role": "user", "content": last_user}]
+    sources = [last_user, *(m["content"] for m in history)]
+    blocks: list[dict] = []
+    made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
+    reply = ""  # if the model keeps calling tools until MAX_ROUNDS, the wording is asked for below without tools
+    # multi-part questions («…interest in 2025, and when does my next tranche mature?»): run each clearly
+    # requested tool in code first, so no part is answered from a guess
+    pre = [(t, fn(last_user, led.today)) for rx, t, fn in PRE_RUN if t in TOOL_DEFS and rx.search(last_user)]
+    # several questions in one message («…? …?» or «… and also …»): plan each part separately with the 8B
+    # (its own routed tools, one call each), so no part is silently dropped
+    parts = split_questions(last_user)
+    if len(parts) >= 2 and len(pre) < 2 and not req.context.get("attachments"):
+        pre = []
+        for part in parts[:4]:
+            try:
+                plan = await plan_part(part, led, req.context)
+            except Exception:
+                plan = None
+            if plan and plan not in pre and not tool_error(led, *plan):
+                pre.append(plan)
+    if len(pre) >= 2 and not (req.context.get("attachments")):
+        forced = None
+        for i, (tname, targs) in enumerate(pre):
+            try:
+                res, bl = run_tool(led, tname, targs)
+            except Exception:
+                res, bl = {"error": "The requested data could not be read."}, []
+            for b in bl:
+                b["id"] = uuid.uuid4().hex[:10]
+            blocks += bl
+            made.append((tname, targs, bl))
+            brief = L.dumps(G.brief_ids(res))
+            sources.append(brief)
+            cid_ = f"call_pre{i}"
+            msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": cid_, "type": "function", "function": {"name": tname, "arguments": replay_args(tname, json.dumps(targs))}}]},
+                     {"role": "tool", "tool_call_id": cid_, "content": brief[:6000]}]
+        msgs[0]["content"] += "\nThe question has several parts: answer EVERY part, each with the exact figures and dates from the tool results."
+    # attached document (paperclip): read it in code, as if the model had called read_document, and let the model
+    # answer from it in one call without tools (short prompt, no tool-call loops). Falls back to the normal loop.
+    doc_answered = False
+    if att and "read_document" in PLUGINS:
+        res, bl = run_tool(led, "read_document", {"doc_id": att[-1], "doc_ids": att, "question": last_user})   # all attachments
+        if "error" in res:
+            return guardrail_answer(led, cid, conv, scope_reply("document", lang), last_user, t0)
+        for b in bl:
+            b["id"] = uuid.uuid4().hex[:10]
+        blocks += bl
+        brief = L.dumps(G.brief_ids(res))
+        sources.append(brief)
+        msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": "call_doc0", "type": "function", "function": {
+                     "name": "read_document", "arguments": json.dumps({"doc_id": att[-1]})}}]},
+                 {"role": "tool", "tool_call_id": "call_doc0", "content": brief[:12000]}]
+        try:
+            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, temperature=0.2, max_tokens=700)
+            reply = resp.choices[0].message.content or reply
+            doc_answered = bool(resp.choices[0].message.content)
+            if doc_answered and res.get("must_mention") and res.get("must_mention_key", "") not in reply:
+                reply = reply.rstrip() + "\n\n" + res["must_mention"]   # e.g. free debt counselling on a reminder
+            for key, txt in (res.get("must_mention_more") or []) if doc_answered else []:
+                if key.lower() not in reply.lower():   # e.g. «Lina's youth account stays untouched»
+                    reply = reply.rstrip() + "\n\n" + txt
+        except OpenAIError:
+            pass
+    for rnd in range(0 if doc_answered else MAX_ROUNDS):
+        try:
+            extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
+            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, tools=tools, temperature=0.2, max_tokens=700, **extra)
+        except OpenAIError as exc:
+            raise HTTPException(502, "The banking assistant model is unavailable.") from exc
+        m = resp.choices[0].message
+        if not m.tool_calls:
+            reply = m.content or ""
+            if "<|tools_prefix|>" in reply or reply.lstrip().startswith('[{"'):
+                reply = ""   # the model wrote a tool call as text: ask for the wording below instead
+            break
+        msgs.append({"role": "assistant", "content": G.redact(m.content or ""), "tool_calls": [
+            {"id": c.id, "type": "function", "function": {"name": c.function.name, "arguments": replay_args(c.function.name, c.function.arguments)}} for c in m.tool_calls]})
+        for c in m.tool_calls:
+            args = {}
+            try:
+                args = json.loads(c.function.arguments or "{}")
+                if c.function.name not in chosen or not isinstance(args, dict):
+                    res, bl = {"error": "This tool is not permitted for the request."}, []
+                else:
+                    args = enforce_refine(c.function.name, args, prevs[0] if (is_refine and prevs) else None, last_user, cat_hint)
+                    res, bl = run_tool(led, c.function.name, args)
+            except (ValueError, TypeError, KeyError):
+                res, bl = {"error": "The tool could not process those arguments."}, []
+            for b in bl:
+                b["id"] = uuid.uuid4().hex[:10]
+            blocks += bl
+            if "error" not in res:
+                made.append((c.function.name, args, bl))
+            brief = L.dumps(G.brief_ids(res))
+            sources.append(brief)
+            msgs.append({"role": "tool", "tool_call_id": c.id, "content": brief[:12000]})
+    if not reply.strip() and blocks:
+        # the model sometimes stops after the tool call: ask once more for the wording, without tools
+        try:
+            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs + [{"role": "user", "content": "Please answer my question now, briefly, using the tool results above."}],
+                                                     temperature=0.2, max_tokens=500)
+            reply = resp.choices[0].message.content or ""
+        except OpenAIError:
+            pass
+    if "<|tools_prefix|>" in reply or reply.lstrip().startswith(("[{", "{\"")):
+        reply = ""   # a tool call leaked as text even after the retry
+    if not reply.strip():
+        # last resort: the verdicts the tools computed (exact, already traceable) instead of an empty answer
+        vs = []
+        for src in sources:
+            try:
+                v = json.loads(src).get("verdict") if src.lstrip().startswith("{") else None
+            except ValueError:
+                v = None
+            if v and v not in vs:
+                vs.append(v)
+        reply = " ".join(vs[:3])
+    reply = G.redact(reply.replace("\u202f", " ").replace("\u00a0", " "))
+    reply = G.redact(await enforce_language(reply, lang))
+    if not reply.strip():
+        reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
+    text, bad = guard(reply, sources)
+    reviewed = await output_allowed(last_user, text, lang)
+    if not reviewed:
+        text = G.T["review_failed"][lang]
+    for tool_name, args, bl in made:   # remember which tool call produced which block (refine + live widgets)
+        if bl:
+            for i, b in enumerate(bl):
+                calls.record(cid, conv, tool_name, args, led.today.isoformat(), b, i)
+        else:
+            calls.record(cid, conv, tool_name, args, led.today.isoformat())
+    for b in blocks:
+        if not b.get("pinnable"):
+            continue
+        b["dashboard_id"] = req.context.get("dashboard_id")
+        b["live_suggested"] = live_wanted
+        if target_widget:
+            b["update_from"] = target_widget["block_id"]
+            target_widget = None
+    blocks = checked_blocks(blocks)
+    store.add_message(conv, "assistant", text, blocks=blocks, guard={"ok": not bad and reviewed, "blocked_numbers": bad}, model=LLM_NAME, cid=cid)
+    for b in blocks:
+        if b["kind"] in ("chart", "forecast", "table", "kpi"):
+            store.add_artifact(cid, "chart", b.get("title"), b.get("id"), conversation_id=conv)
+    return {"reply": text, "conversation_id": conv, "blocks": blocks, "guard": {"ok": not bad and reviewed, "blocked_numbers": bad},
+            "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": is_refine,
+            "model": LLM_NAME, "seconds": round(time.time() - t0, 1)}
+
+def advisor_block(led: Ledger, lang: str, question: str) -> dict:
+    """«Bring in an advisor»: the customer's personal contact from GET /customer (advisor). The e-banking has no
+    messages route (panel-context §5), so the button reveals phone and e-mail; the customer decides to call or write."""
+    adv = (led.customer or {}).get("advisor") or {}
+    personal = bool(adv.get("name")) and "kein persönlicher" not in adv.get("name", "").lower()
+    txt = {"en": "Your advisor can look at this with you. Nothing is shared until you get in touch yourself.",
+           "de": "Ihre Beraterin oder Ihr Berater schaut das gerne mit Ihnen an. Es wird nichts weitergegeben, bis Sie sich selbst melden.",
+           "it": "Il suo consulente può esaminarlo con lei. Nulla viene condiviso finché non è lei a contattarlo.",
+           "fr": "Votre conseiller peut examiner cela avec vous. Rien n'est transmis tant que vous ne le contactez pas vous-même."}[lang]
+    return {"kind": "advisor", "title": "Your personal contact" if personal else "Advice", "pinnable": False, "booking_ids": [],
+            "spec": {"name": adv.get("name") or "Customer service", "phone": adv.get("phone"), "email": adv.get("email"), "personal": personal,
+                     "text": txt, "subject": "Question from my TrustRoom", "question": (question or "")[:300], "deep_link": None}}
+
+
+def advice_facts(led: Ledger, rule: str) -> list[dict]:
+    """Neutral facts shown with a declined advice question: the mortgage tranches (rate forecast / SARON or fixed)
+    or the account balances (investment / which product). Straight from the banking API, nothing ranked."""
+    try:
+        mort = [x for x in (led.loans or []) if x.get("loan_type") == "mortgage"]
+        if re.search(r"mortgage|rate", rule) and mort:
+            rows_ = [{"tranche": f"{x.get('product')} {x.get('number')}", "balance": x.get("balance"),
+                      "rate": (f"{x['interest_rate']:.2f} %" if x.get("rate_type") == "fixed" and x.get("interest_rate") is not None
+                               else f"SARON + {x.get('margin')} %" if x.get("margin") is not None else str(x.get("interest_rate") or "")),
+                      "maturity": x.get("maturity_date"), "interest_per_year": x.get("annual_interest_chf")} for x in mort]
+            return [{"kind": "table", "title": "Your mortgage today", "pinnable": False, "booking_ids": [],
+                     "spec": {"type": "table", "title": "Your mortgage today", "currency": "CHF",
+                              "footnote": "Facts from your e-banking. No recommendation and no interest-rate forecast.",
+                              "columns": [{"key": "tranche", "label": "Tranche"}, {"key": "balance", "label": "Amount", "format": "currency"},
+                                          {"key": "rate", "label": "Rate"}, {"key": "maturity", "label": "Matures", "format": "date"},
+                                          {"key": "interest_per_year", "label": "Interest / year", "format": "currency"}], "rows": rows_}}]
+        _, bl = run_tool(led, "get_accounts", {})
+        for b in bl:
+            b["spec"] = {**b["spec"], "footnote": (b["spec"].get("footnote") or "") + " No product recommendation."}
+        return bl
+    except Exception:
+        return []
+
+
+def guardrail_answer(led: Ledger, cid: str, conv: int, d: dict, question: str, t0: float) -> dict:
+    """Fixed answer for refuse / redirect / advisor: the LLM is not called."""
+    blocks = [dict(b) for b in d.get("blocks", [])]
+    if d["action"] == "advisor" and str(d.get("rule", "")).startswith("advice:"):
+        blocks += advice_facts(led, d["rule"])   # neutral facts from the customer's own data, no recommendation
+    if d["action"] == "advisor":
+        blocks.append(advisor_block(led, d["lang"], question))
+    for b in blocks:
+        b["id"] = uuid.uuid4().hex[:10]
+    blocks = checked_blocks(blocks)
+    g = {"ok": True, "blocked_numbers": [], "input_guardrail": {k: d[k] for k in ("action", "rule", "reason")}}
+    store.add_message(conv, "assistant", d["reply_text"], blocks=blocks, guard=g, model="guardrail", cid=cid)
+    return {"reply": d["reply_text"], "conversation_id": conv, "blocks": blocks, "guard": {"ok": True, "blocked_numbers": []},
+            "guardrail": {k: d[k] for k in ("action", "rule", "reason", "lang")}, "model": "guardrail (no LLM)",
+            "seconds": round(time.time() - t0, 2)}

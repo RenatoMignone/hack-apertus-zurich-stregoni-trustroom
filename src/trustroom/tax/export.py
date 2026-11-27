@@ -39,10 +39,10 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from . import tax
-from .analytics import _c, _chf
+from . import dossier as tax
+from trustroom.banking.analytics import _c, _chf
 from .ech0196_pdf import build_ech0196_pdf, statement_id
-from .ledger import BANKING_API_URL, Ledger, customer_for, ledger_for
+from trustroom.banking.ledger import BANKING_API_URL, Ledger, customer_for, ledger_for
 
 router = APIRouter(prefix="/api/tax", tags=["tax-export"])
 

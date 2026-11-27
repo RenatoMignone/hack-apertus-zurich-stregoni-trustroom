@@ -1,0 +1,13 @@
+# Source layout
+
+| Path | What belongs here |
+| --- | --- |
+| [`trustroom/`](trustroom/README.md) | The FastAPI app, embedded UI, banking and document tools, guardrails, and app tests |
+| [`eval/`](eval/README.md) | Ground truth, engine tests, end-to-end evaluation, and previous model comparisons |
+| [`finetune/`](finetune/README.md) | Optional Apertus adapter training and serving |
+| [`voice/`](voice/) | Whisper service and its Docker image. TrustRoom talks to it through `STT_URL` |
+| [`scripts/`](scripts/) | Developer utilities to generate an eCH-0196 demo export and independently verify its barcodes and XML |
+
+The launchers and Compose configuration live here at the top level. From the repository root, run `bash src/start-demo.sh`. The macOS and Windows launchers are `start-demo.command` and `start-demo.cmd`. The Compose overlay runs our services alongside the partner's [starter environment](../starter/README.md).
+
+For challenge requirements and workshop context, start with [the repository README](../README.md).

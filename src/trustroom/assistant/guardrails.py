@@ -27,7 +27,7 @@ import threading
 from collections import deque
 from pathlib import Path
 
-LOG_PATH = Path(__file__).parent / "data" / "guardrail_log.jsonl"
+LOG_PATH = Path(__file__).parents[1] / "data" / "guardrail_log.jsonl"
 LOG: deque = deque(maxlen=500)
 _lock = threading.Lock()
 
@@ -423,3 +423,24 @@ Tool-scope guard: all tool execution paths validate the tool and the current cus
 Token scoping: tools run on the Ledger loaded with the context's access_token; the model never sees or passes a token.
 Output guard: check figures, redact identifiable sensitive data and review free-form wording without tools or web access.
 Dashboard actions: the server applies the stored preview only when the customer selects Save."""
+
+
+def brief_ids(r):
+    """Copy of a tool result for the model: booking-ID lists are dropped (they are for the UI, not for the model)."""
+    if isinstance(r, dict):
+        return {k: brief_ids(v) for k, v in r.items()
+                if k not in ("ids", "link_ids", "daily_spending_ids", "cashflow_ids", "source_ids",
+                             "_booking_ids", "booking_id", "booking_ids", "customer_id", "iban", "counterparty_iban", "access_token")}
+    if isinstance(r, list):
+        return [brief_ids(x) for x in r]
+    if isinstance(r, str):
+        return redact(r)
+    return r
+
+
+def redact_block(value):
+    if isinstance(value, dict):
+        return {key: redact_block(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact_block(item) for item in value]
+    return redact(value) if isinstance(value, str) else value

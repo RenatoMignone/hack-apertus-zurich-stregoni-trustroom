@@ -13,14 +13,12 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import os
-import sys
 import time
 from dataclasses import dataclass, field
 
 import httpx
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from trustroom.core import categorize  # noqa: E402
+from .core import categorize
 
 BANKING_API_URL = os.getenv("BANKING_API_URL", "http://localhost:8000/api")
 CACHE_SECONDS = 60

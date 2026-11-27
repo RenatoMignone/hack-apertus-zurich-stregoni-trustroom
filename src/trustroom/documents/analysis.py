@@ -19,8 +19,8 @@ import calendar
 import datetime as dt
 import re
 
-from trustroom import documents as D
-from trustroom import store
+from . import uploads as D
+from trustroom.persistence import store
 
 TOOL_DEFS = {
     "read_document": {
@@ -981,7 +981,7 @@ def _deposit(text: str, led, f: dict) -> dict:
 
 # ------------------------------------------------------------------------------------------- reminder: can I pay this month?
 def _month_budget(led, f: dict) -> dict:
-    from trustroom import analytics as A
+    from trustroom.banking import analytics as A
     main = led.main_account()
     bal = main.get("current_balance_chf", main.get("balance"))
     aid, today = main["account_id"], led.today

@@ -2,6 +2,8 @@
 
 Every change on this branch is a git commit; this file is the human-readable timeline (what, why, how verified).
 
+For current file locations, see the [TrustRoom code map](../src/trustroom/README.md#code-map).
+
 | When (27.11.2026) | What | Verified |
 |---|---|---|
 | 13:16–13:50 | LoRA fine-tune of Apertus v1.5 8B on code-labelled TrustRoom data (236 steps, loss 0.44 → 0.12), adapter `apertus-8b-trustroom-2026-11-27` on our GPU server | training log |

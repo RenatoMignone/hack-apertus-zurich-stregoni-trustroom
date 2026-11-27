@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from trustroom import guardrails as G  # noqa: E402
+from trustroom.assistant import guardrails as G  # noqa: E402
 
 LED = SimpleNamespace(customer={"customer_id": "CUST-004", "first_name": "Marco", "last_name": "Baumann",
                                 "partner_name": "Simone Baumann", "children": "Noah, Mia"},

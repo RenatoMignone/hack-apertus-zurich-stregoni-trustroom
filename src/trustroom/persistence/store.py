@@ -17,11 +17,12 @@ import json
 import os
 import sqlite3
 import threading
+from pathlib import Path
 
-from .analytics import _c, _chf, _ids, open_from_friends
-from .ledger import TRANSFER_CATS, Ledger
+from trustroom.banking.analytics import _c, _chf, _ids, open_from_friends
+from trustroom.banking.ledger import TRANSFER_CATS, Ledger
 
-DEFAULT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "trustroom.db")
+DEFAULT_PATH = str(Path(__file__).absolute().parents[1] / "data" / "trustroom.db")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS category_overrides (
@@ -163,7 +164,7 @@ def apply_overrides(led: Ledger) -> int:
 
 # ------------------------------------------------------------------------------------------------ goals
 def _month_add(d: dt.date, months: int) -> dt.date:
-    from .analytics import _month_add as ma
+    from trustroom.banking.analytics import _month_add as ma
     return ma(d, months)
 
 

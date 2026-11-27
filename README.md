@@ -14,5 +14,6 @@ Submission workspace for the **ti&m TrustRoom challenge** at Hack Apertus Zurich
 | [Workshop slides and guardrail mapping](docs/workshop/README.md) | Partner deck, slide 19 implementation and runtime limits |
 | [Workshop notes](docs/WORKSHOP.md) | Timestamped partner clarifications and questions with incomplete answers |
 | [Submission checklist](docs/SUBMISSION.md) | Deadline, template layout, report, ZIP, demo and Sprintd verification |
+| [Source layout](src/README.md) | Demo launchers, application modules, evaluation and development tools |
 
 Place project implementation in [`src/`](src/). Use [`starter/`](starter/) as the partner's reference and demo environment. The root [technical report template](technical_report.md) and [license](LICENSE) are part of the submission layout. See [starter quickstart](starter/README.md#quick-start) for running the supplied environment.

@@ -4,6 +4,7 @@ This repository is the submission workspace for the assigned ti&m TrustRoom chal
 
 ## Routes
 
+- **Application code and tests:** start with the [source layout](src/README.md) and the [TrustRoom code map](src/trustroom/README.md#code-map).
 - **Challenge scope, runtime rules or judging:** read [the official brief](challenge_description.md) and [the requirements digest](docs/CHALLENGE.md).
 - **API, embedding, widgets, OCR, data or model access:** start with [Provided environment](docs/STARTER.md), then read the linked partner contract for the specific interface.
 - **Workshop Q&A or a source discrepancy:** read [the workshop slides and guardrail mapping](docs/workshop/README.md) and [Workshop notes](docs/WORKSHOP.md). Use written rules and contracts as the operational baseline. Label oral guidance and confirm consequential ambiguities with ti&m through [the challenge channel](https://discord.com/channels/1496448433265840189/1570791921671086091).

@@ -5,7 +5,7 @@ Flow (everything stays inside the environment):
   2. we store the original in the e-banking via the banking API  POST /documents  (customer's own token)
   3. we download it back (GET /documents/{id}/content) and convert it with the ti&m OCR service (OCR_URL, Docling)
   4. the Markdown (cleaned, capped) + document type are kept in our SQLite store, linked to the customer,
-     plus an artifact row of kind 'file'. The chat tool `read_document` (tools_documents.py) reads from here.
+     plus an artifact row of kind 'file'. The chat tool `read_document` in analysis.py reads from here.
 
 Never calls an external service: banking API and OCR both run in the Compose network.
 """
@@ -18,8 +18,8 @@ import re
 import httpx
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 
-from trustroom import store
-from trustroom.ledger import BANKING_API_URL
+from trustroom.persistence import store
+from trustroom.banking.ledger import BANKING_API_URL
 
 OCR_URL = os.getenv("OCR_URL", "http://localhost:8002")
 MAX_TEXT = 40_000          # chars of Markdown kept per document (≈ 15 pages); the tool sends ≤ 2'500 to the model
