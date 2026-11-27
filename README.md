@@ -16,6 +16,8 @@ bash src/start-demo.sh
 
 Open [e-banking](http://localhost:8090), sign in with `lukas` / `lukas2026`, and click **TrustRoom** in the header. Try “How much did I spend on groceries in October?” Run `bash src/stop-demo.sh` to shut down the stack. [Launchers and source layout](src/README.md)
 
+For a custom chart, try “Make a pie chart of last month’s spending by category” and follow with “Show the top five and group the rest as Other.” For a distribution, try “Show a histogram of last month’s spending amounts.” Histograms count individual bookings by CHF amount range. Click a slice or bar to inspect the bookings, or choose **Save widget** to add the preview to your dashboard.
+
 ## What happens when a customer sends a prompt
 
 1. **Start in e-banking.** The embedded TrustRoom iframe sends the question to FastAPI. An optional voice message is transcribed by Whisper first. The backend validates the bank session through `/customer` and uses the authenticated customer to scope chat history and data.

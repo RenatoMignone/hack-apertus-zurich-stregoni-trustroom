@@ -40,9 +40,11 @@
  {"type": "function", "function": {"name": "create_widget",
   "description": "Create a dashboard widget; the backend fills it with live data from the given tool call.",
   "parameters": {"type": "object", "properties": {
-   "type": {"type": "string", "enum": ["bar_chart", "line_chart", "pie_chart", "table", "kpi"]},
+   "type": {"type": "string", "enum": ["bar_chart", "line_chart", "pie_chart", "histogram", "table", "kpi"]},
    "title": {"type": "string"},
    "data_tool": {"type": "string", "enum": ["aggregate_bookings", "search_bookings", "get_upcoming_payments", "get_accounts", "get_standing_orders"]},
-   "data_args": {"type": "object", "description": "arguments for data_tool"}},
+   "data_args": {"type": "object", "description": "Arguments for data_tool. For booking charts use aggregate_bookings with date_from, date_to, direction, optional category, q or account_id, and group_by (category, counterparty, month, account, or none for histograms)."},
+   "bins": {"type": "integer", "minimum": 2, "maximum": 12, "description": "Histogram only. Number of equal-width ranges (default 8)."},
+   "top_n": {"type": "integer", "minimum": 1, "maximum": 11, "description": "Pie or bar of booking groups only. Show the N largest groups and combine the rest into Other."}},
    "required": ["type", "title", "data_tool", "data_args"]}}}
 ]

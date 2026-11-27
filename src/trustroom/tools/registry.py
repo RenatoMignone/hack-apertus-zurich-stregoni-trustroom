@@ -65,7 +65,11 @@ for module_name in PLUGIN_MODULES:
 
 TOOL_DEFS["get_upcoming_payments"]["parameters"].pop("required", None)  # defaults to the next 30 days
 TOOL_DEFS["get_upcoming_payments"]["parameters"]["properties"]["min_amount"] = {"type": "number", "description": "only payments of at least this CHF amount"}
-TOOL_DEFS["create_widget"]["description"] = "Preview a dashboard widget from a read-only data tool; the customer saves it separately."
+TOOL_DEFS["create_widget"]["description"] = (
+    "Preview a chart (pie, bar, line, histogram) or dashboard widget from a read-only data tool. "
+    "Use aggregate_bookings for custom booking charts and histograms. A histogram counts individual transactions by amount range. "
+    "The customer saves the preview separately."
+)
 WIDGET_TOOLS = TOOL_DEFS["create_widget"]["parameters"]["properties"]["data_tool"]["enum"]
 WIDGET_TOOLS += ["spending_by_category", "bills_due_soon", "financial_overview", "cashflow_overview", "liquidity_forecast"]
 WIDGET_TOOLS += ["bills_calendar", "subscription_tracker"]
@@ -80,6 +84,8 @@ def valid_value(value, spec: dict) -> bool:
     if isinstance(value, float) and not math.isfinite(value):
         return False
     if "enum" in spec and value not in spec["enum"]:
+        return False
+    if kind in ("integer", "number") and not spec.get("minimum", -math.inf) <= value <= spec.get("maximum", math.inf):
         return False
     return kind != "array" or all(valid_value(item, spec.get("items", {})) for item in value)
 

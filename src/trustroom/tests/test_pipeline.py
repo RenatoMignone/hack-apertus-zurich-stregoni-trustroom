@@ -27,6 +27,21 @@ def test_nested_widget_and_unregistered_tool_are_blocked(monkeypatch, tmp_path):
     assert "Unknown tool" in result["error"] and not blocks
 
 
+@pytest.mark.parametrize(("overrides", "error"), [
+    ({"data_args": {"account_id": "ACC-OTHER"}}, "outside this customer's scope"),
+    ({"bins": 99}, "Invalid bins"),
+    ({"type": "heatmap"}, "Invalid type"),
+    ({"data_tool": "get_accounts"}, "needs individual bookings"),
+    ({}, "No transactions match"),
+])
+def test_histogram_checks_arguments_and_empty_results(overrides, error):
+    ledger = Ledger(dt.date(2026, 11, 27), {"customer_id": "CUST-TEST"},
+                    [{"account_id": "ACC-OWN"}], [], [], [], [])
+    params = {"type": "histogram", "title": "Distribution", "data_tool": "aggregate_bookings", "data_args": {}}
+    result, blocks = run_tool(ledger, "create_widget", {**params, **overrides})
+    assert error in result["error"] and not blocks
+
+
 def test_exact_attachments_and_preview_lookup_use_the_current_customer(monkeypatch, tmp_path):
     monkeypatch.setenv("TRUSTROOM_DB", str(tmp_path / "trustroom.db"))
     store.reset_connection()

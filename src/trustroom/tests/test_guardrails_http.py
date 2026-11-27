@@ -11,7 +11,7 @@ from openai import APIConnectionError
 
 from trustroom.app import app
 from trustroom.assistant import guardrails, model
-from trustroom.banking.ledger import Ledger
+from trustroom.banking.ledger import Entry, Ledger
 from trustroom.persistence import calls, store
 from trustroom.web import sessions
 
@@ -78,6 +78,77 @@ def test_chat_requires_a_valid_bank_session(api, token):
     client, requests = api
     assert send(client, "What is my balance?", token).status_code == 401
     assert requests == ([] if token is None else ["session"])
+
+
+def test_chart_request_computes_and_refines_the_customers_bookings(api, monkeypatch):
+    client, requests = api
+    today = dt.date(2026, 11, 27)
+    customer = {"customer_id": "CUST-TEST"}
+    account = {"account_id": "ACC-OWN", "type": "current"}
+    entries = [
+        Entry(id, [id], date, amount, category, category, "ACC-OWN", "booking", category, False)
+        for id, date, amount, category in [
+            ("BK-001", "2026-10-03", -100, "Shopping"),
+            ("BK-002", "2026-10-04", -25, "Lebensmittel"),
+            ("BK-003", "2026-10-04", -10, "Mobilität"),
+            ("BK-004", "2026-10-05", -500, "Sparen & Übertrag"),
+            ("BK-005", "2026-11-03", -800, "Shopping"),
+        ]
+    ]
+
+    async def load_ledger(token, banking_date):
+        assert token == "valid"
+        requests.append("ledger")
+        return Ledger(today, customer, [account], entries, [], [], [])
+
+    options = [{"type": "bar_chart", "title": "Spending by category", "data_tool": "aggregate_bookings", "data_args": {}},
+               {}, {"title": "Spending distribution"}]
+
+    async def complete(**kwargs):
+        messages = kwargs["messages"]
+        if messages[0]["content"].startswith("Classify"):
+            assert "tools" not in kwargs
+            return completion('{"action":"allow","tools":["aggregate_bookings"]}')
+        if messages[0]["content"].startswith("Review"):
+            return completion("SAFE")
+        if messages[-1]["role"] == "tool":
+            return completion("Here is your spending chart.")
+        assert kwargs["tool_choice"]["function"]["name"] == "create_widget"
+        return model_tool("create_widget", options.pop(0))
+
+    monkeypatch.setattr(sessions, "ledger_for", load_ledger)
+    monkeypatch.setattr(model.llm.chat.completions, "create", complete)
+    pie = send(client, "Create a pie chart of my spending by category last month.").json()
+    original = pie["blocks"][0]
+    assert original["spec"]["type"] == "donut"
+    assert sum(point["value"] for point in original["spec"]["data"]) == 135
+    assert original["pinnable"] and "pinned_widget_id" not in original
+
+    refined = send(client, "Show the top one and group the rest as Other.", conversation_id=pie["conversation_id"]).json()
+    top, other = refined["blocks"][0]["spec"]["data"]
+    assert top["label"] == "Shopping" and top["value"] == 100
+    assert other["label"].startswith("Other") and other["value"] == 35
+    assert set(other["booking_ids"]) == {"BK-002", "BK-003"}
+
+    histogram = send(client, "Make it a histogram with three bins instead.", conversation_id=pie["conversation_id"]).json()["blocks"][0]
+    assert histogram["view"] == "histogram"
+    assert histogram["spec"]["type"] == "bar" and "currency" not in histogram["spec"]
+    assert [point["value"] for point in histogram["spec"]["data"]] == [2, 0, 1]
+    assert set(histogram["booking_ids"]) == {"BK-001", "BK-002", "BK-003"}
+    assert "2026-10-01" in histogram["spec"]["subtitle"]
+
+
+def test_chart_name_does_not_override_semantic_scope(api, monkeypatch):
+    client, requests = api
+
+    async def complete(**kwargs):
+        assert kwargs["messages"][0]["content"].startswith("Classify")
+        return completion('{"action":"off_topic"}')
+
+    monkeypatch.setattr(model.llm.chat.completions, "create", complete)
+    reply = send(client, "Show a histogram of spend rates in a video game in 2025.").json()
+    assert reply["guardrail"]["action"] == "redirect" and not reply["blocks"]
+    assert requests == ["session"]
 
 
 @pytest.mark.parametrize(("text", "action", "rule"), [
