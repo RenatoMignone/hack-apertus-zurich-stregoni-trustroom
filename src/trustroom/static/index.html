@@ -252,12 +252,14 @@
   @keyframes barry-hop { 0% { transform: translateY(0); } 40% { transform: translateY(-4px); } 100% { transform: translateY(0); } }
   .barry-slot { float: left; margin: 0 12px 6px 0; }
   .barry-say { margin: 0 0 14px; color: var(--text); }
+  .barry-fact { clear: both; margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.45; color: var(--muted, #6b7785); }
+  .barry-fact b { font-weight: 600; }
   #alerts { clear: both; }
   body:not(.no-barry) #welcomeText { display: none; }
-  body.no-barry .barry-slot, body.no-barry .barry-say { display: none; }
-  .barry-row { display: flex; align-items: flex-end; gap: 6px; }
-  .barry-row .msg.assistant { max-width: calc(100% - 34px); }
-  .barry-av { flex: 0 0 28px; margin-bottom: 2px; }
+  body.no-barry .barry-slot, body.no-barry .barry-say, body.no-barry .barry-fact { display: none; }
+  .barry-row { display: flex; align-items: flex-end; gap: 8px; }
+  .barry-row .msg.assistant { max-width: calc(100% - 48px); }
+  .barry-av { flex: 0 0 40px; margin-bottom: 2px; }
   #barryBtn[aria-pressed="false"] { opacity: .55; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -299,6 +301,7 @@
           <p class="barry-say" id="barrySay"></p>
           <div class="alerts" id="alerts" aria-label="Hints"></div>
           <div class="chips" id="chips"></div>
+          <p class="barry-fact" id="barryFact"><b>Why «Barry»?</b> I'm named after Barry (1800–1814), the St. Bernard rescue dog of the Great St Bernard Hospice, credited with saving more than 40 people in the Alps. His name is thought to come from Swiss German «Bäri», little bear. You can still visit him at the Natural History Museum in Bern.</p>
         </div>
         <div id="conversation"></div>
       </div>
@@ -1284,7 +1287,7 @@ function renderTurn(t, i) {
 }
 
 function typingBubble() {
-  return h("div", { class: "msg assistant", id: "typing" }, h("span", { class: "typing" }, barryOn() ? barrySvg("sniff", 28) : h("span", { class: "dots" }, h("i"), h("i"), h("i")),
+  return h("div", { class: "msg assistant", id: "typing" }, h("span", { class: "typing" }, barryOn() ? barrySvg("sniff", 36) : h("span", { class: "dots" }, h("i"), h("i"), h("i")),
     barryOn() ? "Barry is sniffing through your bookings…" : "Looking at your transactions…"));
 }
 
@@ -1813,7 +1816,7 @@ function barryPoseFor(t) {
 }
 function barryWrap(msg, t) {
   if (!barryOn()) return msg;
-  const art = barrySvg(barryPoseFor(t), 28);
+  const art = barrySvg(barryPoseFor(t), 40);
   if (t._fresh) { art.classList.add("fresh"); t._fresh = false; }   // hop once, only for the answer that just arrived
   return h("div", { class: "barry-row" }, h("span", { class: "barry-av" }, art), msg);
 }
@@ -1821,7 +1824,9 @@ function barryWelcome() {
   const slot = $("barrySlot"), say = $("barrySay");
   if (!slot || !say) return;
   if (!barryOn()) { slot.replaceChildren(); say.textContent = ""; return; }
-  slot.replaceChildren(barrySvg(barryWarn ? "calm" : "greet", 64, "Barry, the TrustRoom helper dog"));
+  const fact = $("barryFact");
+  if (fact) fact.hidden = barryWarn;   // no fun fact while something needs the customer's attention
+  slot.replaceChildren(barrySvg(barryWarn ? "calm" : "greet", 104, "Barry, the TrustRoom helper dog"));
   say.textContent = barryWarn
     ? "I'm Barry. There is something worth a look below, so let's go through it calmly together."
     : "I'm Barry, your TrustRoom helper. I fetch every figure straight from your own transactions, and your data stays in the bank. Try one of these:";
