@@ -458,6 +458,19 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any l
 ]
 
 
+def _year_in(q: str, default: int) -> int:
+    m = re.search(r"\b(20\d\d)\b", q)
+    return int(m.group(1)) if m else default
+
+
+PRE_RUN = [  # (pattern, tool, args(question, today)) — run in code, results handed to the model as tool results
+    (re.compile(r"(mortgage|hypothek|ipotec|hypoth[eè]que)\w*.*(interest|zins|interess|intér)|(interest|zins|interess|intér)\w*.*(mortgage|hypothek|ipotec|hypoth[eè]que)", re.I),
+     "mortgage_interest_paid", lambda q, t: {"year": _year_in(q, t.year - 1)}),
+    (re.compile(r"(tranche|matur|fällig|ablauf|scaden|échéance|renew|verlänger|rinnov|renouvel)", re.I), "mortgage_maturities", lambda q, t: {}),
+    (re.compile(r"(unterhalt|alimente|child support|mantenimento|pension alimentaire)", re.I), "child_support_status", lambda q, t: {}),
+]
+
+
 def _one_line(n: str) -> str:
     d = TOOL_DEFS[n].get("description", "")
     return f"- {n}: {d.split('. ')[0][:110]}"
@@ -537,6 +550,26 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
     reply = ""  # if the model keeps calling tools until MAX_ROUNDS, the wording is asked for below without tools
     forced = FORCED.pop(last_user, None)
+    # multi-part questions («…interest in 2025, and when does my next tranche mature?»): run each clearly
+    # requested tool in code first, so no part is answered from a guess
+    pre = [(t, fn(last_user, led.today)) for rx, t, fn in PRE_RUN if t in TOOL_DEFS and rx.search(last_user)]
+    if len(pre) >= 2 and not (req.context.get("attachments")):
+        forced = None
+        for i, (tname, targs) in enumerate(pre):
+            try:
+                res, bl = run_tool(led, tname, targs)
+            except Exception as e:
+                res, bl = {"error": str(e)[:200]}, []
+            for b in bl:
+                b["id"] = uuid.uuid4().hex[:10]
+            blocks += bl
+            made.append((tname, targs, bl))
+            brief = L.dumps(_brief_ids(res))
+            sources.append(brief)
+            cid_ = f"call_pre{i}"
+            msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": cid_, "type": "function", "function": {"name": tname, "arguments": json.dumps(targs)}}]},
+                     {"role": "tool", "tool_call_id": cid_, "content": brief[:6000]}]
+        msgs[0]["content"] += "\nThe question has several parts: answer EVERY part, each with the exact figures and dates from the tool results."
     # attached document (paperclip): read it in code, as if the model had called read_document, and let the model
     # answer from it in one call without tools (short prompt, no tool-call loops). Falls back to the normal loop.
     doc_answered = False
