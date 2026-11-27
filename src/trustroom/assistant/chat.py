@@ -619,7 +619,8 @@ async def chat_turn(req: ChatRequest) -> dict:
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
         code_text = True
     text, bad = guard(reply, sources)
-    if bad and bank_verdicts:
+    draft_removed: list = []
+    if bad and bank_verdicts and not att:   # a document answer keeps its own figures (the document check runs separately)
         # the model added a figure that is in no tool result: show the sentence computed in code instead of a text
         # with a hole in it (the verdict is exact and traced; the model's extra wording is dropped)
         v_text, v_bad = guard(apply_answer_conventions(G.redact(await enforce_language(" ".join(list(dict.fromkeys(bank_verdicts))[:2]), lang)),
@@ -627,7 +628,8 @@ async def chat_turn(req: ChatRequest) -> dict:
         from ..banking.core import numbers as _nums
         kept = set(round(x, 2) for x in _nums(text))
         if not v_bad and kept <= set(round(x, 2) for x in _nums(v_text)):   # the verdict says at least what survived
-            text, code_text = v_text, True   # the removed figure stays reported in guard.blocked_numbers
+            draft_removed, bad = list(bad), []   # the text shown has no unsupported figure; the draft's stays reported
+            text, code_text = v_text, True
     review = "model" if review_needed(text, led, code_text=code_text, blocked_numbers=bad, from_document=bool(att)) else "skipped"
     if review == "model":
         with stage("reviewer"):
@@ -683,11 +685,11 @@ async def chat_turn(req: ChatRequest) -> dict:
         text = text.rstrip() + "\n\n" + advice_part["reply_text"]
         blocks.append({**advisor_block(led, lang, raw), "id": uuid.uuid4().hex[:10]})
     blocks = checked_blocks(blocks)
-    store.add_message(conv, "assistant", text, blocks=blocks, guard={"ok": not bad and reviewed, "blocked_numbers": bad}, model=LLM_NAME, cid=cid)
+    store.add_message(conv, "assistant", text, blocks=blocks, guard={"ok": not bad and reviewed, "blocked_numbers": bad, "removed_from_draft": draft_removed}, model=LLM_NAME, cid=cid)
     for b in blocks:
         if b["kind"] in ("chart", "forecast", "table", "kpi"):
             store.add_artifact(cid, "chart", b.get("title"), b.get("id"), conversation_id=conv)
-    return {"reply": text, "conversation_id": conv, "blocks": blocks, "guard": {"ok": not bad and reviewed, "blocked_numbers": bad},
+    return {"reply": text, "conversation_id": conv, "blocks": blocks, "guard": {"ok": not bad and reviewed, "blocked_numbers": bad, "removed_from_draft": draft_removed},
             "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": is_refine,
             "model": LLM_NAME, "seconds": round(time.time() - t0, 1), "review": review}
 

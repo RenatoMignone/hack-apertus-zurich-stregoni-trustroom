@@ -148,4 +148,8 @@ async def refine(customer_id: str, entries: list) -> int:
 
 def forget(customer_id: str) -> int:
     """Privacy: drop the customer's cached payee categories."""
-    return _store()._x("DELETE FROM payee_categories WHERE customer_id=?", (customer_id,))
+    import sqlite3
+    try:
+        return _store()._x("DELETE FROM payee_categories WHERE customer_id=?", (customer_id,))
+    except sqlite3.OperationalError:   # a fresh or disabled store without the table: nothing cached to forget
+        return 0

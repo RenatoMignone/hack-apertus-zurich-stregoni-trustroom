@@ -358,7 +358,7 @@ def test_output_filters_unsupported_amounts_and_identifiers_before_review(api, m
 
     monkeypatch.setattr(model.llm.chat.completions, "create", complete)
     result = send(client, "Summarize my accounts.").json()
-    assert 999.99 in result["guard"]["blocked_numbers"]
+    assert 999.99 in result["guard"]["blocked_numbers"] + result["guard"].get("removed_from_draft", [])
     assert "125.00" in result["reply"]
     assert "999.99" not in result["reply"] and "example.invalid" not in result["reply"]
     assert result["blocks"][0]["title"] == "Your accounts"
