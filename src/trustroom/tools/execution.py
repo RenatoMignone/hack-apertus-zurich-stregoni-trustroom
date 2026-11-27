@@ -369,8 +369,9 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         # The model sees a short summary with a verdict computed in code, not 40 forecast points it could misread.
         nxt_salary = next((p for p in pts if p["layer"] == "expected" and p["amount"] >= 1500), None)
         if neg:
-            verdict = (f"WARNING: with average daily spending the balance of {r['account_name']} is expected to go below zero on {neg['date']} "
-                       f"(CHF {neg['balance_with_daily_spending']:.2f})" + (f", before the next salary expected around {nxt_salary['date']}." if nxt_salary and nxt_salary['date'] > neg['date'] else "."))
+            from trustroom.assistant.guardrails import tight_note   # gentle wording, in the customer's language
+            verdict = tight_note(neg["date"], neg["balance_with_daily_spending"], r["account_name"],
+                                 nxt_salary["date"] if nxt_salary and nxt_salary["date"] > neg["date"] else None)
         else:
             verdict = f"The balance of {r['account_name']} stays above zero until {r['to']}; lowest expected CHF {low['balance_with_daily_spending']:.2f} on {low['date']}." if low else "No scheduled payments."
         summary = {"account": r["account_name"], "balance_today": r["start_balance"], "verdict": verdict,

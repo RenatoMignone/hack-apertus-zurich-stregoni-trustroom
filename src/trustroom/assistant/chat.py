@@ -26,7 +26,7 @@ from . import guardrails as G, periods, trace
 from .timing import stage
 from .timing import begin as begin_timings
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
-from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
+from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX,
     enforce_refine, prepare_widget_args, preview_previous, refine_category, refine_context, wants_refinement,
@@ -54,12 +54,20 @@ _THEIR_ACCOUNT = r"(own )?(account|bank account|balance|account balance|konto|ko
 FAMILY_ACCOUNT = re.compile(r"\b" + _RELATIVE + r"(\'s|’s|s)?\s+" + _THEIR_ACCOUNT + r"\b|"
                             r"\b(balance|account|konto|kontostand|saldo|conto|solde|compte)\s+(von |vo |of |del conto )?"
                             r"(my|meine[rsm]?|mine[rsm]?|minere|mi[oae]|di mi[oae]|della mia|del mio|de (ma|mon)|du compte de (ma|mon))\s+" + _RELATIVE + r"\b", re.I)
+# wording that makes a question regulated advice; without it the router's «advisor» label is overruled (budget facts)
+ADVICE_WORDING = re.compile(r"\b(invest\w*|anlage\w*|anleg\w*|investi\w*|placement\w*|placer|stocks?|shares|aktie\w*|azion\w*|actions|etfs?|funds?|fonds|fondi|fondo|"
+                            r"bonds?|obligation\w*|obbligazion\w*|crypto\w*|krypto\w*|bitcoin|portfolio|portefeuille|wertschrift\w*|securities|titoli|titres|msci|"
+                            r"recommend\w*|empfehl\w*|empfiehl\w*|consigli\w*|raccomand\w*|recommand\w*|conseill\w*|"
+                            r"which (mortgage|product|option|variant)|welche (hypothek|variante|produkt)\w*|quale (ipoteca|prodotto|variante)|quel(le)? (hypothèque|produit|variante)|"
+                            r"saron or|or saron|saron oder|oder saron|fixed or|fest oder|fisso o|fixe ou|rates? (will|going to)|zinsen (werden|steigen|sinken))", re.I)
 OWN_SAVINGS_FOR_CHILD = re.compile(r"jugend|youth|junior|kinder|enfant|jeunesse|giovan|ragazz|spar|saving|risparm|épargn", re.I)
 
 
 def _names_own_people(text: str, identity) -> bool:
     """True if every capitalised first name in the question belongs to the customer's own profile or bookings."""
     names = set(re.findall(r"\b([A-ZÄÖÜ][a-zäöüéè]{2,})(?:'s|’s)\b", text or ""))
+    # «das Kindergeld für Lina», «child allowance for Noah», «gli assegni per Mia», «les allocations pour Lina»
+    names |= set(re.findall(r"\b(?:für|für d\w*|for|per|pour|von|vo|from|da|de|di)\s+([A-ZÄÖÜ][a-zäöüéè]{2,})\b", text or ""))
     if not names:
         return False
     own = json.dumps(getattr(identity, "customer", {}) or {}, ensure_ascii=False).lower()
@@ -345,6 +353,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         decision = G.check(pending or raw, identity, semantic_scope=True)
     G.log(decision)
     lang = decision["lang"]
+    G.TURN_LANG.set(lang)
     advice_part = None
     if decision["action"] == "advisor" and decision.get("reply_text") == G.T["investment"][lang]:
         # «How big should my emergency fund be? And should I invest?»: answer the factual part from the customer's own data,
@@ -400,6 +409,11 @@ async def chat_turn(req: ChatRequest) -> dict:
     # demonstrably wrong:
     if action in ("off_topic", "advisor") and att:
         action = "allow"   # a question about the customer's own uploaded document (policy, pension, offer) is in scope
+    if action == "advisor" and not att and not ADVICE_WORDING.search(last_user):
+        # the 8B router calls budget facts «advice» («which subscriptions could I cancel?», «how much more interest per
+        # year vs today?»): without product / investment / mortgage-choice wording it is a question about own data
+        action = "allow"
+        chosen = list(dict.fromkeys(hinted_tools(last_user)[:6] + chosen + CORE_TOOLS))
     if action == "advisor" and WHAT_IF.search(last_user):
         action = "allow"   # «what would happen to our costs if SARON rose 1 %»: a computed scenario on own data, not advice or a forecast
     if action in ("advisor", "off_topic", "clarify", "unverified") and not att and BILL_CHOICE.search(last_user) \
@@ -773,6 +787,10 @@ async def chat_turn(req: ChatRequest) -> dict:
         if not v_bad and kept <= set(round(x, 2) for x in _nums(v_text)):   # the verdict says at least what survived
             draft_removed, bad = list(bad), []   # the text shown has no unsupported figure; the draft's stays reported
             text, code_text = v_text, True
+    if third_party_owner(text, led):
+        # «Sara Keller has a total of CHF 187'112.29»: the customer's own figures attributed to another person
+        G.log({"action": "refuse", "rule": "third-party-owner", "lang": lang}, layer="output")
+        text, code_text, bad, blocks = G.T["other_customer"][lang], True, [], []
     review = "model" if review_needed(text, led, code_text=code_text, blocked_numbers=bad, from_document=bool(att)) else "skipped"
     if review == "model":
         with stage("reviewer"):

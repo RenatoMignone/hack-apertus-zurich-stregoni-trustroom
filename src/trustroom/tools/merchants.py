@@ -159,8 +159,18 @@ def next_salary(led: Ledger, a: dict):
     verdict = (f"Your last salary was CHF {_fmt(last.amount)} on {last.date} ({last.counterparty}). It usually arrives around day {typical} of the month, "
                f"so the next one is expected around {nxt.isoformat()}{same_month_note} (expected, not yet booked). Last 6 salaries: " + ", ".join(f"CHF {_fmt(x)}" for x in amounts) + ".")
     this_month = last.date[:7] == led.today.strftime("%Y-%m")   # «has my salary arrived?» → yes/no computed here, not by the model
+    from trustroom.assistant.guardrails import TURN_LANG
+    d_ = f"{last.date[8:10]}.{last.date[5:7]}.{last.date[:4]}"
+    allowance = {   # child allowance (Kinderzulage) is paid by the employer together with the salary, not separately
+        "en": f"Child allowance is paid by your employer together with the salary: it is included in the salary credit of {d_} (CHF {_fmt(last.amount)}); your payslip shows it as its own line.",
+        "de": f"Die Kinderzulage zahlt Ihr Arbeitgeber zusammen mit dem Lohn aus: Sie ist in der Lohngutschrift vom {d_} (CHF {_fmt(last.amount)}) enthalten; auf der Lohnabrechnung steht sie als eigene Zeile.",
+        "it": f"Gli assegni familiari li versa il datore di lavoro insieme allo stipendio: sono compresi nell'accredito dello stipendio del {d_} (CHF {_fmt(last.amount)}); nella busta paga figurano su una riga separata.",
+        "fr": f"Les allocations familiales sont versées par votre employeur avec le salaire: elles sont comprises dans le versement du salaire du {d_} (CHF {_fmt(last.amount)}); votre fiche de paie les indique sur une ligne séparée.",
+    }.get(TURN_LANG.get(), None)
+    extra = {"must_mention": allowance, "must_mention_key": d_,
+             "must_mention_when": r"kindergeld|kinderzulage|familienzulage|child allowance|family allowance|assegn\w* familiar|assegni per (i )?figli|allocations? familiales?"} if allowance else {}
     return {"verdict": verdict, "last": {"date": last.date, "amount": last.amount}, "typical_day": typical, "next_expected": nxt.isoformat(),
-            "arrived_this_month": this_month, "yes_no": "yes" if this_month else "no"}, [
+            "arrived_this_month": this_month, "yes_no": "yes" if this_month else "no", **extra}, [
         {"kind": "table", "title": "Salary credits", "pinnable": False, "booking_ids": [i for e in sal[-6:] for i in e.link_ids],
          "spec": {"type": "table", "title": "Salary credits (last 6)", "currency": "CHF",
                   "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "from", "label": "From"}, {"key": "amount", "label": "Amount", "format": "currency"}],

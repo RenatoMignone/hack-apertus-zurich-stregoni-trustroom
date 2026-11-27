@@ -247,7 +247,8 @@ def run(led: Ledger, name: str, args: dict) -> tuple[dict, list[dict]]:
     if r["forecast"]:
         neg = next((f for f in r["forecast"] if f["balance"] < 0), None)
         fl = r["forecast_lowest"]
-        verdict += (f" WARNING: with average daily spending the balance is expected to go below zero on {neg['date']} (CHF {_money(neg['balance'])})."
+        from trustroom.assistant.guardrails import tight_note
+        verdict += (" " + tight_note(neg["date"], neg["balance"])
                     if neg else f" Forecast: stays above zero; lowest expected CHF {_money(fl['balance'])} on {fl['date']}.")
     summary = {"account": r["account_name"], "period": f"{r['from']} to {r['to']}", "balance_start": r["start_balance"],
                "balance_end": r["end_balance"], "change": _chf(net_c), "verdict": verdict,
