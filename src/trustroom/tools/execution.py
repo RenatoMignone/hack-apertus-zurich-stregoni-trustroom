@@ -11,7 +11,7 @@ from trustroom.banking.ledger import Ledger
 from trustroom.persistence import store
 
 from .charts import CHART_TYPES, amount_histogram, with_other
-from .registry import PLUGINS, tool_error
+from .registry import PLUGINS, TOOL_DEFS, tool_error
 
 
 def _legacy(led: Ledger) -> dict:
@@ -189,6 +189,63 @@ def resolve_account_args(led: Ledger, a):
     return out
 
 
+def _convert_view(led: Ledger, a: dict) -> tuple[dict, list[dict]]:
+    """A previous result shown as another view (bar / line / donut / table, top N + Other): the inner tool call is
+    re-run in code and its block converted, so a pinned live widget keeps refreshing the same way. Not offered to the model."""
+    from .widget_builder import convert_block, view_summary
+    inner, inner_args = a.get("tool"), a.get("args") if isinstance(a.get("args"), dict) else {}
+    if not isinstance(inner, str) or inner == "convert_view" or (inner not in TOOL_DEFS and inner != "widget_builder"):
+        return {"error": "No previous result to convert."}, []
+    res, bl = _run_tool(led, inner, inner_args)
+    if not bl:
+        return {"error": res.get("error", "No previous result to convert.")}, []
+    idx = a.get("index") if isinstance(a.get("index"), int) and 0 <= a["index"] < len(bl) else 0
+    b = convert_block(bl[idx], a.get("view") or "bar", a.get("top_n"), a.get("title"))
+    if not b:
+        b = next((convert_block(x, a.get("view") or "bar", a.get("top_n"), a.get("title")) for x in bl if convert_block(x, "table")), None)
+    if not b:
+        return {"error": "This result has no amounts to chart."}, []
+    return {"status": "preview", **view_summary(b)}, [b]
+
+
+def _compare_periods(led: Ledger, a: dict) -> tuple[dict, list[dict]]:
+    """«compare with last year»: the same widget_builder filters over the same months of another year, side by side."""
+    base = dict(a.get("args") or {})
+    if not base.get("date_from") or not base.get("date_to"):
+        return {"error": "No period to compare."}, []
+    f, t = dt.date.fromisoformat(base["date_from"][:10]), dt.date.fromisoformat(base["date_to"][:10])
+    year = a.get("year") if isinstance(a.get("year"), int) and a["year"] != f.year else f.year - 1
+    try:
+        f0, t0 = f.replace(year=year), t.replace(year=year + (t.year - f.year))
+    except ValueError:
+        f0, t0 = f.replace(year=year, day=28), t.replace(year=year + (t.year - f.year), day=28)
+    grouped = base.get("group_by") in ("category", "merchant", "account")
+    runs = []
+    for d0, d1 in ((f0, t0), (f, t)):
+        res, bl = _run_tool(led, "widget_builder", {**base, "date_from": d0.isoformat(), "date_to": d1.isoformat(),
+                                                     "group_by": base["group_by"] if grouped else "none", "chart": "table"})
+        if "error" in res:
+            res = {"total": 0, "values": []}
+        runs.append((str(d0.year) if d0.year == d1.year else f"{d0.year}/{d1.year}", res, bl))
+    if not any(r[1].get("total") for r in runs):
+        return {"verdict": "There are no matching transactions in either period, so there is nothing to compare."}, []
+    if grouped:
+        cur = sorted(runs[1][1].get("values") or [], key=lambda v: -v["value"])[:8]
+        labels = [v["label"] for v in cur] or [v["label"] for v in (runs[0][1].get("values") or [])][:8]
+        data = [{"label": lab, "series": name, "value": next((v["value"] for v in (r.get("values") or []) if v["label"] == lab), 0)}
+                for lab in labels for name, r, _ in runs]
+    else:
+        data = [{"label": name, "value": r.get("total") or 0} for name, r, _ in runs]
+    title = f"{(runs[1][2][0]['title'] if runs[1][2] else 'Spending')} · {runs[0][0]} vs {runs[1][0]}"
+    ids = [i for _, _, bl in runs for b in bl for i in b.get("booking_ids", [])]
+    spec = {"type": "bar", "title": title, "currency": "CHF", "data": data,
+            "subtitle": f"{f0.isoformat()} – {t0.isoformat()} vs {f.isoformat()} – {t.isoformat()}"}
+    b = {"kind": "chart", "title": title, "pinnable": True, "booking_ids": ids[:400], "spec": spec}
+    tot = [r.get("total") or 0 for _, r, _ in runs]
+    return {"status": "preview", "title": title, "type": "bar", "periods": [runs[0][0], runs[1][0]], "totals": tot,
+            "verdict": f"{runs[1][0]}: CHF {tot[1]:,.2f}; {runs[0][0]}: CHF {tot[0]:,.2f} (same months).".replace(",", "'")}, [b]
+
+
 def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     """Run a tool in code. Returns (result for the model, UI blocks). Every block gets its account booking IDs and
     card purchase IDs as two lists, plus the e-banking links (banking/trace.py)."""
@@ -198,6 +255,10 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
 
 def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     a = resolve_account_args(led, a)
+    if name == "convert_view":
+        return _convert_view(led, a)
+    if name == "compare_periods":
+        return _compare_periods(led, a)
     if name == "create_widget" and _builder_args(a) is not None:
         # the 8B sometimes calls create_widget with the free builder's fields (measure, merchant, …): same intent
         return run_tool(led, "widget_builder", _builder_args(a))
