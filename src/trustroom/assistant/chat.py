@@ -370,7 +370,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         forced = None
         for i, (tname, targs) in enumerate(pre):
             try:
-                res, bl = run_tool(led, tname, targs)
+                res, bl = run_tool(led, tname, {**targs, "_question": last_user} if tname == "afford_plan" else targs)
             except Exception:
                 res, bl = {"error": "The requested data could not be read."}, []
             for b in bl:
@@ -443,7 +443,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                             amt = f"{float(args['amount']):.2f}".rstrip("0").rstrip(".")
                             if not any(x.split(".")[0] == amt.split(".")[0] for x in said):
                                 args = {k: v for k, v in args.items() if k != "amount"}
-                    res, bl = run_tool(led, c.function.name, args)
+                    res, bl = run_tool(led, c.function.name, {**args, "_question": last_user} if c.function.name == "afford_plan" else args)
             except (ValueError, TypeError, KeyError):
                 res, bl = {"error": "The tool could not process those arguments."}, []
             for b in bl:
@@ -565,6 +565,13 @@ async def chat_turn(req: ChatRequest) -> dict:
     if not reply.strip():
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
     text, bad = guard(reply, sources)
+    if bad and bank_verdicts:
+        # the model added a figure that is in no tool result: show the sentence computed in code instead of a text
+        # with a hole in it (the verdict is exact and traced; the model's extra wording is dropped)
+        v_text, v_bad = guard(apply_answer_conventions(G.redact(await enforce_language(" ".join(list(dict.fromkeys(bank_verdicts))[:2]), lang)),
+                                                       last_user, lang, sources), sources)
+        if not v_bad:
+            text, bad = v_text, []
     reviewed = await output_allowed(last_user, text, lang)
     if not reviewed:
         # Use verdicts recorded at tool execution. Drafts, conversation text and raw OCR never supply fallback wording.

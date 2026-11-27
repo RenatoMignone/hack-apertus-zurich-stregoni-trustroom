@@ -31,11 +31,26 @@ def _liquid(led: Ledger) -> list:
             and not CHILD_ACCOUNT.search(f"{x.get('name') or ''} {x.get('product') or ''}")]
 
 
+def _goal_for(led: Ledger, text: str):
+    """A savings goal on one of the customer's accounts whose words match the plan («Japan trip» ↔ «Japanreise 2027:
+    CHF 12'000»): (goal text, target CHF, account name), else None."""
+    from .goals import _target
+    words = {w for w in re.findall(r"[a-zäöü]{4,}", (text or "").lower())} - {"trip", "reise", "viaggio", "voyage", "afford", "savings", "current", "with", "enough", "money"}
+    for acc in led.accounts:
+        goal = acc.get("savings_goal") or ""
+        t = _target(goal)
+        if t and any(w[:5] in goal.lower() for w in words):
+            return goal.split(":")[0].strip(), t, acc.get("name")
+    return None
+
+
 def afford_plan(led: Ledger, a: dict):
     cost = a.get("amount")
     if isinstance(cost, str):
         m = AMOUNT.search(cost)
         cost = float(re.sub(r"['’ ,]", "", m.group(1))) * (1000 if m and m.group(2) else 1) if m else None
+    if (not cost or float(cost) <= 0) and (g := _goal_for(led, f"{a.get('what') or ''} {a.get('_question') or ''}")):
+        cost, a = g[1], {**a, "what": a.get("what") or g[0], "_goal": g}   # «the Japan trip»: the customer's own savings goal sets the cost
     if not cost or float(cost) <= 0:
         liquid = _liquid(led)
         free_c = sum(A._c(float(x.get("current_balance_chf") or 0)) for x in liquid)
