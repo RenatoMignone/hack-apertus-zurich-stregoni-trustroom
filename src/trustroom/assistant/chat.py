@@ -37,6 +37,19 @@ DONE_CLAIM = re.compile(r"\b(has|have|was|were) been (removed|deleted|cancell?ed
                         r"\bI (have |'ve )?(removed|deleted|cancell?ed|stopped|executed|paid|transferred|sent)\b|is no longer active|"
                         r"wurde (gelöscht|storniert|ausgeführt|bezahlt|überwiesen)|ist (gelöscht|storniert)|habe .{0,20}(gelöscht|bezahlt|überwiesen)|"
                         r"è stat[oa] (eliminat|cancellat|eseguit|pagat)|ho (eliminato|cancellato|pagato)|a été (supprimé|annulé|exécuté|payé)|j'ai (supprimé|annulé|payé)", re.I)
+def _names_own_people(text: str, identity) -> bool:
+    """True if every capitalised first name in the question belongs to the customer's own profile or bookings."""
+    names = set(re.findall(r"\b([A-ZÄÖÜ][a-zäöüéè]{2,})(?:'s|’s)\b", text or ""))
+    if not names:
+        return False
+    own = json.dumps(getattr(identity, "customer", {}) or {}, ensure_ascii=False).lower()
+    try:
+        own += " " + " ".join({(e.counterparty or "").lower() + " " + (e.text or "").lower() for e in getattr(identity, "entries", [])})
+    except Exception:
+        pass
+    return all(n.lower() in own for n in names)
+
+
 router = APIRouter()
 MAX_ROUNDS = 5
 
@@ -120,6 +133,17 @@ async def chat_turn(req: ChatRequest) -> dict:
         return guardrail_answer(identity, cid, conv, scope_reply("document", lang), last_user, t0)
 
     action, chosen, forced = await route_tools(last_user, prevs, is_refine, history, has_attachment=bool(att))
+    # The deterministic input guardrail (G.check above) has already refused real advice, credit, other customers and
+    # off-topic requests. The 8B router's own scope label is only a second opinion and is overruled where it is
+    # demonstrably wrong:
+    if action in ("off_topic", "advisor") and att:
+        action = "allow"   # a question about the customer's own uploaded document (policy, pension, offer) is in scope
+    if action == "private" and _names_own_people(last_user, await authorized_ledger(token, req.context)):
+        action = "allow"   # «Lina's child support»: a person from the customer's own profile/bookings, not another customer
+    if action == "allow" and not chosen:
+        from .routing import CORE_TOOLS, ROUTE_HINTS
+        hinted = [n for rx, names in ROUTE_HINTS if rx.search(last_user) for n in names]
+        chosen = list(dict.fromkeys((["read_document"] if att else []) + hinted + CORE_TOOLS))
     if action != "allow":
         decision = scope_reply(action, lang)
         if action == "credit" and re.search(G.HARDSHIP, last_user, re.I):
@@ -214,6 +238,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
             resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, tools=tools, temperature=0.2, max_tokens=700, **extra)
         except OpenAIError as exc:
+            print(f"LLM error round {rnd}: {type(exc).__name__}: {str(exc)[:900]!r}", flush=True)
             raise HTTPException(502, "The banking assistant model is unavailable.") from exc
         m = resp.choices[0].message
         if not m.tool_calls:
@@ -310,6 +335,16 @@ async def chat_turn(req: ChatRequest) -> dict:
     if isinstance(verdict, str) and any(not analysis.mentions(reply, k) for k in document_result.get("verdict_keys", [])):
         # the model's wording dropped a key figure or the yes/no of the check computed in code: put the check's own sentence first
         reply = verdict + ("\n\n" + reply.strip() if reply.strip() else "")
+    if bank_verdicts and not isinstance(verdict, str):
+        # a banking tool computed the answer in code: if the model's wording lost most of its figures/dates/names,
+        # its own sentence goes first (code text, every figure traced)
+        def _keys(t):
+            nums = {re.sub(r"[’', ]", "", x) for x in re.findall(r"\d[\d’', ]*\.\d{2}|\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2}", t)}
+            return {n for n in nums if n}
+        want = set().union(*(_keys(v) for v in bank_verdicts[:2]))
+        have = _keys(reply)
+        if want and len(want & have) < max(1, len(want) // 2):
+            reply = " ".join(list(dict.fromkeys(bank_verdicts))[:2]) + ("\n\n" + reply.strip() if reply.strip() else "")
     for acc in led.accounts:   # internal account IDs (ACC-SAV …) are shown to the customer as account names
         if acc.get("account_id") and acc.get("name"):
             reply = re.sub(r"\b" + re.escape(acc["account_id"]) + r"\b", acc["name"], reply)
