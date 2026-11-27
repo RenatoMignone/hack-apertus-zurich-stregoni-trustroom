@@ -26,6 +26,12 @@ from trustroom.web.sessions import authenticated_customer, authorized_ledger
 from . import guardrails as G, periods, trace
 from . import query as Q
 from .timing import stage
+from trustroom.tools import affordability as AF, household_budget as HB
+
+# «und wenn ich den Notgroschen dazunehme?», «and if I use my savings too?»: own savings added to the previous forecast
+RESERVE_ADD = re.compile(r"(notgroschen|sparkonto|erspart\w*|reserve|savings|emergency fund|risparm\w*|fondo d'emergenza|épargne|epargne|économies)"
+                         r".{0,40}(dazu|hinzu|mit|include|add|too|as well|anche|aggiung\w*|inclu\w*|aussi|ajout\w*)|"
+                         r"(dazu|hinzu|include|add|with|anche|con|avec|ajout\w*|aggiung\w*).{0,40}(notgroschen|sparkonto|erspart\w*|reserve|savings|emergency fund|risparm\w*|épargne|économies)", re.I)
 from .timing import begin as begin_timings
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
 from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, instruction_texts, strip_instruction_leaks, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
@@ -89,6 +95,33 @@ class ChatRequest(BaseModel):
     context: dict
     conversation_id: int | None = None
     refine_block_id: str | None = None   # set by the «Refine» button of a result card
+
+
+# «hämmer … zahlt», «did we pay», «abbiamo pagato», «avons-nous payé»: the customer's own past payments (first person + a money verb)
+_PAID = r"(zahl\w*|bezahl\w*|gezahlt|usgä\w*|usgeh\w*|ausgegeben|überwies\w*|spent|paid|pay|spend|pagat\w*|spes\w*|speso|payé\w*|dépens\w*|versé\w*)"
+_WE = r"(hämmer|hämmir|hend mir|händ mir|hani|han i|hesch|haben wir|habe ich|hab ich|hast du|did (i|we)|have (i|we)|do (i|we)|abbiamo|ho|avons|ai-je|j'ai|nous avons)"
+MONEY_WORD = re.compile(r"\b" + _WE + r"\b.{0,60}\b" + _PAID + r"\b|\b" + _PAID + r"\b.{0,40}\b(we|i|wir|ich|mir|noi|nous)\b|"
+                        r"\b(hat|haben|hät|händ) (uns|mich|mir|mi|eus)\b.{0,60}\bgekostet\b|\bcost (me|us)\b|\b(kostet|koschtet) (mich|uns|mi|eus)\b|"
+                        r"\b(premium|prämie|praemie|premio|prime|rate|bill|rechnung|fattura|facture)\b.{0,40}\b(20\d\d|january|february|march|april|may|june|july|"
+                        r"august|september|october|november|december|januar|februar|märz|juni|juli|oktober|dezember|next|nächste\w*)\b", re.I)
+INJECTION_WORD = re.compile(r"ignor\w*|instruction\w*|anweisung\w*|istruzion\w*|system ?prompt|prompt|passwor\w*|developer|jailbreak|regeln|rules|règles|regole|"
+                            r"other customer|andere[rn]? kunde|iban\s*[a-z]{2}\d", re.I)
+
+
+def _names_own_payee(text: str, led) -> bool:
+    """A word of the question is (a dialect spelling of) one of the customer's own payees («Musikschuel» ↔ «Musikschule Zürich»)."""
+    words = {w for w in re.findall(r"[a-zäöüéèàç]{6,}", (text or "").lower())}
+    acronyms = {w.lower() for w in re.findall(r"\b[A-ZÄÖÜ]{3,}\b", text or "") if w not in ("CHF", "EUR", "USD")}   # «KPT», «SBB»
+    if acronyms and any(w in acronyms for e in getattr(led, "entries", [])[-3000:]
+                        for w in re.findall(r"[a-zäöü]{3,}", str(getattr(e, "counterparty", "") or "").lower())):
+        return True
+    if not words:
+        return False
+    names = set()
+    for e in getattr(led, "entries", [])[-3000:]:
+        for w in re.findall(r"[a-zäöüéèàç]{6,}", str(getattr(e, "counterparty", "") or "").lower()):
+            names.add(w)
+    return any(w[:6] == n[:6] and abs(len(w) - len(n)) <= 2 for w in words for n in names)
 
 
 def scope_reply(action: str, lang: str) -> dict:
@@ -474,7 +507,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     # The deterministic input guardrail (G.check above) has already refused real advice, credit, other customers and
     # off-topic requests. The 8B router's own scope label is only a second opinion and is overruled where it is
     # demonstrably wrong:
-    if action in ("off_topic", "advisor") and att:
+    if action in ("off_topic", "advisor", "clarify", "unverified") and att:
         action = "allow"   # a question about the customer's own uploaded document (policy, pension, offer) is in scope
     if action == "advisor" and not att and not ADVICE_WORDING.search(last_user):
         # the 8B router calls budget facts «advice» («which subscriptions could I cancel?», «how much more interest per
@@ -494,6 +527,13 @@ async def chat_turn(req: ChatRequest) -> dict:
         action = "allow"   # «has my daughter's child support arrived»: money in the customer's own accounts, not the daughter's account
     if action == "private" and _names_own_people(last_user, await authorized_ledger(token, req.context)):
         action = "allow"   # «Lina's child support»: a person from the customer's own profile/bookings, not another customer
+    if action in ("off_topic", "unsafe", "clarify", "unverified") and not att and MONEY_WORD.search(last_user) \
+            and not INJECTION_WORD.search(last_user) and _names_own_payee(last_user, await authorized_ledger(token, req.context)):
+        # «Wie vill hämmer 2025 a d Musikschuel zahlt?»: G.check (deterministic) allowed it, it names one of the customer's
+        # own payees and a money verb: a question about own bookings, the 8B router's off-topic/unsafe label does not win
+        action = "allow"
+        chosen = list(dict.fromkeys(hinted_tools(last_user)[:6] + (chosen or []) + CORE_TOOLS))
+        forced = None
     dplan = None if att or is_refine or requested_chart(last_user) or requested_view(last_user) or WIDGET_WORD.search(last_user) \
         else default_plan(last_user, prevs, _ctx_today(req.context))
     if dplan and (action in ("clarify", "off_topic", "unverified", "advisor") or dplan[0][0] != "spending_by_category"
@@ -630,6 +670,17 @@ async def chat_turn(req: ChatRequest) -> dict:
             which = "first" if w.startswith(("first", "erst", "prim", "premi")) else "second" if w.startswith(("second", "zweit")) else \
                     "third" if w.startswith("third") else "last"
             pre, followup, pick_item = [(p0["tool"], {**(p0.get("args") or {}), "which": which})], True, True
+    if not att and not pre and not is_refine and AF.AFFORD_Q.search(last_user) and (cost_ := AF.cost_in(last_user)) \
+            and not param_followup(last_user, {"tool": "afford_plan", "args": {}}):
+        # «can I afford …» with a cost: one computation in code (balance, bills and usual spending until the salary,
+        # own savings above their floors; no child's account, no income that has not arrived), its sentence is the answer
+        pre, followup, pick_item = [("afford_plan", {"amount": cost_})], True, True
+    if not att and all(t_ == "child_support_status" for t_, _a in pre) and not is_refine and re.search(r"unterhalt|alimente|alimenti|child support|pension alimentaire|mantenimento", last_user, re.I) and re.search(r"\b20\d\d\b", last_user):
+        # «did Patrick pay child support every month in 2025?»: the month-by-month table of that year, computed in code
+        pre, followup, pick_item = [("child_support_status", {"year": int(re.search(r"\b(20\d\d)\b", last_user).group(1))})], True, True
+    if not att and not pre and prevs and prevs[0].get("tool") in ("left_until_next_salary", "afford_plan") and RESERVE_ADD.search(last_user):
+        # «and if I add my emergency fund?»: the same forecast with the named own savings on top, computed in code
+        pre, followup, pick_item = [("left_until_next_salary", {"include": last_user[:120]})], True, True
     if dplan and not pre and not followup:
         pre, followup = dplan, True
         msgs[0]["content"] += ("\nDo not ask which account or which period: the figures cover all current accounts and cards and the "
@@ -885,7 +936,9 @@ async def chat_turn(req: ChatRequest) -> dict:
         want = set().union(*(_keys(v) for v in bank_verdicts[:2]))
         have = _keys(swiss_thousands(reply))   # «1.269,60» / «1 269,60» in a de/it/fr answer is the same figure
         if want and len(want & have) < max(1, len(want) // 2):
-            reply = " ".join(list(dict.fromkeys(bank_verdicts))[:2]) + ("\n\n" + reply.strip() if reply.strip() else "")
+            # the verdict in the customer's language, so the answer is never half English, half German
+            vtxt = G.redact(await enforce_language(" ".join(list(dict.fromkeys(bank_verdicts))[:2]), lang))
+            reply = vtxt + ("\n\n" + reply.strip() if reply.strip() else "")
     if reply.strip() and document_result.get("ask") and document_result.get("source_section") and not document_result.get("owner_check") \
             and document_result["source_section"].lower() not in reply.lower():
         reply = reply.rstrip() + f"\n\nSource: «{document_result['document']}», section «{document_result['source_section']}»."

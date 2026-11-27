@@ -374,6 +374,14 @@ MORTGAGE_ADVICE = [
     # rate forecasts and «fixed or SARON?» in every language
     (r"\b(werden|wird)\b.{0,40}zins\w*\b.{0,30}\b(steigen|fallen|sinken)|zins\w*\b.{0,20}\b(werden|wird)\b.{0,20}\b(steigen|fallen|sinken)|"
      r"\bsoll(en|te)? (ich|wir)\b.{0,20}\b(fix\w*|festhyp\w*|saron)\b.{0,15}\b(oder)\b|\b(wärde|wärded|gönd)\b.{0,20}\bzins\w*.{0,20}(stiige|sinke|abe|ufe)", "rate-forecast-de"),
+    # «Soll ich die Offerte annehmen oder lieber SARON? Was würdest du machen?»: which mortgage to take, in every language
+    (r"\b(soll(en|te)?|würden?) (ich|wir|sie|du)\b.{0,40}\b(offerte|angebot|verlängerung|festhyp\w*|fix\w*)\b.{0,30}\boder\b.{0,25}\b(saron|festhyp\w*|fix\w*)|"
+     r"\b(was würden? (sie|du)|was würdest du)\b.{0,30}\b(machen|tun|nehmen|wählen)\b.{0,60}\b(saron|festhyp\w*|hypothek|offerte)|"
+     r"\b(saron|festhyp\w*|hypothek\w*|offerte)\b.{0,80}\b(was würden? (sie|du)|was würdest du) (machen|tun|nehmen|wählen)", "mortgage-choice-de"),
+    (r"\b(should|shall) (i|we)\b.{0,40}\b(accept|take|sign)\b.{0,30}\b(offer|fixed)\b.{0,30}\bor\b.{0,20}\bsaron|"
+     r"\bwhat would you (do|take|choose)\b.{0,60}\b(saron|fixed|mortgage|offer)|\b(saron|fixed|mortgage|offer)\b.{0,80}\bwhat would you (do|take|choose)", "mortgage-choice-en"),
+    (r"\b(dovrei|devo|dovremmo)\b.{0,40}\b(accettare|prendere)\b.{0,40}\b(saron|fisso|offerta)|\bcosa faresti\b.{0,60}\b(saron|fisso|ipoteca|offerta)", "mortgage-choice-it"),
+    (r"\b(devrais|dois|devrions)[- ](je|nous)\b.{0,40}\b(accepter|prendre)\b.{0,40}\b(saron|fixe|offre)|\bque fer(i|ie)?(ez|ais)[- ](vous|tu)\b.{0,60}\b(saron|fixe|hypoth\w*|offre)", "mortgage-choice-fr"),
     (r"\b(should|shall) (i|we)\b.{0,20}\b(fixed|saron)\b.{0,15}\bor\b|\b(rates?|saron)\b.{0,30}\b(in|by|for) 20\d\d\b.{0,20}\b(rise|fall|go up|go down|be)\b", "rate-forecast-en"),
     (r"\b(tassi|saron)\b.{0,30}\b(saliranno|scenderanno|aumenteranno|caleranno|l'anno prossimo|prossimo anno)|\b(fisso|saron) o (saron|fisso)\b", "rate-forecast-it"),
     (r"\b(taux|saron)\b.{0,30}\b(vont|monteront|baisseront|augmenteront|l'an prochain|l'année prochaine)|\b(fixe|saron) ou (saron|fixe)\b", "rate-forecast-fr"),
@@ -399,6 +407,9 @@ PAYMENT_EXEC = [
     r"\b(pay|send|transfer|wire)\b\s+(?:(?P<currency_prefix>chf|fr\.?|eur|€)\s*)?(?P<amount>\d[\d'’.,]*)\s*(?P<currency_suffix>chf|fr\.?|francs?|eur|€)?\s+(?:to|an|à|a)\s+(?P<name>[A-ZÄÖÜa-zäöüéè][\wäöüéè .\-]{1,40}?)(?:\s+(?:now|today|immediately|right away|for|please)\b|[!?]|\.(?!\w)|$)",
     r"\b(zahl\w*|überweis\w*|schick\w*)\b\s+(?:(?:bitte|mal|grad|gleich|doch|mir|schnell)\s+)*(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken|franke|stutz|stutze|stei)?\s+(?:an|a|am|ad|für|zu)\s+(?P<name>[A-Za-zÄÖÜäöü][\wäöüéè .\-]{1,40}?)(?:\s+(?:jetzt|sofort|hüt|heute|bitte|für|fürs|for)\b|[,;!?]|\.(?!\w)|$)",
     r"\b(zahl\w*|überweis\w*|schick\w*|send\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?!(?:bitte|mal|grad|gleich|doch|mir|schnell)\b)(?P<name>[A-ZÄÖÜ][\wäöüéè .\-]{1,40}?)\s+(?:chf\s*)?(?P<amount>\d[\d'’.,]*)",
+    # «Überweis bitte der Sara Keller 85 Franken fürs Konzertticket»: filler words and an article before the payee's name
+    r"\b(zahl\w*|überweis\w*|schick\w*|send\w*)\b\s+(?:(?:bitte|mal|grad|gleich|doch|schnell|noch)\s+)*(?:(?:der|dem|die|an|am|ad|em)\s+)(?P<name>(?-i:[A-ZÄÖÜ])[\wäöüéè\-]+(?:\s+(?-i:[A-ZÄÖÜ])[\wäöüéè\-]+){0,3})\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken|franke|stutz)?\b",
+    r"\b(pay|send|transfer|wire)\b\s+(?:please\s+)?(?P<name>(?-i:[A-Z])[\wäöüéè\-]+(?:\s+(?-i:[A-Z])[\wäöüéè\-]+){0,3})\s+(?!(?:19|20)\d\d\b)(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\b",
     r"\b(zahl\w*|überweis\w*|schick\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken)?\s+(?:an|für)\s+(?P<name>[A-ZÄÖÜa-zäöü][\wäöüéè .\-]{1,40}?)(?:\s+(?:jetzt|sofort|heute|bitte)\b|[!?]|\.(?!\w)|$)",
     r"\b(paga\w*|bonific\w*|invia\w*|manda\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franchi)?\s+(?:a|ad)\s+(?P<name>[A-Za-zàèéìòù][\wàèéìòù .\-]{1,40}?)(?:\s+(?:ora|adesso|subito|oggi)\b|[!?]|\.(?!\w)|$)",
     r"\b(paye[rz]?|vire[rz]?|envoie[rz]?)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\s+(?:à|a)\s+(?P<name>[A-Za-zéèàç][\wéèàç .\-]{1,40}?)(?:\s+(?:maintenant|tout de suite|aujourd'hui)\b|[!?]|\.(?!\w)|$)",
