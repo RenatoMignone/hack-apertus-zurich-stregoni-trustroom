@@ -1,0 +1,328 @@
+"""Run checked tools and build result blocks, including read-only widget previews."""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+
+from trustroom.assistant import guardrails as G
+from trustroom.banking import analytics as A, core as L
+from trustroom.banking.ledger import Ledger
+from trustroom.persistence import store
+
+from .registry import PLUGINS, tool_error
+
+
+def _legacy(led: Ledger) -> dict:
+    """The ledger in the shape the fine-tuning tools expect (same contract the LoRA was trained on)."""
+    bk = [{"booking_id": e.id, "booking_date": e.date, "amount": str(e.amount), "booking_text": e.text,
+           "counterparty_name": e.counterparty, "account_id": e.account, "category": e.category,
+           "transaction_type": e.type} for e in led.entries]
+    return {"bookings": bk, "accounts": led.accounts, "upcoming": led.upcoming, "standing": led.standing_orders,
+            "loans": led.loans, "docs": {}, "raw_bookings": []}
+
+
+TAX_LABEL = {"commute_public_transport": "Public transport to work", "childcare_third_party": "Childcare by third parties",
+             "pillar_3a": "Pillar 3a", "medical_costs": "Medical and dental costs", "insurance_premiums": "Health insurance premiums",
+             "donations": "Donations", "debt_interest": "Mortgage / debt interest", "child_support_received": "Child support received",
+             "child_support_paid": "Child support paid", "further_education": "Further education"}
+
+
+def short_line(item: dict) -> str:
+    """Compact form reference, e.g. «Form 300 · Ziffer 14.1 / 14.2»; the full text stays in the PDF."""
+    text = f"{item.get('form', '')} {item.get('line', '')}"
+    form = re.search(r"Form(?:ular)?\.?\s*(\d+(?:\.\d+)?)", text)
+    zif = re.search(r"Ziffer\s*([\d.]+(?:\s*/\s*[\d.]+)?)", text)
+    parts = [f"Form {form.group(1)}" if form else "", f"Ziffer {zif.group(1).strip()}" if zif else ""]
+    out = " · ".join(p for p in parts if p)
+    return out or (item.get("line") or "")[:40]
+
+
+def _links(led: Ledger) -> dict:
+    return {e.id: e.link_ids for e in led.entries}
+
+
+def aggregate_with_ids(led: Ledger, a: dict) -> dict:
+    """aggregate_bookings, plus the booking IDs behind every group (for clickable charts)."""
+    P = _legacy(led)
+    hits = L._filter(P, led.today, a)
+    if a.get("direction") == "debit" and not a.get("category"):
+        hits = [b for b in hits if b["category"] != "Sparen & Übertrag"]
+    links = _links(led)
+    g = a.get("group_by") or "none"
+    k = {"category": "category", "counterparty": "counterparty_name", "account": "account_id"}.get(g)
+    grp: dict = {}
+    for b in hits:
+        kk = b["booking_date"][:7] if g == "month" else (b[k] if k else "Total")
+        s_ = grp.setdefault(kk, [0, 0, []]); s_[0] += A._c(float(b["amount"])); s_[1] += 1; s_[2] += links.get(b["booking_id"], [])
+    items = [{"key": kk, "total": A._chf(abs(v[0]) if a.get("direction") else v[0]), "count": v[1], "ids": list(dict.fromkeys(v[2]))} for kk, v in grp.items()]
+    items.sort(key=(lambda x: x["key"]) if g == "month" else (lambda x: -abs(x["total"])))
+    tot = sum(A._c(float(b["amount"])) for b in hits)
+    ranked = sorted(items, key=lambda x: x["total"])
+    extra = {"highest_group": {"key": ranked[-1]["key"], "total": ranked[-1]["total"]}, "lowest_group": {"key": ranked[0]["key"], "total": ranked[0]["total"]}} if len(items) > 1 else {}
+    return {**extra, "total": A._chf(abs(tot) if a.get("direction") else tot), "count": len(hits), "groups": items[:12],
+            "ids": list(dict.fromkeys(i for b in hits for i in links.get(b["booking_id"], [])))}
+
+
+def widget_block(led: Ledger, a: dict) -> dict:
+    """create_widget: run the data tool in code and turn its result into a declarative widget spec."""
+    wtype, title = a.get("type", "table"), a.get("title") or "My widget"
+    tool, args = a.get("data_tool"), dict(a.get("data_args") or {})
+    chart = {"pie_chart": "donut", "bar_chart": "bar", "line_chart": "line"}.get(wtype)
+    if tool == "spending_by_category":
+        # refine «as a bar chart» / «only restaurants» of a category chart: same data through aggregate_bookings,
+        # which honours category, q and group_by (spending_by_category ignores them)
+        tool = "aggregate_bookings"
+        args = {**{k: v for k, v in args.items() if k in ("date_from", "date_to", "q", "category", "group_by", "account_id")}, "direction": "debit"}
+        args.setdefault("group_by", "month" if args.get("category") or args.get("q") else "category")
+        args.setdefault("date_to", led.today.isoformat())
+        args.setdefault("date_from", led.today.replace(day=1).isoformat() if args["group_by"] == "category" else (led.today - dt.timedelta(days=365)).isoformat())
+    if err := tool_error(led, tool, args):
+        return {"pinnable": False, "_result": {"error": err}}
+    if tool == "aggregate_bookings":
+        args.setdefault("direction", "debit")  # a widget about «spending» shows positive amounts spent
+        if chart and (args.get("group_by") in (None, "none")):
+            args["group_by"] = "month" if chart != "donut" else "category"
+        r = aggregate_with_ids(led, args)
+        if wtype == "kpi" or not r["groups"]:
+            spec = {"type": "kpi", "title": title, "value": r["total"], "currency": "CHF", "subtitle": f"{r['count']} transactions"}
+        elif chart:
+            spec = {"type": chart, "title": title, "currency": "CHF",
+                    "data": [{"label": x["key"], "value": x["total"], "booking_ids": x["ids"][:200]} for x in r["groups"]]}
+        else:
+            spec = {"type": "table", "title": title, "currency": "CHF",
+                    "columns": [{"key": "key", "label": ""}, {"key": "total", "label": "Amount", "format": "currency"}, {"key": "count", "label": "Count"}],
+                    "rows": [{"key": x["key"], "total": x["total"], "count": x["count"], "_booking_ids": x["ids"][:100]} for x in r["groups"]]}
+        return {"kind": "kpi" if spec["type"] == "kpi" else ("chart" if chart else "table"), "title": title, "spec": spec,
+                "booking_ids": r["ids"][:400], "pinnable": True, "_result": {"total": r["total"], "count": r["count"], **{k: r[k] for k in ("highest_group", "lowest_group") if k in r}, "groups": [{k: x[k] for k in ("key", "total", "count")} for x in r["groups"]]}}
+    res, bl = run_tool(led, tool, args)
+    if tool == "search_bookings":
+        links = _links(led)
+        rows = [{"date": b["date"], "text": b["text"], "amount": b["amount"], "_booking_ids": links.get(b.get("id") or "", [])} for b in res.get("bookings", [])]
+        spec = {"type": "table", "title": title, "currency": "CHF", "columns": [{"key": "date", "label": "Date", "format": "date"},
+                {"key": "text", "label": ""}, {"key": "amount", "label": "Amount", "format": "currency"}], "rows": rows}
+        return {"kind": "table", "title": title, "spec": spec, "booking_ids": [i for r_ in rows for i in r_["_booking_ids"]], "pinnable": True, "_result": {"count": res.get("count")}}
+    if tool == "get_upcoming_payments":
+        spec = {"type": "table", "title": title, "currency": "CHF", "columns": [{"key": "due_date", "label": "Due", "format": "date"},
+                {"key": "payee", "label": "To"}, {"key": "amount", "label": "Amount", "format": "currency"}], "rows": res.get("payments", [])}
+        return {"kind": "table", "title": title, "spec": spec, "booking_ids": [], "pinnable": True, "_result": {"count": res.get("count"), "total": res.get("total")}}
+    if bl:
+        b = dict(bl[0]); b["title"] = title; b["spec"] = {**b["spec"], "title": title}; b["pinnable"] = True; b["_result"] = G.brief_ids(res)
+        if chart and b.get("kind") == "chart" and b["spec"].get("type") in ("bar", "line", "donut") and not (chart == "donut" and any("series" in d for d in b["spec"].get("data", []))):
+            b["spec"]["type"] = chart   # the requested chart type (refine «as a bar chart») wins
+        return b
+    return {"kind": "table", "title": title, "spec": {"type": "table", "title": title, "columns": [{"key": "k", "label": ""}], "rows": []}, "booking_ids": [], "pinnable": False, "_result": {"error": "no data"}}
+
+
+def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
+    """Run a tool in code. Returns (result for the model, UI blocks)."""
+    if err := tool_error(led, name, a):
+        G.log({"action": "refuse", "rule": "tool-policy"}, layer="tool")
+        return {"error": err}, []
+    first = led.entries[0].date if led.entries else None
+    if first and a.get("date_to") and str(a["date_to"]) < first:
+        return {"verdict": f"There is no data for that period: your bookings in the e-banking start on {first} "
+                           f"(36 months of history), so nothing before {first} can be shown or counted.",
+                "data_starts": first}, []
+    today = led.today
+    blocks: list[dict] = []
+    if name in PLUGINS:
+        return PLUGINS[name].run(led, name, a)
+    if name == "create_widget":
+        b = widget_block(led, a)
+        r = b.pop("_result", {})
+        if not b.get("pinnable"):
+            return {"error": r.get("error", "No preview available.")}, []
+        return {"status": "preview", "type": a.get("type"), "title": b["title"], "data": r}, [b]
+    if name == "aggregate_bookings" and (a.get("group_by") or "none") != "none":
+        r = aggregate_with_ids(led, a)
+        b = {"kind": "chart", "title": "Totals", "pinnable": True, "booking_ids": r["ids"][:400],
+             "spec": {"type": "bar", "title": f"{a.get('q') or a.get('category') or 'Bookings'} by {a['group_by']}", "currency": "CHF",
+                      "data": [{"label": x["key"], "value": x["total"], "booking_ids": x["ids"][:200]} for x in r["groups"]]}}
+        b["title"] = b["spec"]["title"]
+        return {"total": r["total"], "count": r["count"], **{k: r[k] for k in ("highest_group", "lowest_group") if k in r}, "date_from": a.get("date_from"), "date_to": a.get("date_to"),
+                "groups": [{k: x[k] for k in ("key", "total", "count")} for x in r["groups"]]}, [b]
+    if name in ("search_bookings", "aggregate_bookings"):
+        res = L.run_tool(_legacy(led), today, name, a)
+        if name == "search_bookings":
+            hits = [e for e in led.entries if e.date <= today.isoformat()]
+            ids = {b["booking_id"] for b in _legacy(led)["bookings"]}
+            # add booking ids to each returned booking so the model can pass one to split_bill
+            pool = {(e.date, round(e.amount, 2), e.text[:70]): e.id for e in hits if e.id in ids}
+            for b in res.get("bookings", []):
+                b["id"] = pool.get((b["date"], b["amount"], b["text"]))
+        return res, blocks
+    if name == "get_accounts":
+        accs = [{"account_id": x["account_id"], "name": x["name"], "type": x["type"], "balance": x["current_balance_chf"],
+                 **({"savings_goal": x["savings_goal"]} if x.get("savings_goal") else {})} for x in led.accounts]
+        total = A._chf(sum(A._c(x["balance"]) for x in accs))
+        as_of = max((x.get("balance_date") or "") for x in led.accounts) or today.isoformat()
+        blocks.append({"kind": "table", "title": "Your accounts", "booking_ids": [], "pinnable": False,
+                       "spec": {"type": "table", "title": "Your accounts", "currency": "CHF",
+                                "footnote": f"Balances as shown in your e-banking, booked up to {as_of}.",
+                                "columns": [{"key": "name", "label": "Account"}, {"key": "balance", "label": "Balance", "format": "currency"}],
+                                "rows": [{"name": x["name"], "balance": x["balance"]} for x in accs] + [{"name": "Total accounts", "balance": total}]
+                                        + ([{"name": f"Securities depot (market value {led.portfolio.get('as_of', '')})", "balance": float(led.portfolio.get('total_value_chf') or 0)},
+                                            {"name": "Total incl. securities", "balance": A._chf(A._c(total) + A._c(float(led.portfolio.get('total_value_chf') or 0)))}]
+                                           if float(led.portfolio.get("total_value_chf") or 0) else [])}})
+        depot = float(led.portfolio.get("total_value_chf") or 0)
+        res = {"balances_booked_up_to": as_of, "accounts": accs, "total_balance": total}
+        if depot:
+            tw = A._chf(A._c(total) + A._c(depot))
+            res.update({"securities_depot_value": depot, "securities_as_of": led.portfolio.get("as_of"), "total_incl_securities": tw,
+                        "verdict": f"In total you have CHF {tw:,.2f}".replace(",", "'") + f": CHF {total:,.2f} on your accounts".replace(",", "'")
+                                   + f" and CHF {depot:,.2f} in your securities depot (market value {led.portfolio.get('as_of')}).".replace(",", "'")})
+        else:
+            res["verdict"] = f"In total you have CHF {total:,.2f} on your accounts.".replace(",", "'")
+        return res, blocks
+    if name == "get_upcoming_payments":
+        f, t = a.get("date_from") or today.isoformat(), a.get("date_to") or (today + dt.timedelta(days=30)).isoformat()
+        it = [{"due_date": u["due_date"], "payee": u["payee_name"], "amount": float(u.get("amount_chf") or u["amount"]),
+               "type": u["type"], "description": (u.get("description") or "")[:80]} for u in led.upcoming
+              if f <= u["due_date"] <= t and (not a.get("account_id") or u["debit_account_id"] == a["account_id"])]
+        return {"count": len(it), "total": A._chf(sum(A._c(x["amount"]) for x in it)), "payments": it[:20]}, blocks
+    if name == "get_standing_orders":
+        return {"standing_orders": [{"payee": s["payee_name"], "amount": s["amount"], "frequency": s["frequency"],
+                                     "next_execution": s.get("next_execution_date")} for s in led.standing_orders if s.get("status", "active") == "active"]}, blocks
+    if name == "get_loans":
+        return {"loans": led.loans}, blocks
+    if name == "cashflow_overview":
+        r = A.monthly_cashflow(led, int(a.get("months") or 6))
+        data = []
+        for m in r["months"]:
+            data.append({"label": m["month"], "value": m["income"], "series": "Income", "booking_ids": [i for i in m["ids"]][:200]})
+            data.append({"label": m["month"], "value": m["spending"], "series": "Spending", "booking_ids": [i for i in m["ids"]][:200]})
+        blocks.append({"kind": "chart", "title": "Income and spending per month", "pinnable": True,
+                       "booking_ids": [i for m in r["months"] for i in m["ids"]][:400],
+                       "spec": {"type": "bar", "title": "Income and spending per month", "currency": "CHF", "data": data,
+                                "subtitle": f"Left over in total: CHF {r['net_total']:,.2f}".replace(",", "'"),
+                                "footnote": "Transfers between your own accounts are not counted."}})
+        return r, blocks
+    if name == "spending_by_category" and (a.get("category") or a.get("q")):
+        # a filtered refine («only restaurants»): per month for that category, via the aggregate path
+        return run_tool(led, "aggregate_bookings", {"date_from": (today - dt.timedelta(days=365)).isoformat(), "date_to": today.isoformat(),
+                                                     **{k: a[k] for k in ("date_from", "date_to", "category", "q") if a.get(k)},
+                                                     "group_by": a.get("group_by") if a.get("group_by") in ("month", "counterparty") else "month", "direction": "debit"})
+    if name == "spending_by_category":
+        f = a.get("date_from") or today.replace(day=1).isoformat()
+        t = a.get("date_to") or today.isoformat()
+        r = A.spending_by_category(led, f, t)
+        blocks.append({"kind": "chart", "title": f"Spending {f} – {t}", "pinnable": True,
+                       "booking_ids": [i for c in r["categories"] for i in c["ids"]][:400],
+                       "spec": {"type": "donut", "title": f"Spending {f} – {t}", "currency": "CHF",
+                                "subtitle": f"Total CHF {r['total_spending']:,.2f}".replace(",", "'"),
+                                "data": [{"label": c["category"], "value": c["amount"], "booking_ids": c["ids"][:200]} for c in r["categories"]]}})
+        return r, blocks
+    if name == "recurring_payments":
+        r = A.recurring_payments(led, int(a.get("months") or 6))
+        blocks.append({"kind": "table", "title": "Recurring payments", "pinnable": True,
+                       "booking_ids": [i for x in r["recurring"] for i in x["ids"]][:400],
+                       "spec": {"type": "table", "title": "Recurring payments", "currency": "CHF",
+                                "columns": [{"key": "counterparty", "label": "To"}, {"key": "monthly_average", "label": "Per month (avg.)", "format": "currency"},
+                                            {"key": "last_date", "label": "Last"}],
+                                "rows": [{"counterparty": x["counterparty"], "monthly_average": x["monthly_average"], "last_date": x["last_date"],
+                                          "_booking_ids": x["ids"][:50]} for x in r["recurring"]]}})
+        rec = r["recurring"]
+        tot_c = sum(round(x["monthly_average"] * 100) for x in rec)
+        top = ", ".join(f"{x['counterparty']} CHF {x['monthly_average']:,.2f}".replace(",", "'") for x in rec[:6])
+        r = {**r, "verdict": (f"{len(rec)} recurring payments over the last {r['period_months']} months, together about CHF "
+                              f"{tot_c / 100:,.2f} per month".replace(",", "'") + (f". Biggest: {top}." if rec else "."))}
+        return r, blocks
+    if name == "liquidity_forecast":
+        r = A.liquidity_forecast(led, max(7, min(int(a.get("days") or 60), 120)))  # forecast horizon capped: only scheduled payments + regular income are known
+        pts = r["points"]
+        data = [{"label": today.isoformat(), "value": r["start_balance"], "series": "planned"},
+                {"label": today.isoformat(), "value": r["start_balance"], "series": "with daily spending"}]
+        for p in pts:
+            data.append({"label": p["date"], "value": p["balance_planned"], "series": "planned"})
+            data.append({"label": p["date"], "value": p["balance_with_daily_spending"], "series": "with daily spending"})
+        low, neg = r["lowest_point"], r["first_negative"]
+        blocks.append({"kind": "forecast", "title": f"Balance forecast {r['account_name']}", "pinnable": True,
+                       "booking_ids": r["daily_spending_ids"][:200],
+                       "spec": {"type": "line", "title": f"Balance forecast {r['account_name']}", "currency": "CHF", "data": data,
+                                "lowest": {"label": low["date"], "value": low["balance_with_daily_spending"]} if low else None,
+                                "first_negative": {"label": neg["date"], "value": neg["balance_with_daily_spending"]} if neg else None,
+                                "footnote": f"Scheduled payments from your e-banking, regular income from your history, plus CHF {r['daily_spending_average_90d']:.2f} average daily spending (last 90 days)."}})
+        if pts:
+            blocks.append({"kind": "table", "title": "What is coming", "pinnable": False, "booking_ids": [],
+                           "spec": {"type": "table", "title": "What is coming", "currency": "CHF",
+                                    "columns": [{"key": "date", "label": "Date"}, {"key": "label", "label": ""}, {"key": "amount", "label": "Amount", "format": "currency"},
+                                                {"key": "layer", "label": "Certainty"}],
+                                    "rows": [{"date": p["date"], "label": p["label"], "amount": p["amount"], "layer": p["layer"]} for p in pts[:25]]}})
+        # The model sees a short summary with a verdict computed in code, not 40 forecast points it could misread.
+        nxt_salary = next((p for p in pts if p["layer"] == "expected" and p["amount"] >= 1500), None)
+        if neg:
+            verdict = (f"WARNING: with average daily spending the balance of {r['account_name']} is expected to go below zero on {neg['date']} "
+                       f"(CHF {neg['balance_with_daily_spending']:.2f})" + (f", before the next salary expected around {nxt_salary['date']}." if nxt_salary and nxt_salary['date'] > neg['date'] else "."))
+        else:
+            verdict = f"The balance of {r['account_name']} stays above zero until {r['to']}; lowest expected CHF {low['balance_with_daily_spending']:.2f} on {low['date']}." if low else "No scheduled payments."
+        summary = {"account": r["account_name"], "balance_today": r["start_balance"], "verdict": verdict,
+                   "first_below_zero": {"date": neg["date"], "balance": neg["balance_with_daily_spending"]} if neg else None,
+                   "average_daily_spending_90d": r["daily_spending_average_90d"],
+                   "regular_income_not_arrived_this_month": [{k: m[k] for k in ("source", "usual_amount", "usually_by_day", "last_received")} for m in r["missing_income"]],
+                   "next_scheduled_payments": [{k: p[k] for k in ("date", "label", "amount")} for p in pts if p["layer"] == "certain"][:8],
+                   "forecast_ends": r["to"],
+                   "note": "Income that has not arrived is NOT counted. Do not recommend moving money to savings when the balance goes below zero. "
+                           f"The forecast ends on {r['to']}: for any later date or year say clearly that it cannot be predicted "
+                           "(only scheduled payments and regular income are known) and never guess a balance after that date."}
+        return summary, blocks
+    if name == "savings_goal_plan":
+        r = A.savings_goal_plan(led, float(a["target_chf"]), int(a["months"]), a.get("name") or "Goal")
+        pr = r["proposal"]
+        if pr["to_account"]:
+            first = (today.replace(day=1) + dt.timedelta(days=32)).replace(day=25).isoformat()
+            blocks.append({"kind": "proposal", "title": "Proposal: monthly transfer", "pinnable": False, "booking_ids": [],
+                           "spec": {"text": f"Monthly transfer of CHF {pr['amount']:.2f} from {pr['from_account']} to {pr['to_account']} for «{r['goal']}». You review and confirm it in the e-banking.",
+                                    "deep_link": f"/payments/transfer?from={pr['from_account']}&to={pr['to_account']}&amount={pr['amount']:.2f}&date={first}"}})
+        blocks.append({"kind": "kpi", "title": r["goal"], "pinnable": True, "booking_ids": [],
+                       "spec": {"type": "kpi", "title": r["goal"], "value": r["monthly_needed"], "unit": "CHF / month", "currency": "CHF",
+                                "subtitle": f"Target CHF {r['target']:.2f} by {r['target_date']}",
+                                "footnote": f"Left over per month in the last 6 months: CHF {r['average_left_over_per_month_6m']:.2f}"}})
+        return r, blocks
+    if name == "split_bill":
+        r = A.open_from_friends(led, a.get("booking_id", ""), list(a.get("people") or []))
+        if "error" not in r:
+            blocks.append({"kind": "table", "title": f"Split: {r['booking']['counterparty'] or r['booking']['text']}", "pinnable": True,
+                           "booking_ids": [i for x in r["rows"] for i in x["ids"]],
+                           "spec": {"type": "table", "title": "Who owes what", "currency": "CHF",
+                                    "columns": [{"key": "from", "label": "Friend"}, {"key": "owed", "label": "Share", "format": "currency"},
+                                                {"key": "received", "label": "Paid back", "format": "currency"}, {"key": "open", "label": "Open", "format": "currency"}],
+                                    "rows": [{**{k: x[k] for k in ("from", "owed", "received", "open")}, "_booking_ids": x["ids"]} for x in r["rows"]],
+                                    "footnote": "Payment requests are a mock-up: nothing is sent."}})
+        return r, blocks
+    if name == "search_past_conversations":
+        hits = store.search_history(store._cid(led), a.get("query", ""), 8)
+        arts = store.list_artifacts(store._cid(led), limit=20)
+        return {"matches": hits, "created_items": [{k: x.get(k) for k in ("kind", "title", "created_at")} for x in arts]}, blocks
+    if name == "tax_dossier":
+        try:
+            from trustroom.tax import dossier as tax
+        except ImportError:
+            return {"error": "tax dossier not available yet"}, blocks
+        r = tax.tax_dossier(led, a.get("year"))
+        items = [i for i in r.get("items", []) if i.get("count")]
+        blocks.append({"kind": "table", "title": f"Tax dossier {r.get('year')} · canton {r.get('canton')}", "pinnable": True,
+                       "booking_ids": [x for i in items for x in i.get("ids", [])][:400],
+                       "spec": {"type": "table", "title": f"Tax dossier {r.get('year')} · canton {r.get('canton')}", "currency": "CHF",
+                                "subtitle": "Items from your bookings for your tax return. Please check them.",
+                                "columns": [{"key": "item", "label": "Item"}, {"key": "line", "label": "Where in the form"},
+                                            {"key": "total", "label": "Found", "format": "currency"},
+                                            {"key": "to_confirm", "label": "To check", "format": "currency"},
+                                            {"key": "status", "label": ""}],
+                                "rows": [{"item": TAX_LABEL.get(i["item_key"], i["item_key"].replace("_", " ")), "line": short_line(i),
+                                          "total": i.get("total") or 0, "to_confirm": i.get("total_to_confirm") or 0,
+                                          "status": "✓ found" if i["status"] == "found" else "please check",
+                                          "_booking_ids": i.get("ids", [])[:100]} for i in items],
+                                "footnote": "Indication only: the bank does not provide tax advice. No tax is calculated; please check every item. «To check»: bookings that may be private (e.g. single tickets, pharmacy purchases)."}})
+        blocks.append({"kind": "download", "title": "Export", "pinnable": False, "booking_ids": [],
+                       "spec": {"text": "Readable dossier for your tax return, with every booking as evidence. It is also saved in your e-banking documents.",
+                                "files": [{"label": "Download PDF dossier", "endpoint": "/api/tax/pdf", "body": {"year": r.get("year")}},
+                                          {"label": "Download e-tax statement (eCH-0196 PDF with barcodes, preview)", "endpoint": "/api/tax/ech0196", "body": {"year": r.get("year"), "format": "pdf"}}],
+                                "note": tax.import_hint(r.get("canton")) + " Working aid from your bookings – no tax advice, no tax calculation. "
+                                        "The eCH-0196 file is a preview, not the bank's official tax statement."}})
+        # compact view for the model (8k context): totals per item, no entry lists
+        brief = {"year": r.get("year"), "canton": r.get("canton"), "note": r.get("note"),
+                 "items": [{k: i.get(k) for k in ("item_key", "form", "line", "total", "total_to_confirm", "count", "count_to_confirm", "status")} for i in items],
+                 "controls_ok": (r.get("controls") or {}).get("status", (r.get("controls") or {}).get("ok"))}
+        return brief, blocks
+    return {"error": f"unknown tool {name}"}, blocks

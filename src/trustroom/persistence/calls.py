@@ -15,7 +15,7 @@ import datetime as dt
 import json
 import secrets
 
-from trustroom import store
+from . import store
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS tool_calls (

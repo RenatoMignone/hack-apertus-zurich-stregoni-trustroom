@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import datetime as dt
 
-from . import analytics as A
-from .ledger import Ledger
+from trustroom.banking import analytics as A
+from trustroom.banking.ledger import Ledger
 
 
 def _fmt(x: float) -> str:

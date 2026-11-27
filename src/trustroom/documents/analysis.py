@@ -19,8 +19,8 @@ import calendar
 import datetime as dt
 import re
 
-from trustroom import documents as D
-from trustroom import store
+from . import uploads as D
+from trustroom.persistence import store
 
 TOOL_DEFS = {
     "read_document": {
@@ -29,7 +29,8 @@ TOOL_DEFS = {
                        "Use doc_id 'latest' for the document just attached. Quote amounts and dates exactly as given.",
         "parameters": {"type": "object", "properties": {
             "doc_id": {"type": "string", "description": "document id, or 'latest'"},
-            "question": {"type": "string", "description": "the customer's question, to pick the relevant part"}},
+            "question": {"type": "string", "description": "the customer's question, to pick the relevant part"},
+            "doc_ids": {"type": "array", "items": {"type": "string"}, "description": "exact IDs of multiple selected uploads"}},
             "required": ["doc_id"]},
     },
 }
@@ -980,7 +981,7 @@ def _deposit(text: str, led, f: dict) -> dict:
 
 # ------------------------------------------------------------------------------------------- reminder: can I pay this month?
 def _month_budget(led, f: dict) -> dict:
-    from trustroom import analytics as A
+    from trustroom.banking import analytics as A
     main = led.main_account()
     bal = main.get("current_balance_chf", main.get("balance"))
     aid, today = main["account_id"], led.today
@@ -1221,8 +1222,10 @@ def _block(title: str, rows_: list[dict], entries: list) -> dict:
 def read_document(led, doc_id: str | None, question: str = "", doc_ids: list | None = None) -> tuple[dict, list[dict]]:
     cid = store._cid(led)
     docs = []
-    for i in ([x for x in (doc_ids or []) if isinstance(x, str) and x] or [doc_id])[:4]:
-        d = D.get(cid, i)
+    for i in (doc_ids or [doc_id])[:4]:
+        d = D.get(cid, i, exact=bool(doc_ids))
+        if doc_ids and not d:
+            return {"error": "A selected document is unavailable. Ask the customer to attach it again."}, []
         if d and d["doc_id"] not in [x["doc_id"] for x in docs]:
             docs.append(d)
     if not docs:

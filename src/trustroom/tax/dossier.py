@@ -21,8 +21,8 @@ import json
 import os
 import re
 
-from .analytics import _c, _chf, _ids
-from .ledger import Entry, Ledger
+from trustroom.banking.analytics import _c, _chf, _ids
+from trustroom.banking.ledger import Entry, Ledger
 
 MAPPING = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tax_mapping.json"), encoding="utf-8"))
 
@@ -403,3 +403,18 @@ def _add_context(led: Ledger, items: list[dict], entries: list[Entry], year: int
     if reimb:
         it["medical_costs"]["context"] = {"insurer_reimbursements": {"total": _chf(sum(_c(e.amount) for e in reimb)),
                                           "ids": _ids(reimb), "note": "Only costs not reimbursed by the insurer count."}}
+
+
+TAX_SOFTWARE = {"ZH": "ZHprivateTax", "BE": "TaxMe-Online (BE-Login)", "TI": "eTax.ticino", "GE": "GeTax", "VD": "VaudTax",
+                "FR": "FriTax", "VS": "VSTax", "AG": "EasyTax"}
+
+
+def import_hint(canton: str | None) -> str:
+    """Where the eCH-0196 statement goes in the customer's cantonal tax software (one standard file for all cantons)."""
+    c = (canton or "").upper()
+    if c == "TI":   # verified by import into eTax.ticino 2025 (27.11.2026)
+        return ("How to import: eTax.ticino → form 2 «Elenco dei titoli» → «Estratto fiscale elettronico…» → choose the PDF. "
+                "Accounts, interest, debts and securities are filled in; deductions are entered by hand from the dossier.")
+    sw = TAX_SOFTWARE.get(c, "your canton's tax software")
+    return (f"How to import: in {sw}, list of securities and assets → import e-tax statement (eCH-0196, same file in every canton). "
+            "Deductions are entered by hand from the dossier.")

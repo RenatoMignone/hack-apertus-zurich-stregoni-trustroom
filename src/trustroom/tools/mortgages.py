@@ -20,8 +20,8 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from .analytics import _c, _chf
-from .ledger import Entry, Ledger
+from trustroom.banking.analytics import _c, _chf
+from trustroom.banking.ledger import Entry, Ledger
 
 # ------------------------------------------------------------------------------------------------ helpers
 RATE_RE = re.compile(r"(\d+[.,]\d+)\s*%\s*auf\s*CHF\s*([\d'’]+(?:\.\d+)?)", re.I)
@@ -41,7 +41,7 @@ INSUR_FEES_RE = re.compile(r"gebäudeversicherung|gebaeudeversicherung|hausrat|w
 ENERGY_RE = re.compile(r"elektrizitätswerk|\bekz\b|\bewz\b|strom\b|fernwärme|heizöl|erdgas|energie", re.I)
 FROM_RESERVE_RE = re.compile(r"\(([^)]+)\)")  # «Übertrag auf Privatkonto (Geschirrspüler)»
 
-MAPPING = json.loads((Path(__file__).parent / "tax_mapping.json").read_text())
+MAPPING = json.loads((Path(__file__).parents[1] / "tax" / "tax_mapping.json").read_text())
 
 
 def _fmt(x: float) -> str:

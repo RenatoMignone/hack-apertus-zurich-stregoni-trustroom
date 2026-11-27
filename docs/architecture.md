@@ -9,7 +9,7 @@ ti&m defines as «inside the bank» for this challenge; optionally our self-serv
 flowchart LR
   subgraph Browser["Customer's browser"]
     EB["ti&m e-banking UI<br/>(banking-frontend :8090)"]
-    TRUI["TrustRoom page<br/>(iframe, static/index.html)"]
+    TRUI["TrustRoom page<br/>(iframe, web/static/index.html)"]
     EB --- TRUI
   end
 
@@ -38,27 +38,13 @@ flowchart LR
   EB -- "GET /api/widget-data/{key} (monthly refresh)" --> TR
 ```
 
-## Request pipeline inside `trustroom` (one chat turn)
+## Request pipeline inside `trustroom`
 
-```
-customer message
-  │
-  ├─1 input guardrail (guardrails.check, regex, no model) ── refuse / redirect / advisor ──► fixed answer, LLM never called
-  │
-  ├─2 refine / pin detection (calls.py: tool call behind the result being refined; «put that on my dashboard» → no LLM)
-  │
-  ├─3 tool router: Apertus 8B picks ≤4 of 47 tools from a one-line catalogue (+ regex hints, + 3 core tools)
-  │      pre-run: multi-part questions (e.g. mortgage interest AND tranche maturity) → each tool run in code first
-  │      attachment: read_document run in code (OCR text + parsed amounts + cross-checks with bookings)
-  │
-  ├─4 tool loop (≤5 rounds): Apertus 8B emits tool calls → check_tool_args (own accounts/loans/cards only)
-  │      → tools run in Python on the customer's ledger (integer centimes, booking IDs, pre-computed verdict)
-  │      → result to the model WITHOUT booking-ID lists; charts/tables built in code WITH booking IDs
-  │
-  ├─5 answer wording by Apertus 8B (system prompt: tone, tax wording, no advice/credit, state the verdict)
-  ├─6 language enforcement (answer language ≠ question language → 8B translates once, numbers kept)
-  └─7 output number guard: every number must occur in a tool result or the customer's message;
-         abbreviations («6.8k») expanded to the exact figure, otherwise the sentence is removed
-  ▼
-reply + blocks (KPI / chart / table / forecast / proposal / advisor) with «Show transactions» → /movements?ids=…
-```
+1. Validate the bank session and message. Refuse clear policy violations, prepare eligible payment drafts, and filter recognizable identifiers before model calls.
+2. Classify the intent and propose relevant tools in the existing Apertus 8B router. The router receives sanitized user text, the capabilities and tool catalogue. The backend loads the customer ledger only for an authorized request.
+3. Validate tool names, argument types and resource ownership. Use the customer's banking API and local OCR. Require exact selected-document IDs and ask for clarification when context is missing.
+4. Compute figures and structured result blocks in Python. Keep booking evidence in the UI and give Apertus short, filtered tool results to explain.
+5. Check supported numbers and identifiable sensitive fields in the response. Review free-form wording with Apertus without tool or web access. Send approved text or a local fallback alongside the verified blocks.
+6. Save dashboard changes only after the customer clicks Save on the preview. The server retrieves the stored block under the current bank identity. Payment drafts open the bank's own review flow.
+
+[Page 19 control mapping and prototype limits](workshop/README.md#page-19-implementation-check)

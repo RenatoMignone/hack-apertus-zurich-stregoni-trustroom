@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import re
 
-from . import analytics as A
-from .ledger import Ledger
+from trustroom.banking import analytics as A
+from trustroom.banking.ledger import Ledger
 
 AMOUNT_RX = re.compile(r"(\d{1,3}(?:['’ ]\d{3})+|\d+)(?:[.,](\d{1,2}))?")
 

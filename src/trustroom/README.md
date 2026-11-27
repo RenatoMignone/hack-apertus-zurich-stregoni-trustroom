@@ -20,15 +20,17 @@ bash src/start-demo.sh        # from the repo root (or double-click src/start-de
 Model settings: copy `.env.example` to `.env` (gateway or our fine-tuned 8B).
 
 ## Code map
-| File | Role |
-|---|---|
-| `app.py` | chat loop: input guardrail → tool router (8B picks ≤4 tools) → tools in code → answer → output guard (no number that is not in a tool result) |
-| `ledger.py` | customer data from the banking API only; card purchases replace card bills; own transfers flagged |
-| `analytics.py`, `tools_*.py` | calculation tools (integer centimes, booking IDs on every figure, a pre-computed verdict for the model) |
-| `guardrails.py` | injection, banking secrecy, advice → advisor, no credit, payments only as proposals, off-topic |
-| `documents.py`, `tools_documents.py` | upload → bank documents API → ti&m OCR → cross-checks against bookings |
-| `tax.py`, `tax_export.py`, `ech0196_pdf.py` | tax dossier (no tax calculation), PDF, eCH-0196 preview with PDF417 barcodes |
-| `store.py`, `calls.py` | SQLite: conversations, artifacts, goals, category fixes, tool calls (per customer, deletable) |
-| `static/index.html` | the page in the iframe: chat, charts, «Show transactions», pin, refine, history, voice |
 
-Reference-question runs: `src/eval/old_runners/reference_questions.py`, `src/eval/old_runners/ref_documents.py`. Work log: `docs/WORKLOG.md`.
+| Path | Responsibility |
+| --- | --- |
+| [`app.py`](app.py) | FastAPI entry point. Registers the routers and serves the iframe. |
+| [`assistant/`](assistant/) | `chat.py` runs a turn. `routing.py` classifies scope and selects tools, `guardrails.py` checks input and redacts model-bound data, `output.py` checks replies, and `refinement.py` handles follow-ups. |
+| [`tools/`](tools/README.md) | Tool catalogue, argument validation, execution, and banking features grouped by task. |
+| [`banking/`](banking/) | Token-scoped ledger from the banking API, transaction categorization, and reusable calculations. |
+| [`documents/`](documents/) | `uploads.py` saves documents to the bank and sends them to ti&m OCR. `analysis.py` reads the selected documents and checks figures against bookings. |
+| [`tax/`](tax/) | Dossier, PDF and eCH-0196 exports. The form mapping and official schemas live with the code that uses them. |
+| [`persistence/`](persistence/) | SQLite for conversations, artifacts, goals, category overrides, and tool calls. Local data lives in `trustroom/data/`. |
+| [`web/`](web/) | Bank session checks, dashboard confirmation and refresh, alerts, conversation history, voice proxy, and the embedded [frontend](web/static/index.html). |
+| [`tests/`](tests/) | Unit and guardrail regression tests using synthetic fixtures. |
+
+For a chat turn, start at [`assistant/chat.py`](assistant/chat.py) and follow the call to [`tools/execution.py`](tools/execution.py). Dashboard writes start at [`web/widgets.py`](web/widgets.py) after the customer confirms a preview. The [end-to-end evaluation](../eval/README.md) exercises the same HTTP entry points.

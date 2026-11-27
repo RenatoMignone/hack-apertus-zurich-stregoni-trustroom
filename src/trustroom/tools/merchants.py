@@ -8,9 +8,9 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
-from . import analytics as A
-from .core import STOP
-from .ledger import Ledger
+from trustroom.banking import analytics as A
+from trustroom.banking.core import STOP
+from trustroom.banking.ledger import Ledger
 
 SYNONYMS = {  # customer words → words that really appear in Swiss booking texts
     "rent": ["miete", "mietzins"], "miete": ["miete", "mietzins"], "affitto": ["miete", "mietzins"], "loyer": ["miete", "loyer"],

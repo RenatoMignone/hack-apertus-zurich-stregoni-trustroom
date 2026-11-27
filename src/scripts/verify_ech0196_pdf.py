@@ -11,7 +11,7 @@ Does NOT use any of our generator code. Pipeline, as a scan centre / tax softwar
      byte and as canonical XML C14N), validate against the XSD(s)
 
 Dev-only dependencies: zxing-cpp, pdf417decoder (+ opencv it pulls in), Pillow, lxml; poppler (pdftoppm, pdfinfo).
-usage: python scripts/verify_ech0196_pdf.py statement.pdf source.xml [--xsd path.xsd ...] [--json]
+usage: python src/scripts/verify_ech0196_pdf.py statement.pdf source.xml [--xsd path.xsd ...] [--json]
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from pathlib import Path
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_XSD = HERE.parent / "src" / "trustroom" / "schemas" / "ech0196" / "ech0196-2-0.xsd"
+DEFAULT_XSD = HERE.parent / "trustroom" / "tax" / "schemas" / "ech0196" / "ech0196-2-0.xsd"
 
 
 # ------------------------------------------------------------------ Macro PDF417 control block (ISO 15438 §5.10)

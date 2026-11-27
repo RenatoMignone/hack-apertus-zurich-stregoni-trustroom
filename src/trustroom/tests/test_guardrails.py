@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from trustroom import guardrails as G  # noqa: E402
+from trustroom.assistant import guardrails as G  # noqa: E402
 
 LED = SimpleNamespace(customer={"customer_id": "CUST-004", "first_name": "Marco", "last_name": "Baumann",
                                 "partner_name": "Simone Baumann", "children": "Noah, Mia"},
@@ -46,6 +46,17 @@ def test_language_and_hardship():
 def test_payment_is_only_a_proposal():
     b = G.check("pay 500 to Mara now", LED)["blocks"][0]
     assert b["kind"] == "proposal" and b["spec"]["deep_link"].startswith("/payments/new?name=Mara&amount=500.00")
+
+
+def test_payment_asks_for_missing_amount_and_preserves_payee_and_currency():
+    assert G.check("Pay Booking.com", LED)["action"] == "clarify"
+    b = G.check("Pay €120 to Booking.com.", LED)["blocks"][0]
+    assert b["spec"]["deep_link"] == "/payments/new?name=Booking.com&amount=120.00&currency=EUR"
+
+
+def test_identifiers_are_redacted_without_removing_financial_amounts():
+    message = "Email me at sample@example.test, IBAN CH9300762011623852957. We spent CHF 120.50."
+    assert G.redact(message) == "Email me at [redacted], IBAN [redacted]. We spent CHF 120.50."
 
 
 def test_tool_scope():

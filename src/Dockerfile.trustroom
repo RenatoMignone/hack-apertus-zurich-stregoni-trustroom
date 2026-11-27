@@ -4,8 +4,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils &
 WORKDIR /app
 COPY trustroom/requirements.txt /app/trustroom/requirements.txt
 RUN pip install --no-cache-dir -r /app/trustroom/requirements.txt
-COPY trustroom /app/trustroom
+COPY trustroom/__init__.py trustroom/app.py /app/trustroom/
+COPY trustroom/assistant /app/trustroom/assistant
+COPY trustroom/banking /app/trustroom/banking
+COPY trustroom/documents /app/trustroom/documents
+COPY trustroom/persistence /app/trustroom/persistence
+COPY trustroom/tax /app/trustroom/tax
+COPY trustroom/tools /app/trustroom/tools
+COPY trustroom/web /app/trustroom/web
 ENV TRUSTROOM_DB=/data/trustroom.db PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 3001
-CMD ["uvicorn", "trustroom.app:app", "--host", "0.0.0.0", "--port", "3001"]
+CMD ["uvicorn", "trustroom.app:app", "--host", "0.0.0.0", "--port", "3001", "--no-access-log"]

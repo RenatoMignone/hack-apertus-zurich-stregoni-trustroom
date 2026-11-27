@@ -1,4 +1,4 @@
-"""Tests for trustroom.tax and trustroom.store on a hand-made ledger (no API needed).
+"""Tests for the tax dossier and persistence on a hand-made ledger (no API needed).
 
 Run:  python src/trustroom/tests/test_tax_store.py      (plain asserts; also collected by pytest)
 """
@@ -10,8 +10,9 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
-from trustroom import store, tax  # noqa: E402
-from trustroom.ledger import Entry, Ledger  # noqa: E402
+from trustroom.banking.ledger import Entry, Ledger  # noqa: E402
+from trustroom.persistence import store  # noqa: E402
+from trustroom.tax import dossier as tax  # noqa: E402
 
 
 def E(i, date, amount, text, cp="", account="ACC-PRIV", type_="debit_card", category="Sonstiges", own=False):

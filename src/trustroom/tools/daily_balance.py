@@ -20,9 +20,9 @@ import time
 
 import httpx
 
-from . import analytics as A
-from .analytics import _c, _chf
-from .ledger import BANKING_API_URL, Ledger
+from trustroom.banking import analytics as A
+from trustroom.banking.analytics import _c, _chf
+from trustroom.banking.ledger import BANKING_API_URL, Ledger
 
 MAX_BACK = 120
 MAX_ITEMS = 8

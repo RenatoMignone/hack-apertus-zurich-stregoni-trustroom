@@ -17,11 +17,12 @@ import json
 import os
 import sqlite3
 import threading
+from pathlib import Path
 
-from .analytics import _c, _chf, _ids, open_from_friends
-from .ledger import TRANSFER_CATS, Ledger
+from trustroom.banking.analytics import _c, _chf, _ids, open_from_friends
+from trustroom.banking.ledger import TRANSFER_CATS, Ledger
 
-DEFAULT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "trustroom.db")
+DEFAULT_PATH = str(Path(__file__).absolute().parents[1] / "data" / "trustroom.db")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS category_overrides (
@@ -163,7 +164,7 @@ def apply_overrides(led: Ledger) -> int:
 
 # ------------------------------------------------------------------------------------------------ goals
 def _month_add(d: dt.date, months: int) -> dt.date:
-    from .analytics import _month_add as ma
+    from trustroom.banking.analytics import _month_add as ma
     return ma(d, months)
 
 
@@ -412,6 +413,15 @@ def get_conversation(cid: str, conv_id: int) -> dict | None:
     conv["messages"] = msgs
     conv["artifacts"] = [a for a in list_artifacts(cid) if a["conversation_id"] == conv_id]
     return conv
+
+
+def result_block(cid: str, block_id: str) -> dict | None:
+    """Find the rendered snapshot of a result in this customer's conversation history."""
+    rows = _q("""SELECT b.value AS block FROM conversations c JOIN messages m ON m.conversation_id=c.id
+                 JOIN json_each(m.blocks_json) b
+                 WHERE c.customer_id=? AND m.role='assistant' AND json_extract(b.value,'$.id')=?
+                 ORDER BY m.id DESC LIMIT 1""", (cid, block_id))
+    return _loads(rows[0]["block"]) if rows else None
 
 
 def delete_conversation(cid: str, conv_id: int) -> bool:

@@ -5,7 +5,7 @@ Flow (everything stays inside the environment):
   2. we store the original in the e-banking via the banking API  POST /documents  (customer's own token)
   3. we download it back (GET /documents/{id}/content) and convert it with the ti&m OCR service (OCR_URL, Docling)
   4. the Markdown (cleaned, capped) + document type are kept in our SQLite store, linked to the customer,
-     plus an artifact row of kind 'file'. The chat tool `read_document` (tools_documents.py) reads from here.
+     plus an artifact row of kind 'file'. The chat tool `read_document` in analysis.py reads from here.
 
 Never calls an external service: banking API and OCR both run in the Compose network.
 """
@@ -18,8 +18,8 @@ import re
 import httpx
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 
-from trustroom import store
-from trustroom.ledger import BANKING_API_URL
+from trustroom.persistence import store
+from trustroom.banking.ledger import BANKING_API_URL
 
 OCR_URL = os.getenv("OCR_URL", "http://localhost:8002")
 MAX_TEXT = 40_000          # chars of Markdown kept per document (≈ 15 pages); the tool sends ≤ 2'500 to the model
@@ -92,19 +92,19 @@ def save(cid: str, doc_id: str, filename: str, text: str, conversation_id: int |
             "truncated": len(full) > MAX_TEXT}
 
 
-def get(cid: str, doc_id: str | None = None) -> dict | None:
-    """One stored document of this customer; doc_id None/'latest'/unknown-ish → the most recent upload."""
+def get(cid: str, doc_id: str | None = None, *, exact: bool = False) -> dict | None:
+    """Resolve a document within the current customer's uploads."""
     _ensure()
-    if doc_id and doc_id.lower() not in ("latest", "last", "current", ""):
+    if exact or (doc_id and doc_id.lower() not in ("latest", "last", "current")):
         rows = store._q("SELECT * FROM document_texts WHERE customer_id=? AND doc_id=?", (cid, doc_id))
-        if rows:
-            return rows[0]
+        if rows or exact:
+            return rows[0] if rows else None
         # the model sometimes shortens ids (DOC-12 for DOC-0012) or passes a filename / type
         key = doc_id.lower().replace("doc-", "").lstrip("0")
-        for r in list_docs(cid, 50):
-            if (key and r["doc_id"].lower().replace("doc-", "").lstrip("0") == key) or doc_id.lower() in r["filename"].lower() \
-                    or doc_id.lower() == r["doc_type"]:
-                return store._q("SELECT * FROM document_texts WHERE customer_id=? AND doc_id=?", (cid, r["doc_id"]))[0]
+        matches = [r for r in list_docs(cid, 50)
+                   if (key and r["doc_id"].lower().replace("doc-", "").lstrip("0") == key)
+                   or doc_id.lower() in r["filename"].lower() or doc_id.lower() == r["doc_type"]]
+        return get(cid, matches[0]["doc_id"], exact=True) if len(matches) == 1 else None
     rows = store._q("SELECT * FROM document_texts WHERE customer_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1", (cid,))
     return rows[0] if rows else None
 

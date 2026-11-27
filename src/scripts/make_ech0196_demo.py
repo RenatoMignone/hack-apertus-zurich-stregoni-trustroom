@@ -1,5 +1,5 @@
 """Write the eCH-0196 XML and the barcode PDF (same bytes) for demo users, e.g.
-   python scripts/make_ech0196_demo.py 2025 marco:marco2026 jana:jana2026 --out ~/hack-apertus/out-taxexport
+   python src/scripts/make_ech0196_demo.py 2025 marco:marco2026 jana:jana2026 --out ~/hack-apertus/out-taxexport
 Talks to the banking API (BANKING_API_URL, default http://localhost:8000/api); stores nothing in the e-banking."""
 import argparse
 import asyncio
@@ -9,10 +9,10 @@ from pathlib import Path
 
 import httpx
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from trustroom import tax_export  # noqa: E402
-from trustroom.ech0196_pdf import build_ech0196_pdf  # noqa: E402
-from trustroom.ledger import BANKING_API_URL, ledger_for  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from trustroom.banking.ledger import BANKING_API_URL, ledger_for  # noqa: E402
+from trustroom.tax import export as tax_export  # noqa: E402
+from trustroom.tax.ech0196_pdf import build_ech0196_pdf  # noqa: E402
 
 
 async def one(user: str, pw: str, year: int, out: Path):

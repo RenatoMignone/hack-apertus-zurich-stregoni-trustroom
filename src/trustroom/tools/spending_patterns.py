@@ -17,9 +17,9 @@ from collections import Counter, defaultdict
 
 import httpx
 
-from . import analytics as A
-from . import ledger as LG
-from .ledger import Entry, Ledger
+from trustroom.banking import analytics as A
+from trustroom.banking import ledger as LG
+from trustroom.banking.ledger import Entry, Ledger
 
 _c, _chf, _ids = A._c, A._chf, A._ids
 

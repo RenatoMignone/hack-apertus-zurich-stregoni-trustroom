@@ -13,14 +13,12 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import os
-import sys
 import time
 from dataclasses import dataclass, field
 
 import httpx
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from trustroom.core import categorize  # noqa: E402
+from .core import categorize
 
 BANKING_API_URL = os.getenv("BANKING_API_URL", "http://localhost:8000/api")
 CACHE_SECONDS = 60
@@ -74,6 +72,12 @@ async def _get(http: httpx.AsyncClient, path: str, **params) -> dict:
     r = await http.get(path, params={k: v for k, v in params.items() if v is not None})
     r.raise_for_status()
     return r.json()
+
+
+async def customer_for(token: str) -> dict:
+    """Check the current session without loading the customer's financial history."""
+    async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {token}"}, timeout=15) as http:
+        return await _get(http, "/customer")
 
 
 async def _all(http: httpx.AsyncClient, path: str, **params) -> list[dict]:

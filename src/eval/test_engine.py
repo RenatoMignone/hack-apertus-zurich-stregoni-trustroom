@@ -43,8 +43,8 @@ def _api_up() -> bool:
 pytestmark = pytest.mark.skipif(not _api_up(), reason=f"banking API not reachable at {BANK} (start it with src/start-demo.sh)")
 
 if _api_up():
-    from trustroom import app as APP          # noqa: E402  (imports the tools exactly as the app uses them)
-    from trustroom import ledger as LG        # noqa: E402
+    from trustroom.banking.ledger import ledger_for
+    from trustroom.tools.execution import run_tool
 
 _LEDGERS: dict = {}
 
@@ -54,12 +54,12 @@ def ledger(persona: str):
         req = urllib.request.Request(f"{BANK}/auth/login", json.dumps({"username": persona, "password": f"{persona}2026"}).encode(),
                                      {"Content-Type": "application/json"})
         token = json.load(urllib.request.urlopen(req))["token"]
-        _LEDGERS[persona] = asyncio.run(LG.ledger_for(token, TODAY))
+        _LEDGERS[persona] = asyncio.run(ledger_for(token, TODAY))
     return _LEDGERS[persona]
 
 
 def run(persona: str, tool: str, **args) -> tuple[dict, list[dict]]:
-    return APP.run_tool(ledger(persona), tool, args)
+    return run_tool(ledger(persona), tool, args)
 
 
 def chf(text: str) -> str:
