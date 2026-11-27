@@ -137,6 +137,11 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"(interest|rates?|zins\w*|tass\w* d'interesse|taux).{0,40}(go(es)? up|going up|rise|rising|increase|climb|steig|aument|sal(e|gono)|mont|hausse)", re.I), ["saron_scenario"]),
     (re.compile(r"(going|eating) out.{0,60}(last year|previous year|year before|a year ago)|(ausgehen|auswärts essen|restaurant).{0,60}(vorjahr|letzte[ns]? jahr)|"
                 r"(uscit|ristorant).{0,60}anno scorso|(sorties|restaurant).{0,60}(l'an dernier|l'année dernière)", re.I), ["eating_out_per_month"]),
+    # «how much did I spend last month / in October?» without a shop, category or card: total spending of that period,
+    # the same computation as the monthly chart (never the left-over of financial_overview)
+    (re.compile(r"^(?!.*\b(on|at|for|with|via|bei|beim|für|mit|an|auf|per|con|al|alla|allo|pour|chez|avec|sur|à)\b)"
+                r".*(\b(how much|what) (did|have|do) (i|we) (spend|spent)|wie ?viel (habe|hab|hän|han|haben|hei) (ich|i|mir|wir)\b.{0,40}"
+                r"(ausgegeben|usgäh|usgä|usgeh)|quanto (ho|abbiamo) speso|combien (ai-je|j'ai|avons-nous) dépensé)", re.I), ["monthly_spending_chart"]),
 ]
 # Hints checked before ROUTE_HINTS for the forced tool: a question naming both rent and salary is about their ratio, not about the
 # next payday; a reminder or an emergency-fund question has its own tool even when another, broader hint also matches.

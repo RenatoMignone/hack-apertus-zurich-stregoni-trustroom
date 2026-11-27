@@ -26,7 +26,7 @@ from trustroom.assistant.guardrails import brief_ids
 from trustroom.banking.core import dumps
 from trustroom.persistence import store
 
-from . import uploads as D
+from . import ask, uploads as D
 
 TOOL_DEFS = {
     "read_document": {
@@ -1388,6 +1388,21 @@ def read_document(led, doc_id: str | None, question: str = "", doc_ids: list | N
     res = {"doc_id": doc["doc_id"], "document": doc["filename"], "type": D.LABEL.get(doc["doc_type"], "Document")}
     blocks = []
     fn = CHECKS.get(doc["doc_type"])
+    # «ask the document»: a document made out to someone else is never compared with the account, and a question the
+    # fixed check does not compute is answered from the document's own passages (documents/ask.py)
+    who = ask.owner(doc["text"], led)
+    if not who["own"] or not ask.is_template_question(doc["doc_type"], q):
+        fn = None
+        res["ask"] = True
+        res["note"] = ask.ASK_NOTE
+        if not who["own"]:
+            sentence = ask.not_owner_sentence(who["named"])
+            res.update({"owner_check": sentence, "verdict": sentence, "verdict_keys": [who["named"].split()[-1]],
+                        "must_mention": sentence, "must_mention_key": who["named"].split()[-1]})
+        ps = ask.passages(doc["text"], q, k=6)
+        if ps:
+            res["passages"] = ask.render(ps)
+            res["source_section"] = next((p["section"] for p in sorted(ps, key=lambda p: -p["score"]) if p["section"]), None)
     selection = DocumentSelection({d["doc_type"]: d for d in docs}, [doc["filename"]], bool(doc_ids))
     if fn:
         token = _selection.set(selection)
@@ -1404,7 +1419,7 @@ def read_document(led, doc_id: str | None, question: str = "", doc_ids: list | N
     if len(selection.used) > 1 or len(docs) > 1:
         res["documents_used"] = list(dict.fromkeys(selection.used + [d["filename"] for d in docs]))
     room = EXCERPT_MAX if len(docs) == 1 else 1600
-    res["excerpt"] = excerpt(doc["text"], q, doc["doc_type"], room)
+    res["excerpt"] = res.pop("passages", None) or excerpt(doc["text"], q, doc["doc_type"], room)
     for d in docs:
         if d is not doc:
             res.setdefault("other_excerpts", []).append({"doc_id": d["doc_id"], "document": d["filename"],
@@ -1432,7 +1447,7 @@ def model_evidence(result: dict) -> str:
         evidence["excerpt_note"] = "Only the relevant part of the document is shown."
     if safe.get("documents_used"):
         safe["documents_used"] = [name[:180] for name in safe["documents_used"]]
-    for key in ("documents_used", "facts", "check", "checks", "all_checks_ok", "notes", "note", "budget", "error", "parse_error"):
+    for key in ("owner_check", "documents_used", "facts", "check", "checks", "all_checks_ok", "notes", "note", "budget", "error", "parse_error"):
         if key in safe:
             candidate = {**evidence, key: safe[key]}
             if len(dumps(candidate)) <= MODEL_EVIDENCE_MAX:
