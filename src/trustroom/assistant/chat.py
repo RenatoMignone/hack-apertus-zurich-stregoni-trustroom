@@ -395,7 +395,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         if want and len(want & have) < max(1, len(want) // 2):
             reply = " ".join(list(dict.fromkeys(bank_verdicts))[:2]) + ("\n\n" + reply.strip() if reply.strip() else "")
     asks = [json.loads(x).get("verdict") for x in sources if isinstance(x, str) and x.lstrip().startswith("{") and '"needs":"amount"' in x]
-    if asks and isinstance(asks[0], str) and not document_result:
+    if asks and isinstance(asks[0], str) and not document_result and set(bank_verdicts) <= set(asks):
         # «do I have enough money to go to Japan?» without a cost: the tool's own question for the amount, never a
         # model sentence about «CHF 0.00 additional»
         reply = asks[0]

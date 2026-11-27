@@ -65,7 +65,7 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"bills?.{0,30}(due|fällig|scad|échéan)|(due|fällig|scad|échéan).{0,30}(next|nächste|prossim|prochain).{0,15}(week|woche|settiman|semaine|days|tage|giorni|jours)|"
                 + _PAY + r".{0,50}" + _NEXT_DAYS + "|" + _NEXT_DAYS + r".{0,50}" + _PAY + "|"
                 r"(have to|must|need to|muss ich|muss i|mues i|mues ich|devo|dobbiamo|dois-je|je dois|nous devons) (still |noch |ancora |encore )?(pay|zahlen|bezahlen|zahle|pagare|payer)|à payer|zu (be)?zahlen|z(ue)? (be)?zahle|da pagare", re.I),
-     ["bills_due_soon", "get_upcoming_payments", "payments_overview"]),
+     ["bills_due_soon"]),   # forced, as before: «payments due in the next 30 days» (also as a widget) is this table
     (re.compile(r"online.?(shop|store|purchas|order|einkäuf|einkauf|bestell|acquist|achat|händler)|\bonline\b.{0,20}" + _SPENT + "|" + _SPENT + r".{0,30}(\bonline\b|en ligne|sur internet|in rete|im internet)|online-?(iichäuf|ichäuf|iikäuf|chäuf)|"
                 r"e-?commerce|onlineshop|online-shop|(negozi|acquisti|shop|shopping|spesa) (online|in rete|su internet)|(achats?|boutiques?|magasins?) (en ligne|sur internet)|"
                 r"im internet (bestellt|gekauft|eingekauft)|(sur|en) ligne.{0,20}(dépensé|achet)|online (bstellt|kauft|ichauft)", re.I), ["online_shopping"]),
@@ -75,6 +75,7 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
                 r"(suffi\w*|tenir|tiendr\w*).{0,30}jusqu.{0,15}(salaire|paie|fin du mois)|left.{0,30}(until|before).{0,15}(next )?salary|"
                 r"(übrig|übrig bleibt|übrigbleibt|überig|blibt).{0,30}(bis|vor).{0,15}(lohn|zahltag|gehalt)|(resta|rimane|rimangono).{0,30}(fino|prima).{0,20}stipendio|"
                 r"(reste|restera).{0,30}(jusqu|avant).{0,20}(salaire|paie)", re.I), ["left_until_next_salary"]),
+    (re.compile(r"(house|haus|hus)\w* sav|sparkonto haus|hauskonto|repair|reparatur|riparazion|réparation", re.I), ["house_reserve_check"]),   # before afford_plan: «is our house savings account enough for the next repair»
     (re.compile(r"(can i|could i|can we|kann ich|können wir|chan i|cha n?i|chönnt i|chönd mir|posso|possiamo|potrei|puis-je|pouvons|est-ce que je peux|je peux).{0,30}"
                 r"(afford|do it|spend|buy|go|leisten|leiste|kaufen|chaufe|poschte|ausgeben|permett|comprare|spendere|andare|permettre|acheter|dépenser|offrir|partir)|"
                 r"(want|plan|planning|möchte|will|würde gern|wett|möcht|voglio|vorrei|veux|voudrais).{0,60}(spend|buy|trip|travel|reise|ferien|kaufen|chaufe|ausgeben|viaggio|vacanz|comprare|spendere|voyage|vacances|acheter|dépenser).{0,60}\d|"
@@ -91,7 +92,6 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"steuer|\btax(es|ation)?\b|tax return|\b(le|delle|sulle|di|per le|alle) tasse\b|\bimpost[ae]\b|dichiarazione dei redditi|impôts?|déclaration d'impôt", re.I), ["tax_dossier", "tax_set_aside"]),
     (re.compile(r"hypothek|mortgage|ipoteca|ipoteche|hypothèque|saron", re.I), ["mortgage_interest_paid", "mortgage_maturities", "saron_scenario", "saron_rate_history"]),
     # single, unambiguous intents (found failing in the final reference run) → forced
-    (re.compile(r"(house|haus|hus)\w* sav|sparkonto haus|hauskonto|repair|reparatur|riparazion|réparation", re.I), ["house_reserve_check"]),
     (re.compile(r"(eating|going) out.*(per|a|each) month|pro monat.*(ausgehen|ausgang|usgang|restaurant|auswärts)|(ausgehen|ausgang|usgang|restaurant|auswärts essen).*pro monat|"
                 r"(mangiare fuori|ristorant\w*|uscite).*(al|ogni|per) mese|(al|ogni|per) mese.*(mangiare fuori|ristorant)|(restaurants?|sorties?|sortir).*par mois|par mois.*(restaurants?|sorties?)", re.I), ["eating_out_per_month"]),
     (re.compile(r"fixed costs?.*(income|einkommen)|fixkoste|costi fissi|spese fisse|frais fixes|charges fixes", re.I), ["fixed_costs_vs_income"]),
