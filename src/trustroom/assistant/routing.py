@@ -275,6 +275,9 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
         picked.remove("find_bookings")
         if not forced:   # a specific tool already decided (e.g. the parents' loan): the general search is not offered
             picked.insert(0 if not picked else min(len(picked), 3), "find_bookings")
+    if "widget_builder" in picked and (is_refine or (prevs and (len(question.split()) <= 12 or FOLLOW_UP.search(question)))):
+        # «as a bar chart, and compare with 2025»: a change to the previous chart, not a new widget from scratch
+        picked.remove("widget_builder")
     if "widget_builder" in picked and "create_widget" in picked:
         # «a widget of X»: the free builder is listed before create_widget (offered first, still the model's choice)
         picked.remove("widget_builder")

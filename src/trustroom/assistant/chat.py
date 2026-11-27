@@ -456,6 +456,8 @@ async def chat_turn(req: ChatRequest) -> dict:
         blocks += bl
         evidence = analysis.model_evidence(document_result)
         sources.append(evidence)
+        # figures written in the customer's own attached documents count as verified on every path (template or ask)
+        sources += [d["text"] for a in att if (d := uploads.get(cid, a, exact=True))]
         msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": "call_doc0", "type": "function", "function": {
                      "name": "read_document", "arguments": replay_args("read_document", L.dumps(doc_args))}}]},
                  {"role": "tool", "tool_call_id": "call_doc0", "content": evidence}]
@@ -464,7 +466,6 @@ async def chat_turn(req: ChatRequest) -> dict:
             # attached documents count as verified for the number guard
             if len(split_questions(last_user)) < 2 and not hinted_tools(last_user, strong_only=True):
                 tools = []   # a question only about the document: no banking tool (and no banking verdict) on top
-            sources += [d["text"] for a in att if (d := uploads.get(cid, a, exact=True))]
             sources += document_result.get("computed_from_document") or []   # «60 % of CHF 9'055 = CHF 5'433» from code
     for rnd in range(MAX_ROUNDS):
         try:
