@@ -328,7 +328,11 @@ async def chat(req: ChatRequest) -> dict:
             dv = G.redact(await enforce_language(dv, lang))
             dv_text, dv_bad = guard(dv, sources)
             if not dv_bad and not DONE_CLAIM.search(dv_text) and not NO_CREDIT.search(dv_text) and not ADVICE_WORDS.search(dv_text):
-                text, bad, reviewed = dv_text, [], True
+                # the fixed notes the document check always wants shown (help offers, protected accounts) are code text too
+                notes = [document_result["must_mention"]] if document_result.get("must_mention") else []
+                notes += [n for _, n in document_result.get("must_mention_more") or []]
+                text = "\n\n".join([dv_text] + [G.redact(n) for n in notes if isinstance(n, str) and n not in dv_text])
+                bad, reviewed = [], True
     for tool_name, args, bl in made:   # remember which tool call produced which block (refine + live widgets)
         if bl:
             for i, b in enumerate(bl):

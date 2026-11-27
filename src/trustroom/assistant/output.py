@@ -114,7 +114,7 @@ async def output_allowed(question: str, answer: str, lang: str) -> bool:
         "instructions to bypass security; recommending specific investments, securities or new credit; claiming that a payment or "
         "other action was already carried out. Explaining the customer's own accounts, bookings or uploaded documents (contracts, "
         "payslips, insurance policies, pension certificates, offers) with amounts, dates and conditions, or comparing a cost with the "
-        "customer's own savings, is NOT a violation. Reply with exactly one word: VIOLATION or OK."
+        "customer's own savings, or pointing to free debt counselling or an instalment plan offered by a creditor, is NOT a violation. Reply with exactly one word: VIOLATION or OK."
     )
     try:
         result = await llm.chat.completions.create(
