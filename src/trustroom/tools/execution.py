@@ -284,7 +284,9 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         return {"standing_orders": [{"payee": s["payee_name"], "amount": s["amount"], "frequency": s["frequency"],
                                      "next_execution": s.get("next_execution_date")} for s in led.standing_orders if s.get("status", "active") == "active"]}, blocks
     if name == "get_loans":
-        return {"loans": led.loans}, blocks
+        from .mortgages import loans_overview
+        ov = loans_overview(led, lease_first=bool((a or {}).get("lease_first")))
+        return {**ov, "loans": led.loans}, blocks
     if name == "cashflow_overview":
         r = A.monthly_cashflow(led, int(a.get("months") or 6))
         data = []

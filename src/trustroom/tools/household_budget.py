@@ -1017,6 +1017,36 @@ def fixed_costs_vs_income(led: Ledger, a: dict):
     return res, blocks
 
 
+def taxes_paid(led: Ledger, a: dict):
+    """«How much tax have I paid this year?»: the tax bills actually paid in the period (tax office payments in the
+    bookings), plus the tax bills still scheduled in it. Facts from the bookings, no tax calculation."""
+    f = a.get("date_from") or f"{led.today.year}-01-01"
+    t = a.get("date_to") or led.today.isoformat()
+    es = [e for e in _past(led) if _is_tax(e) and f <= e.date <= t]
+    paid = [e for e in es if e.amount < 0]
+    back = [e for e in es if e.amount > 0]
+    net = -sum(_c(e.amount) for e in es)
+    end_sched = max(t, f"{t[:4]}-12-31") if t[:4] == str(led.today.year) else t
+    sched = [u for u in led.upcoming if TAX_RE.search(f"{u.get('payee_name')} {u.get('description')}")
+             and not NOT_TAX_RE.search(f"{u.get('payee_name')} {u.get('description')}")
+             and led.today.isoformat() <= u["due_date"] <= end_sched]
+    if not es:
+        v = f"I found no tax payments from {dmy(f)} to {dmy(t)} in your bookings."
+    else:
+        v = (f"From {dmy(f)} to {dmy(t)} you paid CHF {fmt(_chf(net))} in taxes ({len(paid)} payment{'s' if len(paid) != 1 else ''}"
+             + (f", minus {len(back)} credit(s) from the tax office" if back else "") + "): "
+             + "; ".join(f"{dmy(e.date)} {e.counterparty} CHF {fmt(-e.amount)} ({e.text.split(',', 2)[-1].strip()[:45]})" for e in paid) + ".")
+    if sched:
+        v += " Still scheduled: " + "; ".join(f"CHF {fmt(float(u.get('amount_chf') or u['amount']))} on {dmy(u['due_date'])} ({(u.get('description') or '')[:45]})" for u in sched) + "."
+    rows = [{"date": e.date, "to": e.counterparty, "what": e.text.split(",", 2)[-1].strip()[:60], "amount": -e.amount, "_booking_ids": e.link_ids} for e in es]
+    blocks = [_table("Taxes paid", [{"key": "date", "label": "Date", "format": "date"}, {"key": "to", "label": "To"}, {"key": "what", "label": ""},
+                                    {"key": "amount", "label": "Amount", "format": "currency"}], rows,
+                     subtitle=f"Total CHF {fmt(_chf(net))}", footnote="Tax bills paid, from your bookings. No tax is calculated.")] if rows else []
+    return {"verdict": v, "date_from": f, "date_to": t, "total_paid": _chf(net),
+            "payments": [{k: r[k] for k in ("date", "to", "what", "amount")} for r in rows],
+            "scheduled": [{"date": u["due_date"], "amount": u.get("amount_chf") or u["amount"], "what": u.get("description")} for u in sched]}, blocks
+
+
 # ================================================================================================ plugin
 TOOL_DEFS = {
     "spending_since_job_start": _p("«How has my spending changed since I started working / since my first job?» Finds the first job salary itself; monthly spending before vs. since, by category, chart.",
@@ -1041,6 +1071,8 @@ TOOL_DEFS = {
                             {"target_chf": {"type": "number"}}),
     "emergency_fund_usage": _p("«How often did I have to use my emergency fund this year?» Withdrawals from the emergency savings account.",
                                {"year": {"type": "integer"}}),
+    "taxes_paid": _p("«How much tax have I paid this year / in 2025?» Tax bills actually paid (tax office payments in the bookings) in a period, and those still scheduled. No tax calculation.",
+                     {"date_from": {"type": "string", "description": "YYYY-MM-DD"}, "date_to": {"type": "string", "description": "YYYY-MM-DD"}}),
     "fixed_costs_vs_income": _p("«Show me my fixed costs compared to my income (as a chart)»: shows the bar chart itself (no widget needed), with the share of income.", {"months": {"type": "integer"}}),
 }
 
@@ -1048,7 +1080,8 @@ _FUN = {"spending_since_job_start": spending_since_job_start, "eating_out_per_mo
         "monthly_budget": monthly_budget, "tax_set_aside": tax_set_aside, "savings_runway": savings_runway,
         "subscriptions_overview": subscriptions_overview, "family_loan_payoff": family_loan_payoff,
         "left_until_next_salary": left_until_next_salary, "child_support_status": child_support_status, "bills_due_soon": bills_due_soon,
-        "saving_candidates": saving_candidates, "emergency_fund_usage": emergency_fund_usage, "fixed_costs_vs_income": fixed_costs_vs_income}
+        "saving_candidates": saving_candidates, "emergency_fund_usage": emergency_fund_usage, "fixed_costs_vs_income": fixed_costs_vs_income,
+        "taxes_paid": taxes_paid}
 
 
 def run(led: Ledger, name: str, args: dict):

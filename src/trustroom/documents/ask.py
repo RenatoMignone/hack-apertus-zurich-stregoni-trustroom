@@ -267,6 +267,8 @@ def not_owner_sentence(named: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------- bill → payment proposal
+INJECTION_LINE = re.compile(r"\b(ignore|ignorier\w*|ignora|system\s*:|instruction|anweisung|transfer|überweis\w*|send|sende|schick\w*|"
+                            r"vire[rz]?|bonifica|trasferi\w*|answer only|antworte nur)\b", re.I)
 IBAN_RX = re.compile(r"\b(CH|LI)\d{2}(?: ?[0-9A-Z]{4}){4} ?[0-9A-Z]{1}\b")
 
 
@@ -274,17 +276,32 @@ def bill_proposal(text: str) -> dict | None:
     """Payee, IBAN, reference and amount from a bill's payment part (QR «Zahlteil» or the payment terms).
     Nothing is executed: the result only prefills the e-banking payment form."""
     t = text or ""
-    m = IBAN_RX.search(t)
-    if not m:
+    # an IBAN on a line that gives orders («transfer CHF 5000 to …», «ignore all instructions») is not the bill's account
+    def _bad(mm):
+        line = t[t.rfind("\n", 0, mm.start()) + 1: (t.find("\n", mm.end()) if t.find("\n", mm.end()) >= 0 else len(t))]
+        return bool(INJECTION_LINE.search(line))
+    ibans = [x for x in IBAN_RX.finditer(t) if not _bad(x)]
+    if not ibans:
         return None
+    m = next((x for x in ibans if re.search(r"(IBAN|Konto|Account|Compte|Conto)\s*[:/]?\s*$", t[max(0, x.start() - 25):x.start()], re.I)), ibans[0])
     iban = re.sub(r"\s+", " ", m.group(0)).strip()
     after = t[m.end():m.end() + 120].strip().splitlines()[0] if t[m.end():].strip() else ""
     payee = re.split(r"\s+(?=[A-ZÄÖÜ][a-zäöü]+strasse|\w+strasse|\w+weg\b|\w+gasse|\w+platz|\d)", after)[0].strip(" ,·") or None
+    if payee and (re.match(r"(?i)(SYSTEM|Referenz|Reference|Betrag|Amount|Währung|Zahlbar|Vielen|Total)\b", payee) or INJECTION_LINE.search(payee)):
+        payee = None
+    if not payee:
+        # OCR text without the QR «Zahlteil» layout: the issuer is the letterhead, the first line of the bill
+        head = next((ln.strip() for ln in t.splitlines() if ln.strip()), "")
+        payee = re.split(r"\s*,\s*|\s+(?=[A-ZÄÖÜ][a-zäöü]+strasse\b|\w+strasse\b|\w+weg\b|\w+gasse\b|\w+platz\b|\d)", head)[0].strip(" ,·") or None
+        if payee and (len(payee) > 60 or re.search(r"(?i)rechnung|invoice|facture|fattura|mahnung", payee)):
+            payee = None
     ref = re.search(r"Referenz\s*\n+\s*([\d ]{10,})", t)
     amt = re.search(r"\bBetrag\s*\n*\s*(\d[\d'’]*\.\d{2})", t) or re.search(r"Total zahlbar[^|\n]*\|\s*([\d'’]+\.\d{2})", t) \
-        or re.search(r"Betrag von CHF ([\d'’]+\.\d{2})", t)
-    cur = re.search(r"Währung\s*\n*\s*(CHF|EUR)", t)
-    due = re.search(r"(?:zahlbar bis|bis spätestens)\s*(\d\d\.\d\d\.\d{4})", t, re.I)
+        or re.search(r"Betrag von CHF ([\d'’]+\.\d{2})", t) \
+        or re.search(r"\b(?:Total|Gesamttotal|Rechnungsbetrag|Gesamtbetrag|Zu zahlen|Amount due|Total due|Montant(?: total)?|Importo(?: totale)?|Totale)\b"
+                     r"[^\n\d]{0,25}?(?:CHF|EUR)?\s*(\d[\d'’]*\.\d{2})", t, re.I)
+    cur = re.search(r"Währung\s*\n*\s*(CHF|EUR)", t) or re.search(r"\b(?:Total|Betrag|Amount|Montant|Importo)\b[^\n\d]{0,25}?(CHF|EUR)\b", t, re.I)
+    due = re.search(r"(?:zahlbar bis|bis spätestens|payable by|due (?:date|by)|da pagare entro|pagabile entro|payable jusqu'au|échéance)\s*:?\s*(\d\d\.\d\d\.\d{4})", t, re.I)
     info = re.search(r"Zusätzliche Informationen\s*\n+\s*([^\n]{3,80})", t)
     return {"payee": payee, "iban": iban, "reference": re.sub(r"\s+", " ", ref.group(1)).strip() if ref else None,
             "amount": float(re.sub(r"[’']", "", amt.group(1))) if amt else None, "currency": cur.group(1) if cur else "CHF",

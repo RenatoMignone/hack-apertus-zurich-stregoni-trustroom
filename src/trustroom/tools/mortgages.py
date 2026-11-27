@@ -516,6 +516,103 @@ def total_debt(led: Ledger) -> tuple[dict, list]:
     return res, blocks
 
 
+def mortgage_payments_period(led: Ledger, date_from: str | None = None, date_to: str | None = None) -> tuple[dict, list]:
+    """Mortgage interest and amortisation in any period (a month, a quarter, this year): the debits already booked plus
+    the ones scheduled in the e-banking (the next quarter's charges), per tranche. No contract number needed."""
+    if not led.loans and not _loan_bookings(led, "interest"):
+        return _no_loans()
+    f = date_from or f"{led.today.year}-01-01"
+    t = date_to or f"{led.today.year}-12-31"
+    if t < f:
+        f, t = t, f
+    rows = []
+    for kind in ("interest", "amortisation"):
+        for e in _loan_bookings(led, kind):
+            if f <= e.date <= t:
+                rows.append({"date": e.date, "kind": kind, "tranche": _loan_label(_loan_of(led, e)), "amount": _chf(-_c(e.amount)),
+                             "status": "paid", "ids": [e.id]})
+        for u in led.upcoming:
+            if u.get("type") == f"loan_{kind}" and f <= str(u.get("due_date")) <= t and u["due_date"] >= led.today.isoformat():
+                ln = next((x for x in led.loans if x.get("loan_id") == u.get("source_id")), None)
+                rows.append({"date": u["due_date"], "kind": kind, "tranche": _loan_label(ln) if ln else (u.get("description") or "")[:60],
+                             "amount": float(u.get("amount_chf") or u.get("amount") or 0),
+                             "status": "scheduled (provisional)" if u.get("provisional") else "scheduled", "ids": []})
+    rows.sort(key=lambda r: (r["date"], r["kind"], r["tranche"]))
+    period = f"{_ddmmyyyy(f)} to {_ddmmyyyy(t)}"
+    if not rows:
+        return {"verdict": f"No mortgage interest or amortisation is booked or scheduled from {period}.", "date_from": f, "date_to": t}, []
+    interest = _chf(sum(_c(r["amount"]) for r in rows if r["kind"] == "interest"))
+    amort = _chf(sum(_c(r["amount"]) for r in rows if r["kind"] == "amortisation"))
+    def _list(kind):
+        return "; ".join(f"{r['tranche']} CHF {_fmt(r['amount'])} ({r['status']}, {_ddmmyyyy(r['date'])})" for r in rows if r["kind"] == kind)
+    verdict = f"From {period} your mortgage interest is CHF {_fmt(interest)}"
+    verdict += (": " + _list("interest") + "." if interest else ".")
+    if amort:
+        verdict += f" Amortisation (repayment, not interest): CHF {_fmt(amort)}: " + _list("amortisation") + "."
+    if any("provisional" in r["status"] for r in rows):
+        verdict += " The SARON tranche's amount is provisional: SARON is set at the end of the quarter."
+    res = {"verdict": verdict, "date_from": f, "date_to": t, "interest_chf": interest, "amortisation_chf": amort,
+           "items": [{k: r[k] for k in ("date", "kind", "tranche", "amount", "status")} for r in rows]}
+    blocks = [{"kind": "table", "title": f"Mortgage payments {period}", "pinnable": True,
+               "booking_ids": [i for r in rows for i in r["ids"]][:400],
+               "spec": {"type": "table", "title": f"Mortgage payments {period}", "currency": "CHF",
+                        "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "tranche", "label": "Tranche"},
+                                    {"key": "kind", "label": ""}, {"key": "amount", "label": "Amount", "format": "currency"},
+                                    {"key": "status", "label": ""}],
+                        "rows": [{**{k: r[k] for k in ("date", "tranche", "kind", "amount", "status")}, "_booking_ids": r["ids"]} for r in rows],
+                        "footnote": "Booked debits and the charges scheduled in your e-banking."}}]
+    return res, blocks
+
+
+def loans_overview(led: Ledger, lease_first: bool = False) -> dict:
+    """Every loan the customer has: each mortgage tranche from /loans (amount, rate, maturity, amortisation) AND the
+    external instalment contracts (car lease, consumer credit) seen in the bookings / scheduled debits (same logic as
+    total_debt). Used by get_loans, so «my lease», «Leasingrate» or «explain my mortgage» never miss a contract."""
+    tranches = []
+    for ln in led.loans:
+        rate = (f"{ln['interest_rate']:.2f} % fixed" if ln.get("rate_type") == "fixed" and ln.get("interest_rate") is not None
+                else f"SARON + {ln['margin']:.2f} %" if ln.get("margin") is not None else
+                (f"{ln['interest_rate']:.2f} %" if ln.get("interest_rate") is not None else "rate not stated"))
+        am = float(ln.get("amortisation_amount") or 0)
+        per_year = {"monthly": 12, "quarterly": 4, "semi-annual": 2, "semiannual": 2, "half-yearly": 2, "yearly": 1, "annual": 1, "annually": 1}.get(
+            str(ln.get("amortisation_frequency") or "").lower())
+        amort = (f", amortisation CHF {_fmt(am)} {ln.get('amortisation_frequency') or ''}".rstrip()
+                 + (f" = CHF {_fmt(_chf(_c(am) * per_year))} per year" if per_year and per_year > 1 else "") if am else "")
+        tranches.append({"tranche": _loan_label(ln), "amount": ln.get("balance"), "rate": rate,
+                         "matures": _ddmmyyyy(ln.get("maturity_date")) if ln.get("maturity_date") else "open-ended",
+                         "interest_per_year": ln.get("annual_interest_chf"), "amortisation": amort.lstrip(", ") or "none"})
+    inst = _instalment_contracts(led)
+    nxt = {}
+    for u in led.upcoming:
+        for c in inst:
+            if c["contract"] in (u.get("description") or "") and (c["contract"] not in nxt or u["due_date"] < nxt[c["contract"]]["due_date"]):
+                nxt[c["contract"]] = u
+    contracts = []
+    for c in inst:
+        n = nxt.get(c["contract"])
+        contracts.append({"contract": ("Car lease " if c["kind"] == "lease" else "Instalment contract ") + c["contract"], "creditor": c["creditor"],
+                          "monthly_rate": c["instalment"], "paid": f"{c['paid']} of {c['of']}", "instalments_left": c["left"],
+                          "remaining": c["remaining"], "next_debit": _ddmmyyyy(n["due_date"]) if n else None,
+                          "description": c["description"].split(",", 1)[-1].strip()})
+    parts = []
+    if tranches:
+        parts.append(f"Your mortgage has {len(tranches)} tranche{'s' if len(tranches) != 1 else ''}, CHF {_fmt(_chf(sum(_c(t['amount'] or 0) for t in tranches)))} in total: "
+                     + "; ".join(f"{t['tranche']} CHF {_fmt(t['amount'] or 0)} at {t['rate']}, "
+                                 + (f"until {t['matures']}" if t["matures"] != "open-ended" else "open-ended")
+                                 + (f", {t['amortisation']}" if t["amortisation"] != "none" else "") for t in tranches) + ".")
+    for c in contracts:
+        parts.append(f"{c['contract']} with {c['creditor']}: CHF {_fmt(c['monthly_rate'])} per month, instalment {c['paid']} paid"
+                     + (f" (next debit {c['next_debit']})" if c["next_debit"] else "")
+                     + f", {c['instalments_left']} instalments = CHF {_fmt(c['remaining'])} still to pay.")
+    if lease_first and contracts and tranches:   # «my car lease»: the lease first, the mortgage after
+        parts = parts[1:] + parts[:1]
+    verdict = " ".join(parts) if parts else "I found no mortgage, loan, lease or instalment contract in your data."
+    if any(c["contract"].startswith("Car lease") for c in contracts):
+        verdict += " For the lease, a residual value or end-of-lease costs are not visible in your bookings."
+    return {"verdict": verdict, "mortgage_tranches": tranches, "external_contracts": contracts,
+            "note": "External contracts (leasing, instalments) are derived from your direct debits «Rate n/N». Explain neutrally; never suggest new credit."}
+
+
 # ------------------------------------------------------------------------------------------------ 7 house reserve
 def house_reserve_check(led: Ledger) -> tuple[dict, list]:
     house = _house_account(led)
@@ -633,6 +730,10 @@ TOOL_DEFS = {
         "Everything the customer owes: mortgage tranches at our bank plus external leases and instalment contracts found in the debits "
         "(remaining instalments). Use for «how much do we owe in total», «including the car lease».",
         {}),
+    "mortgage_payments_period": _p(
+        "Mortgage interest and amortisation in a period (a month, a quarter, this year), booked and scheduled, per tranche. "
+        "Use for «what do I pay in December for mortgage interest», «Hypozins Q4», «ammortamento quest'anno». No contract number needed.",
+        {"date_from": {"type": "string", "description": "YYYY-MM-DD"}, "date_to": {"type": "string", "description": "YYYY-MM-DD"}}),
     "house_reserve_check": _p(
         "Is the house savings account enough? Balance vs. its reserve target, past bigger repairs from the bookings, regular house "
         "bills and the monthly standing order. Use for «is our house savings account enough for the next repair».",
@@ -645,7 +746,8 @@ _FUN = {"mortgage_interest_paid": lambda led, a: mortgage_interest_paid(led, a.g
         "saron_scenario": lambda led, a: saron_scenario(led, a.get("change_pct", 1.0)),
         "house_costs_per_year": lambda led, a: house_costs_per_year(led),
         "total_debt": lambda led, a: total_debt(led),
-        "house_reserve_check": lambda led, a: house_reserve_check(led)}
+        "house_reserve_check": lambda led, a: house_reserve_check(led),
+        "mortgage_payments_period": lambda led, a: mortgage_payments_period(led, a.get("date_from"), a.get("date_to"))}
 
 
 def run(led: Ledger, name: str, args: dict) -> tuple[dict, list[dict]]:

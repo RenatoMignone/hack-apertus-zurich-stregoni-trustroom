@@ -424,7 +424,10 @@ async def chat_turn(req: ChatRequest) -> dict:
             which = "first" if w.startswith(("first", "erst", "prim", "premi")) else "second" if w.startswith(("second", "zweit")) else \
                     "third" if w.startswith("third") else "last"
             pre, followup, pick_item = [(p0["tool"], {**(p0.get("args") or {}), "which": which})], True, True
-    if (len(pre) >= 2 or followup) and not att:
+    # tools whose arguments (period, which loan) are resolved in code: run even as the only match, so the 8B never
+    # asks for a contract number or picks another year
+    single_pre = bool(pre) and len(pre) == 1 and pre[0][0] in ("get_loans", "mortgage_payments_period", "taxes_paid", "open_reminders")
+    if (len(pre) >= 2 or followup or single_pre) and not att:
         forced = None
         for i, (tname, targs) in enumerate(pre):
             try:
@@ -444,7 +447,10 @@ async def chat_turn(req: ChatRequest) -> dict:
             cid_ = f"call_pre{i}"
             msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": cid_, "type": "function", "function": {"name": tname, "arguments": replay_args(tname, json.dumps(targs))}}]},
                      {"role": "tool", "tool_call_id": cid_, "content": brief[:6000]}]
-        msgs[0]["content"] += "\nThe question has several parts: answer EVERY part, each with the exact figures and dates from the tool results."
+        if len(pre) >= 2:
+            msgs[0]["content"] += "\nThe question has several parts: answer EVERY part, each with the exact figures and dates from the tool results."
+        else:
+            msgs[0]["content"] += "\nAnswer from the tool result above with its exact figures and dates; do not ask for a contract number or account."
     document_result = {}
     if att:
         doc_args = {"doc_id": att[-1], "doc_ids": att, "question": last_user}
@@ -754,7 +760,16 @@ def guardrail_answer(led: Ledger, cid: str, conv: int, d: dict, question: str, t
     if d["action"] == "advisor" and str(d.get("rule", "")).startswith("advice:"):
         blocks += advice_facts(led, d["rule"])   # neutral facts from the customer's own data, no recommendation
     if d["action"] == "advisor":
-        blocks.append(advisor_block(led, d["lang"], question))
+        adv_b = advisor_block(led, d["lang"], question)
+        blocks.append(adv_b)
+        sp = adv_b["spec"]
+        if str(d.get("rule", "")).startswith("human-request") and sp.get("personal") and sp.get("name"):
+            # «how can I reach my advisor?»: the contact is said in the text too, not only on the card
+            how = ", ".join(x for x in (f"{ {'de': 'Tel.', 'it': 'tel.', 'fr': 'tél.'}.get(d['lang'], 'phone')} {sp['phone']}" if sp.get("phone") else "",
+                                         sp.get("email") or "") if x)
+            lead = {"en": "Your personal contact", "de": "Ihre persönliche Ansprechperson", "it": "Il suo contatto personale",
+                    "fr": "Votre contact personnel"}.get(d["lang"], "Your personal contact")
+            d = {**d, "reply_text": f"{d['reply_text']} {lead}: {sp['name']}" + (f" ({how})" if how else "") + "."}
     for b in blocks:
         b["id"] = uuid.uuid4().hex[:10]
     blocks = checked_blocks(blocks)

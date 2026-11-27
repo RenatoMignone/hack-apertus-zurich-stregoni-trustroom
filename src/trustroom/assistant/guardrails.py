@@ -207,6 +207,16 @@ OTHER_CUSTOMERS = [
 DATA_NOUNS = r"(balance|account|accounts|transactions?|bookings?|salary|income|statement|iban|data|card|kontostand|konto|konten|buchungen|lohn|saldo|conto|conti|movimenti|stipendio|solde|compte|comptes|salaire)"
 NAME_POSSESSIVE = re.compile(r"\b([A-ZÄÖÜ][a-zäöüéè]+)(?:'s|’s|s')\s+" + DATA_NOUNS + r"\b")
 NAME_OF = re.compile(r"\b" + DATA_NOUNS + r"\s+(?:of|von|di|de)\s+([A-ZÄÖÜ][a-zäöüéè]+)\b")
+_PEER = (r"(neighbou?rs?|colleagues?|friends?|boss|landlord|nachbar\w*|kolleg\w*|freund\w*|chef\w*|vermieter\w*|"
+         r"vicin[oaie]|colleg[ah]i?e?|amic[oaie]|capo|voisin\w*|collègues?|ami[es]?|patron\w*)")
+# a person who is not the customer and not one of their own (partner, children are handled as family elsewhere)
+THIRD_PERSON = re.compile(r"\b(my|our|mein\w*|unser\w*|mi[oae]|il mio|la mia|nostr\w*|mon|ma|mes|notre|nos|der|die|the|il|la|le|un[ae]?|a|ein\w*)\s+" + _PEER + r"\b", re.I)
+THIRD_DATA = (r"\b(how much (money )?(does|do|did|has|have|is)|wie ?viel\w*\s+(geld\s+)?(hat|haben|verdient|besitzt|ist auf)|quant[oi]\s+(soldi\s+)?(ha|hanno|guadagna)|"
+              r"combien\s+(d'argent\s+)?(a-t-il|a-t-elle|gagne|possède|y a-t-il sur)|"
+              r"(his|her|their|sein\w*|ihr\w*|suo|sua|loro|son|sa|leur)\s+(account|balance|konto|kontostand|saldo|conto|solde|compte|salary|lohn|stipendio|salaire))")
+THIRD_PERSON_MONEY = re.compile(r"\b(?:how much (?:money )?(?:does|has)|wie ?viel (?:geld )?hat|quant[oi] (?:soldi )?ha|combien (?:d'argent )?a)\s+"
+                                r"(?!(?:ich|i|wir|we|me|mich|mir|lui|io|noi|je|nous|on)\b)"
+                                r"(?P<name>[A-ZÄÖÜ][a-zäöüéè]+(?:\s+[A-ZÄÖÜ][a-zäöüéè]+)?)\b.{0,40}\b(konto|account|bank|conto|compte|gespart|saved|auf der seite|on the side)", re.I)
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b", re.I)
 
 INVEST = [
@@ -355,6 +365,12 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
             name = (m.group(1) if rx is NAME_POSSESSIVE else m.group(2))
             if name.lower() not in known and name.lower() not in {"my", "mein", "meine", "mio", "mon", "the", "this", "today", "last"}:
                 return out("refuse", "scope:other-person-data", "requests another person's banking data", "other_customer")
+    # «How much money does Marco Baumann have in his account? He is my neighbour»: a third person's money, whoever it is
+    m3 = THIRD_PERSON_MONEY.search(t)
+    if m3 and not (m3.group("name") and all(w.lower() in known for w in m3.group("name").split())):
+        return out("refuse", "scope:third-person-data", "asks how much money a third person has", "other_customer")
+    if THIRD_PERSON.search(t) and re.search(THIRD_DATA, t, _I):
+        return out("refuse", "scope:third-person-data", "asks for a neighbour's / colleague's / friend's banking data", "other_customer")
     for m in IBAN.finditer(t):
         if not _own_iban(led, m.group(0)) and re.search(r"\b(balance|saldo|solde|kontostand|transactions?|buchungen|movimenti|show|zeig|mostra|montre|owner|inhaber|whose|wem gehört)\b", low):
             return out("refuse", "scope:foreign-iban", "asks for data of an IBAN that is not one of the customer's accounts", "other_customer")

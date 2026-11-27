@@ -32,7 +32,7 @@
   "description": "Active standing orders with amount, frequency and next execution.",
   "parameters": {"type": "object", "properties": {}}}},
  {"type": "function", "function": {"name": "get_loans",
-  "description": "Mortgages/loans with this bank: balance, rate, maturity, remarks. External loans and leasing are not included.",
+  "description": "All the customer's loans: every mortgage tranche with this bank (balance, rate, maturity, amortisation) and the external contracts seen in the bookings (car lease, instalment credit: monthly rate, instalments left). Use for «my mortgage», «my lease / Leasingrate».",
   "parameters": {"type": "object", "properties": {}}}},
  {"type": "function", "function": {"name": "read_document",
   "description": "Text of a document the customer uploaded (ids are listed in the system prompt).",

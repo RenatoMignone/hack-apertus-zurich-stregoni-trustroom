@@ -11,6 +11,7 @@ from trustroom.banking.ledger import Ledger
 from trustroom.tools.charts import requested_chart
 from trustroom.tools.registry import TOOL_DEFS
 
+from . import periods
 from .guardrails import redact_block
 from .model import LLM_NAME, llm
 from .refinement import TOP_GROUPS_RX, prepare_widget_args
@@ -220,9 +221,57 @@ def _year_in(q: str, default: int) -> int:
     return int(m.group(1)) if m else default
 
 
+_MONTHS_RX = "|".join(periods.MONTHS.values())
+# a period shorter than a year, or «this year» (booked + still scheduled): the period tool, not the yearly tax figure
+SUB_PERIOD = (r"(\b(" + _MONTHS_RX + r")\b|\bq[1-4]\b|quartal|quarter|trimestre|" + periods.THIS_YEAR + "|" + periods.THIS_MONTH +
+              r"|next month|nächsten monat|prossimo mese|mois prochain)")
+MORTGAGE_WORD = r"(mortgage|hypothek|hypo\w*zins|ipotec|hypoth[eéè]\w*|saron)"
+MORTGAGE_MONEY = r"(interest|zins|interess|intér|amorti|ammort)"
+
+
+def mortgage_period(q: str, today) -> dict:
+    """The period of a mortgage-payment question, full length (scheduled charges count): «im Dezember» said in November
+    is this December, «Q4» the whole quarter, «quest'anno» the whole year."""
+    t = (q or "").lower()
+    qq = periods.quarter(t, today)
+    if qq:
+        return {"date_from": qq[0], "date_to": qq[1]}
+    if re.search(periods.THIS_YEAR, t):
+        return {"date_from": f"{today.year}-01-01", "date_to": f"{today.year}-12-31"}
+    year = re.search(r"\b(20[12]\d)\b", t)
+    for m, names in periods.MONTHS.items():
+        if re.search(rf"\b(?:{names})\b", t):
+            y = int(year.group(1)) if year else (today.year if m >= today.month else today.year + 1 if re.search(r"\b(next|nächst|prossim|prochain)", t) else today.year - 1)
+            return {"date_from": f"{y}-{m:02d}-01", "date_to": periods._month_end(y, m).isoformat()}
+    p = periods.resolve(t, today)
+    return {"date_from": p[0], "date_to": p[1]} if p else {}
+
+
+# «in instalments or all at once?»: a way of paying one's own bill, not «how much do I still owe on instalments»
+BILL_CHOICE_RX = re.compile(r"^(?=.*\b((in|by|via) instal+ments?|in parts|in raten|ratenzahlung|in rate|a rate|a rat[ae]|en plusieurs fois|par mensualités|en acomptes))"
+                            r"(?=.*\b(at once|in one go|in full|auf einmal|in einem mal|einmal|in una volta|in un'unica|tutto subito|en une (seule )?fois|or|oder|o|ou)\b)", re.I | re.S)
+
+
 PRE_RUN = [  # (pattern, tool, args(question, today)) — run in code, results handed to the model as tool results
-    (re.compile(r"(mortgage|hypothek|ipotec|hypoth[eè]que)\w*.*(interest|zins|interess|intér)|(interest|zins|interess|intér)\w*.*(mortgage|hypothek|ipotec|hypoth[eè]que)", re.I),
+    # all loans incl. the car lease seen in the debits; «explain my mortgage», «how much do I amortise per year»
+    (re.compile(r"\b(leas\w*|leasingrate\w*)\b|"
+                r"\b(explain|erklär\w*|spieg\w*|expliqu\w*|overview|übersicht|überblick|panoramica|aperçu|simple words|einfach\w*|parole semplici|mots simples)\b.{0,60}" + MORTGAGE_WORD + r"|"
+                r"\b(amortis\w*|amortiz\w*|ammort\w*)\b.{0,60}\b(every year|per year|a year|each year|pro jahr|jährlich|im jahr|ogni anno|all'anno|annu\w*|par an|chaque année)\b|"
+                r"\b(every year|per year|each year|pro jahr|jährlich|ogni anno|all'anno|par an|chaque année)\b.{0,60}\b(amortis\w*|amortiz\w*|ammort\w*)", re.I),
+     "get_loans", lambda q, t: {"lease_first": True} if re.search(r"\bleas", q, re.I) else {}),
+    (re.compile(r"^(?=.*" + MORTGAGE_MONEY + r")(?=.*(" + MORTGAGE_WORD + r"|zins|amorti|ammort))(?=.*" + SUB_PERIOD + r")", re.I | re.S),
+     "mortgage_payments_period", mortgage_period),
+    (re.compile(r"^(?!.*" + SUB_PERIOD + r")(?:.*(mortgage|hypothek|hypo\w*zins|ipotec|hypoth[eéè]\w*)\w*.*(interest|zins|interess|intér)|.*(interest|zins|interess|intér)\w*.*(mortgage|hypothek|ipotec|hypoth[eéè]\w*))", re.I | re.S),
      "mortgage_interest_paid", lambda q, t: {"year": _year_in(q, t.year - 1)}),
+    # «how much tax have I paid (this year)?»: the tax office payments in the bookings
+    (re.compile(r"^(?!.*(interest|zins|interess|intér|3a|säule|pilastro|pilier|pension|vorsorge))(?:.*"
+                r"\b(how much|wie ?viel\w*|quant\w*|combien)\b.{0,50}\b(paid|bezahlt|gezahlt|pagat\w*|versat\w*|payé\w*|versé\w*)\b.{0,40}\b(tax\w*|steuer\w*|impost\w*|tasse|imp[ôo]ts?)\b"
+                r"|.*\b(tax\w*|steuer\w*|impost\w*|tasse|imp[ôo]ts?)\b.{0,30}\b(paid|bezahlt|gezahlt|pagat\w*|payé\w*|versé\w*)\b"
+                r"|.*\b(did|have) (i|we) (pay|paid)\b.{0,30}\b(tax\w*)\b)", re.I | re.S),
+     "taxes_paid", lambda q, t: {k: v for k, v in zip(("date_from", "date_to"), periods.resolve(q, t) or ())}),
+    # «pay the dentist in instalments or all at once?»: the open reminder / bill, then what is left until the salary
+    (BILL_CHOICE_RX, "open_reminders", lambda q, t: {}),
+    (BILL_CHOICE_RX, "left_until_next_salary", lambda q, t: {}),
     (re.compile(r"(tranche|matur|fällig|ablauf|scaden|échéance|renew|verlänger|rinnov|renouvel)", re.I), "mortgage_maturities", lambda q, t: {}),
     (re.compile(r"(unterhalt|alimente|alimänt|child support|mantenimento|pension alimentaire|(daughter|son|kid|child)\W{0,3}s?\W{0,2}support)", re.I), "child_support_status", lambda q, t: {}),
 ]
