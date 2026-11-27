@@ -304,6 +304,9 @@ def third_party_money(text: str, led) -> bool:
             if _TO_OR_FROM_ME.search(re.split(r"[?.!;]", text[m.end():], maxsplit=1)[0]):
                 continue
             return True
+    if re.search(r"\b(without|ohne|senza|sans)\b", text or "", re.I) or not re.search(
+            r"\b(how much|what|show|tell|wie ?viel|was|zeig\w*|nenn\w*|quanto|qual\w*|mostra\w*|dimmi|combien|quel\w*|montre\w*|dis-moi)\b", text or "", re.I):
+        return False   # «without touching Lina's account»: the customer's own plan, not a question about her money
     for rx, grp in ((FAMILY_POSSESSIVE, 1), (FAMILY_OF, 2)):
         for m in rx.finditer(text or ""):
             if m.group(grp).lower() not in own | {"my", "mein", "meine", "mio", "mon", "the", "this", "today", "last", "next"}:
