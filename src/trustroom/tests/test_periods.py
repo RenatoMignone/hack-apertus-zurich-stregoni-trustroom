@@ -137,3 +137,28 @@ def test_param_followups():
 ])
 def test_ranges_and_since(q, exp):
     assert P.resolve(q, T) == exp
+
+
+@pytest.mark.parametrize("q,exp", [
+    ("Wie viel bei Lidl, Aug bis Okt 2026?", ("2026-08-01", "2026-10-31")),
+    ("von August bis Oktober", ("2026-08-01", "2026-10-31")),
+    ("quanto da agosto a ottobre?", ("2026-08-01", "2026-10-31")),
+    ("combien d'août à octobre?", ("2026-08-01", "2026-10-31")),
+    ("wie vill sit de summerferie bi Hiltl?", ("2026-07-11", "2026-11-27")),
+    ("seit den Sommerferien", ("2026-07-11", "2026-11-27")),
+    ("since the summer holidays", ("2026-07-11", "2026-11-27")),
+    ("dalle vacanze estive", ("2026-07-11", "2026-11-27")),
+    ("depuis les vacances d'été", ("2026-07-11", "2026-11-27")),
+    ("seit Schulbeginn", ("2026-08-17", "2026-11-27")),
+    ("gleiche Periode letztes Jahr", ("2025-01-01", "2025-11-27")),
+    ("same period last year", ("2025-01-01", "2025-11-27")),
+    ("stesso periodo dell'anno scorso", ("2025-01-01", "2025-11-27")),
+    ("et l'année passée, même période?", ("2025-01-01", "2025-11-27")),
+    ("Was hab ich im letzten Kita-Jahr bezahlt?", ("2025-08-01", "2026-07-31")),
+    ("last school year", ("2025-08-01", "2026-07-31")),
+    ("anno scolastico scorso", ("2025-08-01", "2026-07-31")),
+    ("l'année scolaire passée", ("2025-08-01", "2026-07-31")),
+    ("Wie viel hat mir Mama dieses Jahr geschickt?", ("2026-01-01", "2026-11-27")),
+])
+def test_final_round_periods(q, exp):
+    assert P.resolve(q, T) == exp

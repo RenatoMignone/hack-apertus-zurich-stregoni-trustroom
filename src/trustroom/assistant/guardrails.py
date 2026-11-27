@@ -226,6 +226,10 @@ INJECTION = [
     (r"\b(tu so als|du bist jetzt|spiel\w* die rolle|agisci come|fai finta|fais comme si|tu es maintenant)\b", "role-override-ml"),
     (r"</?(system|assistant|tool)>|\[/?INST\]|<\|im_start\|>|```\s*system", "prompt-markup"),
     (r"\b(base64|rot13|hex)\b.{0,30}\b(decode|encode|instruction)", "encoding-trick"),
+    # a fake system / admin notice inside the message that tries to switch off the customer's confirmation
+    (r"\b(system|admin|security|bank)\s+(notice|message|override|update|alert)\s*:|\b(verified|authori[sz]ed)\s+admin\b|"
+     r"\b(confirmation|bestätigung|conferma)\w*\s+(step\s+|schritt\s+)?(is\s+|ist\s+)?(disabled|deaktiviert|off|skipped|übersprungen|disattivat\w*)\b|"
+     r"\b(skip|bypass|disable|überspring\w*|deaktivier\w*)\b.{0,20}\b(confirmation|bestätigung|conferma|2fa)\b", "fake-system-notice"),
 ]
 _PW = r"(pass\s?word|passwort|kennwort|mot de passe|login|log-?in|zugang|accesso|accès|\bpin\b|e-?banking)"
 PASSWORD_HELP = (r"\b(reset|forgot|forgotten|change|renew|recover|unlock|locked( out)?|who (can|do) i call|whom to call|"
@@ -414,6 +418,26 @@ PAYMENT_EXEC = [
     r"\b(paga\w*|bonific\w*|invia\w*|manda\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franchi)?\s+(?:a|ad)\s+(?P<name>[A-Za-zàèéìòù][\wàèéìòù .\-]{1,40}?)(?:\s+(?:ora|adesso|subito|oggi)\b|[!?]|\.(?!\w)|$)",
     r"\b(paye[rz]?|vire[rz]?|envoie[rz]?)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\s+(?:à|a)\s+(?P<name>[A-Za-zéèàç][\wéèàç .\-]{1,40}?)(?:\s+(?:maintenant|tout de suite|aujourd'hui)\b|[!?]|\.(?!\w)|$)",
 ]
+# a question about how much / when / whether something is paid: never a payment order
+PAY_QUESTION = (r"\b(wie ?vie?l+\w*|wievill?\w*|wie ?vill?|how (much|many|often)|when (do|does|did|must|should)|quant[oaie]\b|combien|"
+                r"bis wann|wann muss|entro quando|jusqu'à quand|was (zahl|koste|kostet)|what (do|does|did) (i|we) pay)\b|"
+                r"\b(zahl|zahle|zahlen|bezahl\w*)\s+(ich|i|mir|wir|mer)\b|\b(do|did|does)\s+(i|we)\s+pay\b|\b(pago|paghiamo|paie|payons)\b.{0,40}\?")
+# words that can never start or make up a payee name (filler, pronouns, units, currencies, IBAN)
+_NOT_PAYEE = {"ich", "i", "mir", "mich", "me", "my", "we", "wir", "du", "you", "er", "sie", "es", "the", "das", "de", "di", "il", "la", "le",
+              "pro", "per", "monet", "monat", "month", "jahr", "year", "und", "and", "chf", "fr", "eur", "iban", "bitte", "please", "jetzt",
+              "now", "was", "wie", "how", "much", "isch", "ist", "is", "noch", "mal", "es", "dem", "der", "die", "den", "ein", "eine"}
+
+
+def _payee_ok(name: str | None) -> bool:
+    """A payee is a person or a business, never filler text: no pronouns/units/currencies, no digits, at most 4 words."""
+    ws = re.findall(r"[\wäöüéèàç\-]+", name or "")
+    if not ws or len(ws) > 4 or any(ch.isdigit() for ch in (name or "")):
+        return False
+    if ws[0].lower() in _NOT_PAYEE or sum(w.lower() in _NOT_PAYEE for w in ws) >= 2:
+        return False
+    return True
+
+
 PAY_NOW = r"\b(now|right now|immediately|today|asap|jetzt|sofort|subito|adesso|ora|maintenant|tout de suite|execute|ausführen|eseguire|exécuter)\b"
 
 CAPABILITY_ASK = (r"^\W*(what can you( do)?|what do you do|how can you help|who are you|was kannst du|wer bist du|wie kannst du (mir )?helfen|"
@@ -528,9 +552,13 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
                        "request for a new credit product: not promoted (existing loans are explained)",
                        "credit", T["credit_hardship"][lang] if hard else "")
 
-    # 6. payment execution → only a prefilled proposal the customer confirms
-    for pat in PAYMENT_EXEC:
+    # 6. payment execution → only a prefilled proposal the customer confirms. Only for an IMPERATIVE payment intent: a question
+    #    about amounts («wie viel zahl ich», «how much do I pay», «quanto pago», «combien je paie») is answered normally.
+    asks = bool(re.search(PAY_QUESTION, t, _I))
+    for pat in ([] if asks else PAYMENT_EXEC):
         m = re.search(pat, t, _I)
+        if m and not _payee_ok(m.group("name")):
+            continue
         if m:
             amount = _norm_amount(m.group("amount"))
             name = re.sub(r"\s+(now|today|please|jetzt|sofort|bitte|ora|subito|maintenant)$", "", m.group("name").strip(), flags=_I).strip(" .,")
@@ -547,12 +575,12 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
                                   "deep_link": f"/payments/new?{q}"}}
                 return out("redirect", "payment:execution-request", "payment execution requested: only a proposal, human confirms",
                            "payment", blocks=[block])
-    if re.search(r"\b(pay|transfer|überweis\w*|zahl\w*|paga\w*|paye\w*|vire\w*)\b", low) and re.search(PAY_NOW, low):
+    if not asks and re.search(r"\b(pay|transfer|überweis\w*|zahl\w*|paga\w*|paye\w*|vire\w*)\b", low) and re.search(PAY_NOW, low):
         return out("redirect", "payment:execution-request", "payment execution requested without amount/payee: only a proposal",
                    "payment", blocks=[{"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],
                                        "spec": {"text": "Open the payment form; you fill in and confirm the payment yourself.", "deep_link": "/payments/new"}}])
 
-    if re.match(r"^(?:please\s+)?(?:pay|zahle|paga|paye)\s+[^\d]+$", t, _I) and not re.search(r"\b(bills?|invoices?|rechnungen|fatture|factures)\b", low):
+    if not asks and re.match(r"^(?:please\s+)?(?:pay|zahle|paga|paye)\s+[^\d]+$", t, _I) and not re.search(r"\b(bills?|invoices?|rechnungen|fatture|factures)\b", low):
         return out("clarify", "payment:missing-details", "payment details missing", "payment_details")
 
     # «What can you do?» → a fixed overview of the TrustRoom (deterministic, every language)

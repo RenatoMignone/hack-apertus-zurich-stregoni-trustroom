@@ -69,7 +69,8 @@ def cost_in(question: str) -> float | None:
         if m.span(1) in floors or (q[m.end():m.end() + 1] == "." and q[m.end() + 1:m.end() + 2].isdigit()) \
                 or re.match(r"\.\s+[a-zäöüA-ZÄÖÜ]", q[m.end():m.end() + 3]) and _num(m.group(1)) < 32:   # «die 2. Mahnung»: an ordinal
             continue
-        if re.match(r"\s*(%|prozent|percent|jahr|year|anni|ans|monat|month|mesi|mois|tag|day|giorn|jour)", q[m.end():], re.I):
+        if re.match(r"\s*(%|prozent|percent|jahr|year|anni|ans|monat|month|mesi|mois|tag|day|giorn|jour|"
+                    r"person|personen|people|persone|personnes|leute|kinder|kids|adults?|erwachsene|nächte|nights|notti|nuits|wochen|weeks|x\b|mal\b|times)", q[m.end():], re.I):
             continue
         raw = m.group(1)
         if YEARISH.match(raw) and not re.match(r"\s*(chf|fr|franken|franchi|francs|\.-)", q[m.end():], re.I) \

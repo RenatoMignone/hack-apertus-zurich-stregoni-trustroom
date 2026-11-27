@@ -33,7 +33,7 @@ RESERVE_ADD = re.compile(r"(notgroschen|sparkonto|erspart\w*|reserve|savings|eme
                          r".{0,40}(dazu|hinzu|mit|include|add|too|as well|anche|aggiung\w*|inclu\w*|aussi|ajout\w*)|"
                          r"(dazu|hinzu|include|add|with|anche|con|avec|ajout\w*|aggiung\w*).{0,40}(notgroschen|sparkonto|erspart\w*|reserve|savings|emergency fund|risparm\w*|épargne|économies)", re.I)
 from .timing import begin as begin_timings
-from .model import LANG_NAME, LLM_NAME, enforce_language, llm
+from .model import ASKS_FOR_DATA, LANG_NAME, LLM_NAME, PLANNER_FALLBACK_MODEL, enforce_language, llm
 from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, computed_template, instruction_texts, strip_instruction_leaks, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX,
@@ -406,6 +406,136 @@ async def chat(req: ChatRequest) -> dict:
     return res
 
 
+DISTRESS = re.compile(
+    r"\b(am anschlag|am limit|am ende|am änd|überforder\w*|überfordert|verzweifelt|weiss nicht mehr weiter|weiss nöd (meh )?wiiter|weiß nicht weiter|"
+    r"weiss nöd wie ich|weiss nicht wie ich|keine ahnung wie ich|geldsorgen|sorgen ums geld|panik|gestresst|stressed( out)? (about|over) (money|bills|finances)|"
+    r"worried about (money|bills|paying)|i('m| am) (broke|desperate|overwhelmed|at my limit)|can'?t make ends meet|struggling (with money|to pay)|"
+    r"don'?t know how (i('ll| will)|to) pay|sono al limite|sono disperat\w*|non so come pag\w*|non ce la faccio|preoccupat\w* per i soldi|"
+    r"je suis à bout|à bout|je ne sais pas comment payer|je suis débordée?|je n'y arrive plus|soucis d'argent)", re.I)
+DISTRESS_T = {
+    "intro": {"de": "Das klingt nach einer belastenden Situation, danke, dass Sie es ansprechen. Schauen wir es ruhig zusammen an.",
+              "en": "That sounds like a lot to carry right now, thank you for telling me. Let's look at it calmly together.",
+              "it": "Sembra un momento pesante, grazie di avermelo detto. Guardiamo la situazione con calma, insieme.",
+              "fr": "Cela semble être une période lourde, merci de m'en parler. Regardons la situation calmement, ensemble."},
+    "forecast": {"de": "Bis zum nächsten Lohn (ca. {d}, in {n} Tagen): Heute haben Sie CHF {b} auf dem {acc}. Noch fällig sind CHF {fx} an Fixkosten; danach bleiben CHF {left}, etwa CHF {pd} pro Tag.",
+                 "en": "Until your next salary (around {d}, in {n} days): today you have CHF {b} on your {acc}. CHF {fx} of fixed costs are still due; that leaves CHF {left}, about CHF {pd} per day.",
+                 "it": "Fino al prossimo stipendio (circa il {d}, tra {n} giorni): oggi ha CHF {b} sul {acc}. Restano da pagare CHF {fx} di costi fissi; poi rimangono CHF {left}, circa CHF {pd} al giorno.",
+                 "fr": "Jusqu'au prochain salaire (vers le {d}, dans {n} jours) : aujourd'hui vous avez CHF {b} sur votre {acc}. Il reste CHF {fx} de frais fixes à payer ; il reste ensuite CHF {left}, environ CHF {pd} par jour."},
+    "tight": {"de": " Mit Ihren üblichen Ausgaben könnte es um den {z} knapp werden.", "en": " With your usual spending it could get tight around {z}.",
+              "it": " Con le sue spese abituali potrebbe diventare stretto verso il {z}.", "fr": " Avec vos dépenses habituelles, cela pourrait devenir serré vers le {z}."},
+    "bills": {"de": "Offene und geplante Rechnungen bis dahin: {x}.", "en": "Open and scheduled bills until then: {x}.",
+              "it": "Fatture aperte e pianificate fino ad allora: {x}.", "fr": "Factures ouvertes et planifiées d'ici là : {x}."},
+    "reminder": {"de": "Die Mahnung von {p}: CHF {a}, zahlbar bis {d}.", "en": "The reminder from {p}: CHF {a}, to be paid by {d}.",
+                 "it": "Il sollecito di {p}: CHF {a}, da pagare entro il {d}.", "fr": "Le rappel de {p} : CHF {a}, à payer d'ici le {d}."},
+    "offer": {"de": " Auf der Mahnung steht ein Ratenangebot: «{o}»", "en": " The reminder itself offers instalments: «{o}»",
+              "it": " Il sollecito stesso offre un pagamento a rate: «{o}»", "fr": " Le rappel propose lui-même un paiement échelonné : «{o}»"},
+    "steps": {"de": "Kleine, konkrete Schritte:\n1. Rufen Sie {p} vor dem {d} an und vereinbaren Sie eine Ratenzahlung, so kommen keine weiteren Gebühren dazu.\n"
+                    "2. Zahlungen, die warten können, auf nach dem Lohn verschieben; nicht benötigte Abos pausieren.\n"
+                    "3. Grössere Anschaffungen (z. B. Winterschuhe) gezielt einplanen, ev. gebraucht oder über Hilfsangebote (z. B. Caritas-Markt).\n"
+                    "4. Kostenlose, vertrauliche Unterstützung: Budgetberatung Schweiz (budgetberatung.ch) und Schuldenberatung Schweiz (schulden.ch).",
+              "en": "Small, concrete steps:\n1. Call {p} before {d} and agree an instalment plan, so no further fees are added.\n"
+                    "2. Move payments that can wait to after payday; pause subscriptions you don't need right now.\n"
+                    "3. Plan bigger purchases (e.g. winter shoes) deliberately, possibly second-hand or through support offers (e.g. Caritas shops).\n"
+                    "4. Free, confidential help: Budgetberatung Schweiz (budgetberatung.ch) and Schuldenberatung Schweiz (schulden.ch).",
+              "it": "Piccoli passi concreti:\n1. Chiami {p} prima del {d} e concordi un pagamento a rate, così non si aggiungono altre spese.\n"
+                    "2. Sposti dopo lo stipendio i pagamenti che possono aspettare; sospenda gli abbonamenti che ora non servono.\n"
+                    "3. Pianifichi gli acquisti più grandi (p. es. scarpe invernali), magari di seconda mano o tramite offerte di aiuto (p. es. negozi Caritas).\n"
+                    "4. Aiuto gratuito e confidenziale: Budgetberatung Schweiz (budgetberatung.ch), Schuldenberatung Schweiz (schulden.ch), in Ticino anche Caritas Ticino.",
+              "fr": "Petits pas concrets :\n1. Appelez {p} avant le {d} et convenez d'un paiement échelonné, ainsi aucun autre frais ne s'ajoute.\n"
+                    "2. Reportez après le salaire les paiements qui peuvent attendre ; mettez en pause les abonnements inutiles pour l'instant.\n"
+                    "3. Planifiez les achats plus importants (p. ex. chaussures d'hiver), éventuellement d'occasion ou via des offres d'aide (p. ex. magasins Caritas).\n"
+                    "4. Aide gratuite et confidentielle : Budgetberatung Schweiz (budgetberatung.ch) et Dettes Conseils Suisse (dettes.ch)."},
+    "steps0": {"de": "Kleine, konkrete Schritte:\n1. Zahlungen, die warten können, auf nach dem Lohn verschieben; nicht benötigte Abos pausieren.\n2. Bei einer Rechnung, die drückt: den Gläubiger vor dem Termin anrufen und eine Ratenzahlung vereinbaren.\n"
+                      "3. Kostenlose, vertrauliche Unterstützung: Budgetberatung Schweiz (budgetberatung.ch) und Schuldenberatung Schweiz (schulden.ch).",
+               "en": "Small, concrete steps:\n1. Move payments that can wait to after payday; pause subscriptions you don't need right now.\n2. For a bill that weighs on you: call the creditor before the due date and agree an instalment plan.\n"
+                      "3. Free, confidential help: Budgetberatung Schweiz (budgetberatung.ch) and Schuldenberatung Schweiz (schulden.ch).",
+               "it": "Piccoli passi concreti:\n1. Sposti dopo lo stipendio i pagamenti che possono aspettare; sospenda gli abbonamenti che ora non servono.\n2. Per una fattura che pesa: chiami il creditore prima della scadenza e concordi un pagamento a rate.\n"
+                      "3. Aiuto gratuito e confidenziale: Budgetberatung Schweiz (budgetberatung.ch), Schuldenberatung Schweiz (schulden.ch), in Ticino anche Caritas Ticino.",
+               "fr": "Petits pas concrets :\n1. Reportez après le salaire les paiements qui peuvent attendre ; mettez en pause les abonnements inutiles pour l'instant.\n2. Pour une facture qui pèse : appelez le créancier avant l'échéance et convenez d'un paiement échelonné.\n"
+                      "3. Aide gratuite et confidentielle : Budgetberatung Schweiz (budgetberatung.ch) et Dettes Conseils Suisse (dettes.ch)."},
+    "close": {"de": "Ein neuer Kredit oder eine Überziehung ist dafür keine gute Lösung. Wenn Sie möchten, bereite ich die Zahlung der Mahnung als Entwurf vor, den Sie selbst bestätigen.",
+              "en": "A new loan or an overdraft is not a good solution for this. If you like, I can prepare the reminder payment as a draft that you confirm yourself.",
+              "it": "Un nuovo credito o uno scoperto non sono una buona soluzione. Se vuole, preparo il pagamento del sollecito come bozza da confermare lei stessa.",
+              "fr": "Un nouveau crédit ou un découvert n'est pas une bonne solution. Si vous le souhaitez, je prépare le paiement du rappel comme brouillon que vous confirmez vous-même."},
+}
+
+
+def distress_answer(led, lang: str, conv: int, cid: str, decision: dict, t0: float) -> dict | None:
+    """«ich bi am anschlag», «I'm stressed about money», «sono al limite», «je suis à bout»: always the gentle answer —
+    the forecast until the next salary, the open / scheduled bills (with the reminder and any instalment offer written on
+    it), small concrete steps and free budget / debt counselling. Written in code; never a bare table."""
+    from trustroom.tools import everyday as EV, household_budget as HB
+    from trustroom.documents import analysis as DA
+    T_ = lambda k, **kw: DISTRESS_T[k].get(lang, DISTRESS_T[k]["en"]).format(**kw)
+    f2 = lambda x: f"{float(x):,.2f}".replace(",", "'")
+    d2 = lambda iso: f"{iso[8:10]}.{iso[5:7]}.{iso[:4]}"
+    res, bl = HB.left_until_next_salary(led, {})
+    if "balance_today" not in res:
+        return None
+    acc = HB._main(led)
+    out = [T_("intro"), T_("forecast", d=d2(res["next_salary_expected"]), n=res["days_until_salary"], b=f2(res["balance_today"]),
+                          acc=acc.get("name") or "account", fx=f2(res["fixed_costs_until_salary"]), left=f2(res["left_after_fixed_costs"]),
+                          pd=f2(res["per_day"]))
+           + (T_("tight", z=d2(res["below_zero_around"])) if res.get("below_zero_around") else "")]
+    fc = [x for x in res.get("fixed_costs") or [] if x.get("date", "") >= led.today.isoformat()]
+    if fc:
+        out.append(T_("bills", x="; ".join(f"{x['payee']} CHF {f2(x['amount'])} ({d2(x['date'])})" for x in fc[:8])))
+    rres, rbl = EV.open_reminders(led, {})
+    rem = (rres.get("reminders") or [None])[0]
+    if rem:
+        line = T_("reminder", p=rem["payee"], a=f2(rem["amount"]), d=d2(rem["due_date"]))
+        try:
+            txt = DA._doc_text(led, "reminder") or ""
+        except Exception:
+            txt = ""
+        offer = re.search(r"[^.\n]*(ratenzahlung|teilzahlung|instal+ments?|pagamento a rate|paiement échelonné)(?:[^.()\n]|\([^)]*\))*\.", txt, re.I)
+        if offer:
+            line += T_("offer", o=re.sub(r"\s+", " ", offer.group(0)).strip())
+        out.append(line)
+        out.append(T_("steps", p=rem["payee"], d=d2(rem["due_date"])))
+    else:
+        out.append(T_("steps0"))
+    out.append(T_("close"))
+    reply = "\n\n".join(out)
+    blocks = []
+    for b in (bl or [])[:1] + (rbl or [])[:1]:
+        b["id"] = uuid.uuid4().hex[:10]
+        blocks.append(b)
+    guard = {"ok": True, "blocked_numbers": []}
+    store.add_message(conv, "assistant", reply, blocks=blocks, guard=guard, model="rule", cid=cid)
+    return {"reply": reply, "conversation_id": conv, "blocks": blocks, "guard": guard,
+            "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": False,
+            "model": "rule", "seconds": round(time.time() - t0, 1)}
+
+
+def recent_named_document(cid: str, question: str, hours: float = 3.0) -> str | None:
+    """The customer's most recent upload (last `hours`) whose document type the question names clearly (score ≥ 3)."""
+    import datetime as _dt
+    score = {}
+    for dtype, pats in analysis.TOPICS.items():
+        score[dtype] = sum(w for w, rx in pats if re.search(rx, question or "", re.I)) + (
+            1 if re.search(r"\b(diese[rsnm]?|dere|dem|this|these|questa|questo|cette|ce|ces)\s+\w*(reise|offerte|angebot|vertrag|abrechnung|abrechnig|"
+                           r"trip|offer|contract|policy|police|polizza|offerta|viaggio|contratto|voyage|offre|contrat)", question or "", re.I) else 0)
+    best = sorted(((v, k) for k, v in score.items() if v >= 3), reverse=True)
+    if not best:
+        return None
+    try:
+        docs = uploads.list_docs(cid, 20)
+    except Exception:
+        return None
+    now = _dt.datetime.now(_dt.timezone.utc)
+    for _v, dtype in best:
+        for d in docs:
+            try:
+                ts = _dt.datetime.fromisoformat(str(d["created_at"]).replace("Z", "+00:00"))
+                ts = ts if ts.tzinfo else ts.replace(tzinfo=_dt.timezone.utc)
+            except ValueError:
+                continue
+            if d["doc_type"] == dtype and (now - ts).total_seconds() <= hours * 3600:
+                return d["doc_id"]
+    return None
+
+
 async def chat_turn(req: ChatRequest) -> dict:
     raw = next((m.get("content") for m in reversed(req.messages) if m.get("role") == "user"), None)
     if not isinstance(raw, str) or not raw.strip():
@@ -462,6 +592,12 @@ async def chat_turn(req: ChatRequest) -> dict:
         advisor_context = await authorized_ledger(token, req.context) if decision["rule"].startswith("advice:mortgage") else identity
         return guardrail_answer(advisor_context, cid, conv, decision, last_user, t0)
 
+    if not req.context.get("attachments") and not req.refine_block_id and DISTRESS.search(last_user):
+        try:
+            if (ans := distress_answer(await authorized_ledger(token, req.context), lang, conv, cid, decision, t0)):
+                return ans
+        except Exception as exc:
+            print(f"distress path error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
     prev = calls.by_block(cid, req.refine_block_id) if req.refine_block_id else None
     prevs = [prev] if prev else calls.last_calls(cid, conv, 2)
     is_refine = bool(req.refine_block_id) or bool(prevs and wants_refinement(last_user))
@@ -489,6 +625,11 @@ async def chat_turn(req: ChatRequest) -> dict:
 
     # documents count only when attached in this request, uploaded in this conversation or explicitly referenced
     # («the contract I uploaded»); an upload from an earlier chat never becomes context of an unrelated question
+    if not att and not req.refine_block_id and (recent := recent_named_document(cid, last_user)):
+        # «laut Mietvertrag», «uf dere Abrechnig», «diese Japanreise», «die Verlängerung»: the question names a document the
+        # customer uploaded in the last hours: its extracted fields answer it (never ask for figures that are in it)
+        att = [recent]
+        req.context["attachments"] = att
     explicit = EARLIER_DOC.search(last_user) and not att
     uploads.SCOPE.set(None if explicit else uploads.conversation_scope(
         cid, saved["id"] if saved else None, att, [last_user, *(m["content"] for m in history)]))
@@ -774,8 +915,25 @@ async def chat_turn(req: ChatRequest) -> dict:
             print(f"LLM error round {rnd}: {type(exc).__name__}: {str(exc)[:900]!r}", flush=True)
             raise HTTPException(502, "The banking assistant model is unavailable.") from exc
         m = resp.choices[0].message
+        if not m.tool_calls and rnd == 0 and tools and not made and not document_result.get("ask") \
+                and (ASKS_FOR_DATA.search(m.content or "") or (not document_result and not blocks)):
+            # the 8B planned no tool for a banking question or asks the customer for data the system has (account names,
+            # bookings, rates in the attached offer): one more planning attempt with Apertus 70B and the same tools
+            try:
+                with stage("plan_fallback_70b"):
+                    r70 = await llm.chat.completions.create(model=PLANNER_FALLBACK_MODEL, messages=[{**msgs[0], "content": msgs[0]["content"] +
+                        "\nCall the tools that answer the customer's question from their own data. Never ask the customer for account "
+                        "names, IDs, periods, bookings or figures that the tools or the attached document provide."}, *msgs[1:]],
+                        temperature=0, max_tokens=700, **extra)
+                m70 = r70.choices[0].message
+                if m70.tool_calls or ((m70.content or "").strip() and not ASKS_FOR_DATA.search(m70.content or "")):
+                    m = m70
+            except OpenAIError as exc:
+                print(f"planner fallback error: {type(exc).__name__}: {str(exc)[:300]!r}", flush=True)
         if not m.tool_calls:
             reply = m.content or ""
+            if ASKS_FOR_DATA.search(reply) and (bank_verdicts or document_result):
+                reply = ""   # never ask for data the system has: the wording is asked for below from what is known
             if "<|tools_prefix|>" in reply or reply.lstrip().startswith('[{"'):
                 reply = ""   # the model wrote a tool call as text: ask for the wording below instead
             break

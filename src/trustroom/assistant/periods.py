@@ -7,10 +7,10 @@ import datetime as dt
 import re
 
 MONTHS = {
-    1: "january|januar|jänner|gennaio|janvier", 2: "february|februar|febbraio|février|fevrier", 3: "march|märz|marz|marzo|mars",
-    4: "april|aprile|avril", 5: "may|mai|maggio", 6: "june|juni|giugno|juin", 7: "july|juli|luglio|juillet",
-    8: "august|agosto|août|aout|auguscht", 9: "september|settembre|septembre|septämber", 10: "october|oktober|ottobre|octobre",
-    11: "november|novembre|novämber", 12: "december|dezember|dicembre|décembre|decembre|dezämber",
+    1: "january|januar|jänner|gennaio|janvier", 2: "february|februar|febbraio|février|fevrier|févr", 3: "march|märz|marz|marzo|mars|mrz",
+    4: "april|aprile|avril|avr", 5: "may|mai|maggio", 6: "june|juni|giugno|juin|giu", 7: "july|juli|luglio|juillet|juil|lug",
+    8: "august|agosto|août|aout|auguscht", 9: "september|settembre|septembre|septämber|sept", 10: "october|oktober|ottobre|octobre|okt|ott",
+    11: "november|novembre|novämber", 12: "december|dezember|dicembre|décembre|decembre|dezämber|dez|dic|déc",
 }
 LAST_MONTH = r"last month|previous month|letzten monat|vormonat|vergangenen monat|mese scorso|scorso mese|mois dernier|mois passé"
 THIS_MONTH = r"this month|diesen monat|in diesem monat|questo mese|ce mois"
@@ -94,7 +94,7 @@ DATE_TOKEN = re.compile(
     r"(?P<num>\b(?P<nd>\d{1,2})\.(?P<nm>\d{1,2})\.(?:(?P<ny>(?:20)?\d\d)\b)?)|"
     r"(?P<txt>\b(?P<td>\d{1,2})(?:\.|st|nd|rd|th|er|e)?\s*(?:of\s+)?(?P<tm>" + "|".join(f"{n}|{n.split('|')[0][:3]}" for n in MONTHS.values()) + r")(?![a-zäöüéûè])\.?(?:\s+(?P<ty>20\d\d))?)|"
     r"(?P<us>\b(?P<um>" + "|".join(f"{n}|{n.split('|')[0][:3]}" for n in MONTHS.values()) + r")(?![a-zäöüéûè])\.?\s+(?P<ud>\d{1,2})(?:st|nd|rd|th)?,?(?:\s+(?P<uy>20\d\d))?)", re.I)
-RANGE_SEP = (r"\s*(?:–|—|-|to|till|until|through|and|bis(?: zum| am| und mit)?|und|al|all'|alla|e|a|au|et|jusqu'au|jusqu’au|jusqu'à|jusqu’à)"
+RANGE_SEP = (r"\s*(?:–|—|-|to|till|until|through|and|bis(?: zum| am| und mit)?|und|al|all'|alla|e|a|à|au|et|jusqu'au|jusqu’au|jusqu'à|jusqu’à)"
              r"(?:\s+(?:the|le|la|il|l'|zum|am|den|dem))?\s*")
 
 
@@ -154,8 +154,35 @@ def _year_ctx(t: str, today: dt.date) -> int | None:
     return None
 
 
-SINCE_RX = re.compile(r"\b(?:since|seit|seitdem|sit|dalla|dal|dall'|da|depuis|à partir de|a partire da|ab)\b((?:\s+[\w'’.]+){0,3}?)\s+(?:le |la |l'|l’|dem |der |the |il |lo )?"
-                      r"(?P<w>" + "|".join([rx for rx, _ in SEASONS] + [n for n in MONTHS.values()]) + r")(?![a-zäöüéèûç])", re.I)
+SINCE_RX = re.compile(r"\b(?:since|seit|seitdem|sit|dalla|dalle|dal|dall'|da|depuis|à partir de|a partire da|ab)\b((?:\s+[\w'’.]+){0,3}?)\s*(?:\s|d'|d’)(?:le |la |l'|l’|dem |der |den |the |il |lo |les )?"
+                      r"(?P<w>" + "|".join([rx for rx, _ in SEASONS] + [n for n in MONTHS.values()]) + r")(?P<hol>ferien|ferie|färie)?(?![a-zäöüéèûç])", re.I)
+HOLIDAYS = r"(ferien|ferie|färie|holidays?|vacations?|break|vacanze|vacances)"
+SCHOOL_START = re.compile(r"\b(?:since|seit|sit|dall?'?|dalla|depuis)\b.{0,25}\b(schulbeginn|schulanfang|schuelbeginn|school start|start of school|"
+                          r"inizio della scuola|inizio scuola|rentrée)", re.I)
+SCHOOL_YEAR = re.compile(r"\b(letzte[snm]?|letscht\w*|vergangene[snm]?|vorige[snm]?|last|previous|past|scors[oa]|ultim[oa]|passée?|derni[eè]re?)\s+"
+                         r"(?:[\w]+-)?(schuljahr|schueljahr|kita-?jahr|kindergartenjahr|school ?year|academic year|anno scolastico|année scolaire)|"
+                         r"\b(schuljahr|kita-?jahr|school ?year|anno scolastico|année scolaire)\s+(passato|scorso|passée|dernière)", re.I)
+SAME_PERIOD_LY = re.compile(r"(gleiche[nmrs]?|gliche[nmrs]?|selbe[nmrs]?|same|stess[oa]|même|meme)\s+(periode|period|zeitraum|zitruum|zeit|periodo|période)\b.{0,30}"
+                            r"(letzte[sn]? jahr|letscht\w* (jahr|johr)|vorjahr\w*|last year|previous year|a year ago|anno scorso|anno passato|"
+                            r"l'an passé|l'an dernier|année passée|année dernière)|"
+                            r"(letzte[sn]? jahr|letscht\w* (jahr|johr)|vorjahr\w*|last year|previous year|anno scorso|l'anno scorso|l'an passé|l'an dernier|"
+                            r"l'année passée|l'année dernière)\W{0,3}(,|im|in der|in the|nel|dans la|la)?\s*(gleiche[nmrs]?|gliche[nmrs]?|same|stess[oa]|même|meme)\s+"
+                            r"(periode|period|zeitraum|zitruum|zeit|periodo|période)", re.I)
+
+
+def _summer_holidays(y: int) -> tuple[dt.date, dt.date]:
+    """Swiss (Zurich) summer school holidays: Saturday of ISO week 28 until the Sunday five weeks later."""
+    a = dt.date.fromisocalendar(y, 28, 6)
+    return a, a + dt.timedelta(days=36)
+
+
+def school_year(t: str, today: dt.date) -> tuple[str, str] | None:
+    """«letztes Schuljahr / Kita-Jahr», «last school year», «anno scolastico scorso», «l'année scolaire passée»: the last
+    complete school year (1 August – 31 July)."""
+    if not SCHOOL_YEAR.search(t):
+        return None
+    y = today.year if today >= dt.date(today.year, 8, 1) else today.year - 1   # the running school year starts on 1.8.y
+    return dt.date(y - 1, 8, 1).isoformat(), dt.date(y, 7, 31).isoformat()
 
 
 def since(t: str, today: dt.date) -> tuple[str, str] | None:
@@ -163,6 +190,14 @@ def since(t: str, today: dt.date) -> tuple[str, str] | None:
     (or month: «seit August», «since March», «dal marzo», «depuis mars», «seit Schulbeginn im August») until today."""
     for m in SINCE_RX.finditer(t):
         w = m.group("w").lower()
+        rest = t[m.end():]
+        if re.match(r"\s*(?:20\d\d\s*)?" + RANGE_SEP + r"(?:" + "|".join(MONTHS.values()) + r")\b", rest, re.I) and _mon_num(w):
+            continue   # «da agosto a ottobre»: a month range, not «since August»
+        if m.group("hol") or re.search(r"ferie|färie", w) or re.match(r"\s*" + HOLIDAYS, rest, re.I) or re.search(HOLIDAYS + r"\s*$", (m.group(1) or "") + " ", re.I) \
+                or re.search(HOLIDAYS, m.group(1) or "", re.I):
+            if re.match(r"(summer|sommer|sumer|estiv|été)", w, re.I):   # «seit den Sommerferien», «since the summer holidays»
+                y = today.year if _summer_holidays(today.year)[0] <= today else today.year - 1
+                return _summer_holidays(y)[0].isoformat(), today.isoformat()
         first = next((f for rx, f in SEASONS if re.fullmatch(rf"(?:{rx})", w, re.I)), None)
         if first is None:
             first = _mon_num(w)
@@ -174,12 +209,23 @@ def since(t: str, today: dt.date) -> tuple[str, str] | None:
         if first == 12 and (y == today.year and today.month < 12):
             y -= 1
         return dt.date(y, first, 1).isoformat(), today.isoformat()
+    if (sm := SCHOOL_START.search(t)):
+        y = today.year if dt.date.fromisocalendar(today.year, 34, 1) <= today else today.year - 1
+        return dt.date.fromisocalendar(y, 34, 1).isoformat(), today.isoformat()
     return None
 
 
 def _single(t: str, today: dt.date) -> tuple[str, str] | None:
     if r := explicit_range(t, today):
         return r
+    if r := school_year(t, today):
+        return r
+    if SAME_PERIOD_LY.search(t):   # «gleiche Periode letztes Jahr» on its own: this year to date, one year earlier
+        try:
+            end = today.replace(year=today.year - 1)
+        except ValueError:
+            end = today.replace(year=today.year - 1, day=28)
+        return f"{today.year - 1}-01-01", end.isoformat()
     if r := since(t, today):
         return r
     n = LAST_N.search(t)

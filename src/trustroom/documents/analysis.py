@@ -1140,7 +1140,10 @@ def travel(text: str, led, q: str) -> dict:
     fx = re.search(r"Kursänderung von mehr als\s*-?\s*(\d+) %", t)
     share = 0.5 if re.search(r"half|hälfte|halb|metà|moitié|50 ?%|split|teilen", ql) else 1.0
     savs = [a for a in led.accounts if a.get("type") == "savings"]
-    acc = next((a for a in savs if re.search(r"reise|travel|trip|ferien|urlaub|holiday|vacanz|vacances|viaggio|voyage", str(a.get("savings_goal") or ""), re.I)), None) \
+    def _named(a):   # «nur vom Sparkonto Rücklagen»: the account the customer names wins
+        ws = [w for w in re.findall(r"[a-zäöüéè]{4,}", (a.get("name") or "").lower()) if w not in ("sparkonto", "konto", "account", "savings", "conto", "compte")]
+        return bool(ws) and all(w in ql for w in ws)
+    acc = next((a for a in led.accounts if _named(a)), None) or next((a for a in savs if re.search(r"reise|travel|trip|ferien|urlaub|holiday|vacanz|vacances|viaggio|voyage", str(a.get("savings_goal") or ""), re.I)), None) \
         or next((a for a in savs if re.search(r"langfrist|long", a["name"], re.I)), None) or (max(savs, key=lambda a: a["current_balance_chf"]) if savs else None)
     f = {**trip, "package_total": total, "persons": int(persons[1]) if persons else None, "not_included_estimate": extra,
          "deposit": {"pct": int(dep[1]), "amount": num(dep[2]), "when": "within 10 days after booking confirmation"} if dep else None,
@@ -1170,6 +1173,9 @@ def travel(text: str, led, q: str) -> dict:
                     + f". Your account «{acc['name']}» holds CHF {_chf(bal)}, so CHF {_chf(f['remaining_after_your_share'])} would remain.")
                    if bal >= need else
                    f"Not fully: your share is CHF {_chf(need)}, your account «{acc['name']}» holds CHF {_chf(bal)}; CHF {_chf(r2(need - bal))} are missing.")
+        if share >= 1 and f["deposit"] and f["balance_payment"]:
+            verdict += (f" Payment schedule: deposit CHF {_chf(f['deposit']['amount'])} ({f['deposit']['pct']} %) within 10 days of booking, "
+                        f"the rest CHF {_chf(f['balance_payment']['amount'])} by {f['balance_payment']['due']}.")
         if share < 1 and f["deposit"] and f["balance_payment"]:
             verdict += (f" If you pay the whole package first and {other} pays you back: deposit CHF {_chf(f['deposit']['amount'])} within 10 days of booking, "
                         f"the rest CHF {_chf(f['balance_payment']['amount'])} by {f['balance_payment']['due']}.")
