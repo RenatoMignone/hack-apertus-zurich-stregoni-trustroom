@@ -500,6 +500,51 @@ def marco_house_reserve():
     return {"balance": r2(acc.loc["ACC-HOUSE", "current_balance"]), "goal": 20000.0, "monthly": 900.0}
 
 
+# ------------------------------------------------------------------------------------------- unseen2 (eval: questions_extra.yaml group unseen2)
+GROCERIES = ["Migros", "Coop", "Lidl", "Aldi", "Denner"]   # supermarket chains (team definition for «groceries»)
+
+
+def _type_total(persona, ttype, start, end):
+    """Money out of all accounts with one transaction_type (e.g. atm) in a period."""
+    d, b, c = load(persona)
+    hit = b[(b.transaction_type == ttype) & (b.booking_date >= start) & (b.booking_date <= end) & (b.amount < 0)]
+    return {"value": r2(-hit.amount.sum()), "count": len(hit), "ids": list(hit.booking_id)}
+
+
+def _into_account(persona, account_id, start, end):
+    """Money that arrived in one own account (e.g. ACC-3A) in a period."""
+    d, b, c = load(persona)
+    hit = b[(b.account_id == account_id) & (b.booking_date >= start) & (b.booking_date <= end) & (b.amount > 0)
+            & (b.transaction_type != "interest")]
+    return {"value": r2(hit.amount.sum()), "count": len(hit), "ids": list(hit.booking_id)}
+
+
+def _groceries(persona, start, end):
+    parts = {m: merchant_total(persona, m, start, end) for m in GROCERIES}
+    return {"value": r2(sum(p["value"] for p in parts.values())),
+            "by_shop": {m: p["value"] for m, p in parts.items() if p["value"]},
+            "ids": [i for p in parts.values() for i in p["ids"]]}
+
+
+def unseen2():
+    o, n = ("2026-10-01", "2026-10-31"), ("2026-01-01", "2026-11-26")
+    return {
+        "lukas": {"migros_oct": merchant_total("lukas", "Migros", *o), "coop_oct": merchant_total("lukas", "Coop", *o),
+                  "cash_oct": _type_total("lukas", "atm", *o), "groceries_oct": _groceries("lukas", *o),
+                  "pillar3a_paid_2026": _into_account("lukas", "ACC-3A", *n),
+                  "carpenter_oct": merchant_total("lukas", "Schreinerei", *o),
+                  "climbing_oct": merchant_total("lukas", "Kletterhalle", *o)},
+        "jana": {"groceries_oct": _groceries("jana", *o), "riding_oct": merchant_total("jana", "Reitschule", *o),
+                 "coop_oct": merchant_total("jana", "Coop", *o), "cash_oct": _type_total("jana", "atm", *o),
+                 "pillar3a_paid_2026": _into_account("jana", "ACC-3A", *n)},
+        "daniela": {"groceries_oct": _groceries("daniela", *o), "cash_oct": _type_total("daniela", "atm", *o),
+                    "aldi_oct": merchant_total("daniela", "Aldi", *o), "hort_oct": merchant_total("daniela", "Betreuung Schule", *o)},
+        "marco": {"migros_oct": merchant_total("marco", "Migros", *o), "orthodontist_oct": merchant_total("marco", "Kieferorthop", *o),
+                  "electricity_oct": merchant_total("marco", "EKZ", *o), "swisscom_2026": merchant_total("marco", "Swisscom", *n),
+                  "tax_prepaid_2026": merchant_total("marco", "Steueramt", *n), "groceries_oct": _groceries("marco", *o)},
+    }
+
+
 def build():
     out = {}
     for p in PERSONAS:
@@ -522,6 +567,8 @@ def build():
                                 runway=jana_runway(), subscriptions=jana_subscriptions())
     out["daniela"]["extra"].update(left_until_salary=daniela_until_salary(), fixed_vs_income=daniela_fixed_vs_income())
     out["marco"]["extra"].update(saron=marco_saron(), house_costs=marco_house_costs(), house_reserve=marco_house_reserve())
+    for p, extra in unseen2().items():   # new keys only: nothing above changes
+        out[p]["unseen2"] = extra
     return out
 
 
