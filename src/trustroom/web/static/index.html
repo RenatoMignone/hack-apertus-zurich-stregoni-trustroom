@@ -327,6 +327,7 @@
   #alerts { clear: both; }
   body:not(.no-barry) #welcomeText { display: none; }
   body.no-barry .barry-slot, body.no-barry .barry-say, body.no-barry .barry-fact { display: none; }
+  .msg-files { align-self: flex-end; margin: -2px 0 6px auto; width: fit-content; max-width: 80%; font-size: 13px; color: var(--muted); background: var(--surface-2, #eef2f1); border-radius: 10px; padding: 4px 10px; }
   .barry-row { display: flex; align-items: flex-end; gap: var(--s2); }
   .barry-row .msg.assistant { max-width: calc(100% - 48px); }
   .barry-av { flex: 0 0 40px; margin-bottom: 2px; }
@@ -471,7 +472,7 @@
   .chip:hover { border-color: var(--teal); background: #fff; box-shadow: 0 0 0 3px var(--teal-soft); }
   .welcome .chip:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .chip-ic { width: 38px; height: 38px; border-radius: 10px; background: var(--teal-soft); color: var(--teal); display: grid; place-items: center; flex: none; }
-  .welcome .barry-fact { text-align: left; margin-left: auto; margin-right: auto; }
+  .welcome .barry-fact { text-align: center; margin: var(--s2) auto var(--s3); border-top: 0; padding-top: 0; max-width: 70ch; font-size: 13px; }
 
   @media (max-width: 1040px) {
     body.wide .layout { grid-template-columns: minmax(320px, 36%) minmax(0, 1fr); }
@@ -529,9 +530,9 @@
           <h1 id="hello">Hello</h1>
           <p id="welcomeText">Ask me about your money. Every figure I show links back to the transactions it comes from.</p>
           <p class="barry-say" id="barrySay"></p>
+          <p class="barry-fact" id="barryFact"><b>Why «Barry»?</b> I'm named after Barry (1800–1814), the St. Bernard rescue dog of the Great St Bernard Hospice, credited with saving more than 40 people in the Alps. His name is thought to come from Swiss German «Bäri», little bear. You can still visit him at the Natural History Museum in Bern.</p>
           <div class="alerts" id="alerts" aria-label="Hints"></div>
           <div class="chips" id="chips"></div>
-          <p class="barry-fact" id="barryFact"><b>Why «Barry»?</b> I'm named after Barry (1800–1814), the St. Bernard rescue dog of the Great St Bernard Hospice, credited with saving more than 40 people in the Alps. His name is thought to come from Swiss German «Bäri», little bear. You can still visit him at the Natural History Museum in Bern.</p>
         </div>
         <div id="conversation"></div>
       </div>
@@ -1637,6 +1638,7 @@ function renderTurn(t, i) {
   const conv = $("conversation");
   const el = h("div", { class: "turn" });
   if (t.question) el.append(h("div", { class: "msg user", text: t.question }));
+  if (t.files && t.files.length) el.append(h("div", { class: "msg-files", text: "📎 " + t.files.join(" · ") }));
   if (t.error) el.append(h("div", { class: "msg error", text: t.error }));
   if (t.note) el.append(h("div", { class: "msg note", text: t.note }));
   if (t.reply != null) el.append(barryWrap(h("div", { class: "msg assistant", text: plain(t.reply) }), t));
@@ -1777,7 +1779,10 @@ async function ask(question) {
   $("welcome").hidden = true;
   $("question").value = ""; autosize(); updateSend();
   messages.push({ role: "user", content: question });
-  const turn = { question, reply: null, blocks: [], guard: null };
+  const turn = { question, reply: null, blocks: [], guard: null, files: attachments.map((a) => a.filename) };
+  for (const a of attachments) if (!chatDocs.some((d) => d.doc_id === a.doc_id)) chatDocs.push(a);   // later questions can still ask about it
+  sendingDocs = attachments.map((a) => a.doc_id);
+  attachmentRevision++; attachments = []; renderAttach();   // the file now belongs to the sent question, not to the box
   turns.push(turn);
   renderTurn(turn, turns.length - 1);
   startThinking();
@@ -1812,7 +1817,7 @@ async function ask(question) {
 async function postChat() {
   let res;
   try {
-    res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, context: { ...currentContext(), attachments: attachments.map((a) => a.doc_id) }, conversation_id: window.__trConv || null, refine_block_id: takeRefine() }) });
+    res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, context: { ...currentContext(), attachments: [...new Set([...sendingDocs, ...chatDocs.map((d) => d.doc_id)])].slice(-MAX_ATTACHMENTS) }, conversation_id: window.__trConv || null, refine_block_id: takeRefine() }) });
   } catch (_) { throw new Error("The TrustRoom service cannot be reached right now. Please try again in a moment."); }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `The answer could not be prepared (${res.status}).`);
@@ -1854,9 +1859,10 @@ function showUploadBar(label) {
   bar.firstChild.textContent = label;
 }
 let attachmentRevision = 0;
+let chatDocs = [], sendingDocs = [];   // documents already sent in this chat (follow-up questions can refer to them)
 function clearAttachments() {
   attachmentRevision++;
-  attachments = [];
+  attachments = []; chatDocs = []; sendingDocs = [];
   renderAttach();
 }
 function renderAttach() {
@@ -2673,7 +2679,7 @@ function barryWelcome() {
   if (!slot || !say) return;
   if (!barryOn()) { slot.replaceChildren(); say.textContent = ""; return; }
   const fact = $("barryFact");
-  if (fact) fact.hidden = barryWarn;   // no fun fact while something needs the customer's attention
+  if (fact) fact.hidden = false;   // Barry's story stays, also when alerts are shown
   slot.replaceChildren(barrySvg(barryWarn ? "calm" : "greet", 104, "Barry, the TrustRoom helper dog"));
   say.textContent = barryWarn
     ? "I'm Barry. There is something worth a look below, so let's go through it calmly together."
