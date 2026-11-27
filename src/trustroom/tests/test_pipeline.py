@@ -181,4 +181,6 @@ def test_an_attachment_is_the_missing_detail_for_a_clarify_route(monkeypatch):
     monkeypatch.setattr(model.llm.chat.completions, "create", completion)
     action, tools, _ = asyncio.run(routing.route_tools("Is my partner covered if something happens to me?", [], False, has_attachment=True))
     assert action == "allow" and "read_document" in tools
-    assert asyncio.run(routing.route_tools("Is my partner covered if something happens to me?", [], False))[0] == "clarify"
+    # without a document a clear question is still answered (the 8B router says «clarify» too often); a bare word is not
+    assert asyncio.run(routing.route_tools("Is my partner covered if something happens to me?", [], False))[0] == "allow"
+    assert asyncio.run(routing.route_tools("covered?", [], False))[0] == "clarify"
