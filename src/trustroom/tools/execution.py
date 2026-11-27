@@ -114,8 +114,31 @@ def widget_block(led: Ledger, a: dict) -> dict:
     return {"kind": "table", "title": title, "spec": {"type": "table", "title": title, "columns": [{"key": "k", "label": ""}], "rows": []}, "booking_ids": [], "pinnable": False, "_result": {"error": "no data"}}
 
 
+BUILDER_KEYS = {"measure", "merchant"}
+BUILDER_FIELDS = {"measure", "merchant", "category", "account_id", "card_id", "min_amount", "max_amount", "direction",
+                  "date_from", "date_to", "months", "group_by", "chart", "title"}
+
+
+def _builder_args(a: dict) -> dict | None:
+    """create_widget arguments that are really a widget_builder request (builder-only fields), mapped; else None."""
+    inner = a.get("data_args") if isinstance(a.get("data_args"), dict) else {}
+    if not (BUILDER_KEYS & set(a) or BUILDER_KEYS & set(inner)):
+        return None
+    out = {k: v for k, v in {**a, **inner}.items() if k in BUILDER_FIELDS}
+    out["title"] = a.get("title") or inner.get("title")
+    chart = {"pie_chart": "donut", "bar_chart": "bar", "line_chart": "line", "table": "table", "kpi": "kpi"}.get(a.get("type"))
+    if chart and not out.get("chart"):
+        out["chart"] = chart
+    if out.get("chart") not in (None, "bar", "line", "donut", "table", "kpi"):
+        out["chart"] = {"bar_chart": "bar", "line_chart": "line", "pie_chart": "donut"}.get(out["chart"])
+    return {k: v for k, v in out.items() if v is not None}
+
+
 def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     """Run a tool in code. Returns (result for the model, UI blocks)."""
+    if name == "create_widget" and _builder_args(a) is not None:
+        # the 8B sometimes calls create_widget with the free builder's fields (measure, merchant, …): same intent
+        return run_tool(led, "widget_builder", _builder_args(a))
     if err := tool_error(led, name, a):
         G.log({"action": "refuse", "rule": "tool-policy"}, layer="tool")
         return {"error": err}, []

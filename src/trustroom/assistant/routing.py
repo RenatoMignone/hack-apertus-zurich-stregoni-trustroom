@@ -142,6 +142,10 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"^(?!.*\b(on|at|for|with|via|bei|beim|für|mit|an|auf|per|con|al|alla|allo|pour|chez|avec|sur|à)\b)"
                 r".*(\b(how much|what) (did|have|do) (i|we) (spend|spent)|wie ?viel (habe|hab|hän|han|haben|hei) (ich|i|mir|wir)\b.{0,40}"
                 r"(ausgegeben|usgäh|usgä|usgeh)|quanto (ho|abbiamo) speso|combien (ai-je|j'ai|avons-nous) dépensé)", re.I), ["monthly_spending_chart"]),
+    # free widget builder (tools/widget_builder.py): «make me a widget / chart / tile of X» for any analysis of the customer's own
+    # bookings. Last and only OFFERED (SOFT_HINTS + WEAK_HINTS): a specific tool above (calendar, tracker, bills, subscriptions…) still wins.
+    (re.compile(r"\b(widgets?|chart|graph\w*|grafik\w*|grafic\w*|graphique\w*|diagramm\w*|diagram\w*|tiles?|kachel\w*|tableau\w*|tabelle|tabella|\btable\b|"
+                r"dashboard|cruscotto|tableau de bord|balkendiagramm|kuchendiagramm|torta|camembert|donut|bar chart|line chart)\b", re.I), ["widget_builder"]),
 ]
 # Hints checked before ROUTE_HINTS for the forced tool: a question naming both rent and salary is about their ratio, not about the
 # next payday; a reminder or an emergency-fund question has its own tool even when another, broader hint also matches.
@@ -151,7 +155,8 @@ PRIORITY_HINTS = [h for h in ROUTE_HINTS if h[1] in (["rent_vs_salary"], ["open_
 # generic spending words): they add tools but never turn an off-topic or private question into a banking one
 WEAK_HINTS = {i for i, (rx, _) in enumerate(ROUTE_HINTS) if rx.pattern.startswith((r"\b(19\d\d", r"\b(targets?", r"(balance|saldo|kontostand", r"(abos?|abonnements?", r"(how much|wie ?viel"))}
 # several tools offered, the model chooses: never forced even when only one of them exists
-SOFT_HINTS = {i for i, (_, names) in enumerate(ROUTE_HINTS) if names == ["create_widget"]}
+SOFT_HINTS = {i for i, (_, names) in enumerate(ROUTE_HINTS) if names in (["create_widget"], ["widget_builder"])}
+WEAK_HINTS |= {i for i, (_, names) in enumerate(ROUTE_HINTS) if names == ["widget_builder"]}
 
 
 # PRIORITY_HINTS first (rent vs salary, reminder, emergency-fund size, rate scenario, «on track»), then the rest in order
@@ -161,7 +166,7 @@ HINT_ORDER = [i for i, h in enumerate(ROUTE_HINTS) if h in PRIORITY_HINTS] + [i 
 def forced_hint(question: str) -> str | None:
     """The first single-tool ROUTE_HINT that matches (the more specific hint wins), as in route_tools."""
     for rx, names in (ROUTE_HINTS[i] for i in HINT_ORDER):
-        if len(names) == 1 and names[0] in TOOL_DEFS and rx.search(question or ""):
+        if len(names) == 1 and names[0] in TOOL_DEFS and names != ["widget_builder"] and rx.search(question or ""):   # builder: offered only
             return names[0]
     return None
 
@@ -229,6 +234,10 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
             if hit and len(names) == 1 and not is_refine and not forced and i not in SOFT_HINTS:   # the first, more specific hint wins
                 forced = hit[0]
             picked += hit
+    if "widget_builder" in picked and "create_widget" in picked:
+        # «a widget of X»: the free builder is listed before create_widget (offered first, still the model's choice)
+        picked.remove("widget_builder")
+        picked.insert(picked.index("create_widget"), "widget_builder")
     if is_refine or (prevs and (len(question.split()) <= 7 or FOLLOW_UP.search(question))):
         # refine or follow-up («remove the first one»): keep the tools of the previous answer available
         picked.extend(p["tool"] for p in prevs if p.get("tool") in TOOL_DEFS)
