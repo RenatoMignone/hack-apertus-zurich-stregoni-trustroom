@@ -737,7 +737,13 @@ function drawDownload(spec) {
         const r = await fetch(f.endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: ctx, ...(f.body || {}), format: "json" }) });
         const b = await r.json().catch(() => ({}));
         if (!r.ok || !b.download_url) throw new Error(typeof b.detail === "string" ? b.detail : "The file could not be created.");
-        window.open(b.download_url + (b.download_url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(ctx.access_token || ""), "_blank", "noopener");
+        if (!safePath(b.download_url)) throw new Error("Invalid download link.");
+        const file = await fetch(b.download_url, { headers: { "X-Token": ctx.access_token || "" } });
+        if (!file.ok) throw new Error("The file could not be downloaded.");
+        const url = URL.createObjectURL(await file.blob());
+        const link = h("a", { href: url, download: b.filename || "trustroom.pdf" });
+        document.body.append(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
         status.textContent = b.stored_in_ebanking === false ? "Downloaded." : "Downloaded and stored in your e-banking documents.";
       } catch (e) { status.textContent = e.message; }
       btn.disabled = false;
@@ -1131,7 +1137,10 @@ function renderBlock(block, container) {
   if (kind === "advisor") trace.replaceChildren();
   const acts = h("span", { class: "acts" });
   if (["chart", "table", "kpi", "forecast", "daily"].includes(kind) && !DEMO) acts.append(refineButton(block));
-  if (block.pinnable && kind !== "proposal") { acts.append(pinButton(block)); acts.append(pinButton(block, true)); }
+  if (block.pinnable && kind !== "proposal") {
+    if (block.live_suggested) acts.append(pinButton(block, true), pinButton(block));
+    else acts.append(pinButton(block), pinButton(block, true));
+  }
   else if (block.pinned_widget_id) acts.append(h("span", { class: "pin done", text: block.updated_widget ? "✓ Dashboard widget updated" : (block.live ? "✓ On your dashboard · updates monthly" : "✓ On your dashboard") }));
   if (acts.childNodes.length) trace.append(acts);
   if (trace.childNodes.length) card.append(trace);
@@ -1169,24 +1178,25 @@ function pinButton(block, live = false) {
   const btn = h("button", { class: "pin" + (live ? " live" : ""), type: "button", title: live ? "The widget recomputes itself every month from your newest bookings" : "Saves this result as a widget" });
   const setDone = () => { btn.className = "pin done"; btn.disabled = true; btn.textContent = live ? "✓ Pinned · updates monthly" : "✓ Pinned to your dashboard"; };
   if (pinned.has(key)) { if (pinned.get(key) === live) setDone(); else btn.hidden = true; return btn; }
-  if (live) btn.append("↻ Pin · update monthly");
-  else btn.append(s("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }, s("path", { d: "M12 17v5M5 17h14l-2-5V4H7v8l-2 5z" })), "Pin to dashboard");
+  const label = block.update_from ? (live ? "Save update · refresh monthly" : "Save dashboard update")
+    : (live ? "Save widget · refresh monthly" : "Save widget");
+  btn.textContent = label;
   btn.addEventListener("click", async () => {
-    btn.disabled = true; btn.lastChild.textContent = "Pinning…";
+    btn.disabled = true; btn.textContent = "Saving…";
     try {
       if (DEMO) { await new Promise((r) => setTimeout(r, 500)); }
       else {
-        const res = await fetch("/api/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: currentContext(), block, live }) });
+        const res = await fetch("/api/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: currentContext(), block_id: block.id, live }) });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(body.detail || res.statusText);
         // The protocol has no "reload-dashboard"; "widgets-changed" is its equivalent (§3).
         send("widgets-changed", { dashboard_id: body.dashboard_id || context?.dashboard_id || null });
       }
       pinned.set(key, live); setDone(); toast(live ? "Pinned · it updates itself every month" : "Pinned to your dashboard");
-      btn.parentElement?.querySelectorAll("button.pin:not(.done)").forEach((o) => { if (o.textContent.includes("Pin")) o.hidden = true; });
+      btn.parentElement?.querySelectorAll("button.pin:not(.done)").forEach((o) => { if (o.textContent.startsWith("Save")) o.hidden = true; });
     } catch (err) {
-      btn.disabled = false; btn.lastChild.textContent = live ? "↻ Pin · update monthly" : "Pin to dashboard";
-      toast("Could not pin: " + (err.message || "unknown error"));
+      btn.disabled = false; btn.textContent = label;
+      toast("Could not save: " + (err.message || "unknown error"));
     }
   });
   return btn;
@@ -1443,7 +1453,7 @@ async function onRecStop() {
     if (DEMO) { await new Promise((r) => setTimeout(r, 400)); throw Object.assign(new Error(), { status: 501 }); }
     const fd = new FormData();
     fd.append("audio", blob, "question." + ext);
-    const res = await fetch("/api/transcribe", { method: "POST", body: fd });
+    const res = await fetch("/api/transcribe", { method: "POST", body: fd, headers: { Authorization: "Bearer " + (currentContext().access_token || "") } });
     if (!res.ok) throw Object.assign(new Error(), { status: res.status });
     const body = await res.json();
     const text = String(body.text || "").trim();

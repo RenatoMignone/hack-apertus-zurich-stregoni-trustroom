@@ -7,7 +7,7 @@ Endpoints (all take the same `context` as /api/chat, i.e. context.access_token +
   POST /api/tax/ech0196   {context, year?, format?}  -> the XML as a download (application/xml); stored in the e-banking too
                           format "json": metadata + download_url; format "pdf": E-Steuerauszug PDF with PDF417 barcodes
                           -> {download_url, document_id, official:false, note, barcodes, validation, ...}
-  GET  /api/tax/pdf/{id}  (?token= or X-Token)       -> streams the file from the bank's /documents/{id}/content
+  GET  /api/tax/pdf/{id}  (X-Token header)            -> streams the file from the bank's /documents/{id}/content
   GET  /api/tax/file/{id} same as above (any stored file, e.g. the XML)
 
 Both files are stored in the customer's e-banking documents via POST /documents (stays inside the environment).
@@ -27,6 +27,7 @@ declaration uses double quotes (the SSK/EWV verifier rejects single quotes). Not
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import os
 import re
 import uuid
@@ -34,14 +35,14 @@ from io import BytesIO
 from xml.sax.saxutils import escape
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from . import tax
 from .analytics import _c, _chf
 from .ech0196_pdf import build_ech0196_pdf, statement_id
-from .ledger import BANKING_API_URL, Ledger, ledger_for
+from .ledger import BANKING_API_URL, Ledger, customer_for, ledger_for
 
 router = APIRouter(prefix="/api/tax", tags=["tax-export"])
 
@@ -78,7 +79,7 @@ PDF_HEADER_NOTE = "Arbeitshilfe aus Ihren Buchungen – keine Steuerberatung, ke
 NOTE_OTHER_CANTON = "Für Kantone ohne geprüfte Zeilennummern sind nur die Positionen angegeben."
 
 # temp store for files that could not be uploaded: id -> (bytes, filename, content_type)
-_TMP: dict[str, tuple[bytes, str, str]] = {}
+_TMP: dict[str, tuple[str, bytes, str, str]] = {}
 
 
 class ExportRequest(BaseModel):
@@ -137,11 +138,8 @@ def short_line(item: dict | None) -> str:
     return " → ".join(parts) if parts else default_form
 
 
-def _token(x_token: str | None, token: str | None) -> str:
-    t = x_token or token
-    if not t:
-        raise HTTPException(401, "token required (header X-Token or query param token)")
-    return t
+def token_fingerprint(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 async def _upload(token: str, data: bytes, filename: str, content_type: str, description: str) -> dict | None:
@@ -161,7 +159,7 @@ async def _store(token: str, data: bytes, filename: str, content_type: str, desc
         return {"document_id": doc["id"], "filename": doc.get("filename", filename), "stored_in_ebanking": True,
                 "size_bytes": doc.get("size_bytes"), "sha256": doc.get("sha256")}
     tid = "tmp-" + uuid.uuid4().hex[:16]
-    _TMP[tid] = (data, filename, content_type)
+    _TMP[tid] = (token_fingerprint(token), data, filename, content_type)
     return {"document_id": tid, "filename": filename, "stored_in_ebanking": False,
             "warning": "Upload to the e-banking failed: file kept temporarily on the TrustRoom server."}
 
@@ -171,6 +169,7 @@ async def _ledger(ctx: dict) -> tuple[str, Ledger]:
     if not token:
         raise HTTPException(400, "no access_token in context")
     try:
+        await customer_for(token)
         return token, await ledger_for(token, ctx.get("today"))
     except httpx.HTTPStatusError as e:
         raise HTTPException(e.response.status_code if e.response.status_code in (401, 403) else 502, "banking API error")
@@ -517,9 +516,17 @@ async def _ech0196_pdf(token: str, led: Ledger, year: int, xml: bytes, info: dic
 
 
 # ------------------------------------------------------------------------------------------------ download
-async def _stream(document_id: str, token: str):
+async def _stream(document_id: str, token: str | None):
+    if not token:
+        raise HTTPException(401, "Bank session required.")
     if document_id in _TMP:
-        data, fn, ct = _TMP[document_id]
+        owner, data, fn, ct = _TMP[document_id]
+        if token_fingerprint(token) != owner:
+            raise HTTPException(404, "Document unavailable.")
+        try:
+            await customer_for(token)
+        except httpx.HTTPError as exc:
+            raise HTTPException(401, "Bank session required.") from exc
         return Response(content=data, media_type=ct, headers={"Content-Disposition": f'attachment; filename="{fn}"'})
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", document_id):
         raise HTTPException(400, "bad document id")
@@ -554,13 +561,13 @@ async def _stream(document_id: str, token: str):
 
 
 @router.get("/pdf/{document_id}")
-async def get_pdf(document_id: str, x_token: str | None = Header(default=None), token: str | None = Query(default=None)):
-    return await _stream(document_id, _token(x_token, token))
+async def get_pdf(document_id: str, x_token: str | None = Header(default=None)):
+    return await _stream(document_id, x_token)
 
 
 @router.get("/file/{document_id}")
-async def get_file(document_id: str, x_token: str | None = Header(default=None), token: str | None = Query(default=None)):
-    return await _stream(document_id, _token(x_token, token))
+async def get_file(document_id: str, x_token: str | None = Header(default=None)):
+    return await _stream(document_id, x_token)
 
 
 __all__ = ["router", "short_line", "build_pdf", "build_ech0196", "build_ech0196_pdf", "validate_ech0196", "chf", "ITEM_DE"]

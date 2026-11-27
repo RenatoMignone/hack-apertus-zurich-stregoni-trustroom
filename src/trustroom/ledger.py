@@ -75,6 +75,12 @@ async def _get(http: httpx.AsyncClient, path: str, **params) -> dict:
     return r.json()
 
 
+async def customer_for(token: str) -> dict:
+    """Check the current session without loading the customer's financial history."""
+    async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {token}"}, timeout=15) as http:
+        return await _get(http, "/customer")
+
+
 async def _all(http: httpx.AsyncClient, path: str, **params) -> list[dict]:
     items, offset = [], 0
     while True:

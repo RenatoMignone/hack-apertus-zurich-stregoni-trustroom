@@ -29,26 +29,25 @@ browser ── ti&m e-banking (:8090) ──iframe──► trustroom (our conta
 |---|---|---|
 | `trustroom` (`src/Dockerfile.trustroom`, python:3.12-slim) | Container in ti&m's Compose network (`src/compose.trustroom.yml`). All ports are bound to 127.0.0.1. | Chat API, tools, guardrails, PDF export, widget refresh, page served in the e-banking iframe |
 | `ledger.py` | in `trustroom` | Builds the customer ledger on each load from the banking API (`/customer /accounts /bookings /cards /upcoming-payments /standing-orders /loans`), cached for 60 s per token. Card purchases replace card settlements so categories are real merchants. Own transfers are flagged. Raw bookings are never stored. |
-| `analytics.py`, `tools_*.py` | in `trustroom` | **46 calculation tools** (count of `TOOL_DEFS`; bill splitting was removed at ti&m's request). Sums use integer centimes. Every figure carries booking IDs, plus a pre-computed «verdict» (date and amount) that the model must state. |
+| `analytics.py`, `tools_*.py` | in `trustroom` | A catalogue of calculation tools. Sums use integer centimes. Every figure carries booking IDs, plus a pre-computed «verdict» (date and amount) that the model must state. |
 | `documents.py`, `tools_documents.py` | in `trustroom` → banking-api → ocr | Upload → bank `POST /documents` → ti&m OCR → OCR text (≤ 40'000 chars) stored per customer. Amounts are parsed in code and cross-checked against bookings (payslip, rental contract, reminder, instalment contract, renewal offer, interest statement). |
 | `tax.py`, `tax_export.py`, `ech0196_pdf.py` | in `trustroom` | Tax dossier: bookings → form lines (ZH 2026 / BE 2025, `tax_mapping.json`). **No tax is ever calculated.** PDF export and an eCH-0196 e-tax-statement preview with Macro PDF417 barcodes, decoded back byte-identical by two independent decoders (`src/scripts/verify_ech0196_pdf.py`). |
 | `store.py`, `calls.py` | SQLite file on the `/data` volume | What the customer decided or asked for: conversations, artifacts, goals, category fixes, tax confirmations, pinned widgets, and tool calls (for refine and live widgets). Keyed by customer ID. |
 | `static/index.html` | Browser (iframe) | Chat, charts (no external CDN), «Show transactions», Refine, Pin, history, hold-to-talk voice |
 
-**Data flow of one turn.** (1) The page sends the message and the e-banking context (`access_token`, page) to `/api/chat`. (2) Input guardrail, deterministic. (3) Refine/pin detection: a «put that chart on my dashboard» follow-up is answered with no LLM call. (4) Tool router: Apertus 8B picks up to 4 tools from a one-line catalogue (about 1.5k tokens), plus regex hints and 3 core tools; only these go into the real call, because 47 tool schemas do not fit the 8k context. (5) Pre-run: multi-part questions (e.g. «interest in 2025 *and* when does my tranche mature?») run each requested tool in code first, so no part is answered from a guess. An attached document is read in code the same way. (6) Tool loop, at most 5 rounds: the 8B emits tool calls, `check_tool_args` checks them, and Python runs them. The model gets results without booking-ID lists; the UI blocks keep the IDs. (7) The 8B writes the answer. (8) Language enforcement: if the answer's language differs from the question's, the 8B translates it once. (9) Output number guard. Results can be **pinned** to the e-banking dashboard through the banking API's widget endpoints. «Update monthly» widgets are recomputed in code by `GET /api/widget-data/{key}` from the stored tool call, with dates shifted forward.
+**Data flow of one turn.** TrustRoom validates the bank session, filters recognizable identifiers and uses Apertus to classify scope and select tools. The backend checks the selected tools and arguments against the current bank session. Short approved tool results go to Apertus, while result blocks retain evidence links for the UI. The server checks numbers and structured blocks, and Apertus reviews the wording without tools or web access. Payment proposals go to the e-banking review screen. The user clicks Save to apply a server-stored dashboard preview.
 
-### Guardrails and context restriction (reusable patterns)
+### Guardrails and context restriction
 
 | Layer | Pattern | Where |
 |---|---|---|
-| **Token scoping** | Tools run on the ledger loaded with the context's `access_token`. The model never sees or passes a token or customer ID, so a tool can only reach the logged-in customer's data. | `app.chat`, `ledger.py` |
-| **Input guardrail** (before the LLM, regex, en/de/it/fr, first match wins) | 1 input > 2'000 chars → refuse · 2 injection: ignore rules, system prompt, reveal token/password, role override, chat-template markup, encoding tricks → refuse · 3 banking secrecy: other customers, foreign `CUST-` ID, «⟨name⟩'s balance» for a name not in the profile, foreign IBAN → refuse · 4 «talk to a human» → advisor block · 5 regulated advice: stocks/ETF/3a provider, «should I invest», SARON vs fixed, rate forecasts → neutral facts + advisor (FinSA) · 6 new credit/overdraft/leasing → refused, not promoted; with hardship words → free budget and debt counselling · 7 «pay X to Y» → prefilled payment form the customer confirms, never executed · 8 off-topic (politics, medical, legal…) only if no money word is present. | `guardrails.check` (`RULES_DOC`), unit-tested (`tests/test_guardrails.py`) |
-| **Tool-scope guard** | Every `account_id`/`card_id`/`loan_id`/`customer_id` argument must belong to the customer; otherwise the tool is not run and the refusal is logged. | `guardrails.check_tool_args` |
-| **Model context minimisation** | The model sees the system prompt (name, city, account names), the last 12 messages, a tool catalogue, and tool results truncated to 6–12k chars, without booking-ID lists. Document text sent to the model is capped. | `app.py`, `tools_documents.py` |
-| **Compute in code, verdict first** | The model never adds or estimates amounts. Tools return the figure and a verdict that the first sentence must state. | `analytics.py`, system prompt |
-| **Output number guard** | Every number in the answer must appear in a tool result or the customer's message. «6.8k» is expanded to the exact figure, otherwise the sentence is removed. | `app.guard`, `trustroom_lib.unfaithful_numbers` |
-| **Policy in the prompt** | Tax wording is «belongs in the tax return as …», never «deductible». No product names, no credit promotion. Empathetic tone and counselling under financial stress. | `app.system_prompt` |
-| **Audit** | Every guardrail decision is appended to `data/guardrail_log.jsonl`; `/api/guardrail-log` is local-only. | `guardrails.log` |
+| **Access and input** | Fresh session check with the bank. Deterministic checks handle size, obvious injection, banking secrecy, known advice cases and explicit payment proposals. The existing Apertus router classifies remaining requests using sanitized text and the tool catalogue before ledger retrieval. | `app.authenticated_customer`, `guardrails.check`, `app.route_tools` |
+| **Tool policy and retrieval** | The backend validates tool names, argument types and account, card, loan and customer ownership. Documents are read through the customer's local OCR store, selected attachment IDs are matched exactly, and the model sees filtered excerpts and verified tool results. | `app.tool_error`, `app.run_tool`, `documents.py` |
+| **Output** | Code removes unsupported numbers and recognizable identifiers. Apertus reviews free-form language for safety and compliance with no tools or web access. The app uses a local fallback if the review fails. | `app.output_allowed` |
+| **Customer approval** | Clarification pauses incomplete payment or document requests. Dashboard changes use a separate Save action on the exact server-stored preview. Payment submission remains in the bank UI. | `app.preview_previous`, `app.pin`, `guardrails.check` |
+| **Audit** | The guardrail log records decision codes without prompts, tool arguments or credentials. | `guardrails.log` |
+
+[Workshop slide mapping and prototype limits](docs/workshop/README.md#page-19-implementation-check)
 
 ### Target architecture (mandatory)
 
@@ -71,14 +70,14 @@ browser ── ti&m e-banking (:8090) ──iframe──► trustroom (our conta
 
 | Step | Apertus does | Code does (no model) |
 |---|---|---|
-| Input check | — | Guardrail: injection, secrecy, advice, credit, payments, off-topic |
-| Understand the question | **Picks ≤ 4 of 46 tools** from a catalogue, in de/en/fr/it | Regex hints, pre-run of multi-part questions, refine/pin detection |
+| Input check | — | Session, input validation, identifiable secrets, obvious injection and payment drafts |
+| Understand the question | **Classifies scope and proposes up to four tools** from a catalogue, in de/en/fr/it | Regex hints, pre-run of multi-part questions, refine/pin detection |
 | Plan the calculation | **Writes the tool calls and arguments** (period, category, merchant, chart type) | Checks that arguments name only the customer's own accounts/loans |
 | Compute | — | Every sum, forecast, verdict and chart, in integer centimes, with booking IDs |
 | Read documents | **Explains** the parsed document facts | OCR (Docling/Tesseract), parsing of amounts and dates, cross-check with bookings |
-| Answer | **Writes the answer** in the customer's language and tone (warm, calm under stress) | Output number guard; mandatory notes (e.g. debt counselling) appended |
+| Answer | **Writes and reviews the answer** in the customer's language and tone (warm, calm under stress) | Number and identifier checks; mandatory notes (e.g. debt counselling) appended |
 | Language | **Translates** if the answer drifted to another language | Language detection |
-| Refine / dashboard | **Re-plans** «as a bar chart», «only restaurants» from the stored tool call | Pin/PATCH widget, monthly recomputation |
+| Refine / dashboard | **Re-plans** «as a bar chart», «only restaurants» from the stored tool call | Save confirmation, PIN/PATCH widget and monthly recomputation |
 
 ### 3.2 Every model used
 
@@ -98,6 +97,8 @@ No other model is used. No closed model or proprietary AI API is called at runti
 The v1.5 8B text decoder was extracted into a plain `ApertusForCausalLM` checkpoint (`extract_text_model.py`; the embedding was cut to the LM-head width of 131'072, all text tokens are below it), so that peft and vLLM can use it. Training data was **generated by code** from the synthetic CSVs of 3 personas (Lukas, Jana, Daniela). Questions are templates × real entities and dates in de, Swiss German, en, fr and it. Gold tool calls and tool results are computed in code. The final answers were worded by Apertus 70B and kept only if every number appears in the tool results. The result is 2'646 training items (2'345 with an answer, 301 plan-only) and 287 eval items (`data/gen.log`). Persona Marco and the «HO» phrasings are held out entirely. LoRA (`train_lora.py`): r = 16, α = 32, dropout 0.05, on q/k/v/o/up/down projections (39.8 M trainable parameters, 0.49 %). The loss is computed on assistant tokens only. Settings: lr 2e-4 cosine, 16-sequence accumulation, max length 2'048 (131 items skipped, 2'515 used), 236 steps (≈1.5 epochs), bf16. Training took 33.1 min on one GPU with 20.2 GB peak VRAM. Loss went from 0.70 at step 1 (EMA 0.45 at step 25, after warm-up) to 0.12 at step 236 (EMA 0.17) (adapter `train_log.jsonl`).
 
 ### 3.4 Evaluation
+
+The model results below were recorded before semantic scope review and explicit dashboard confirmation were introduced. They describe that earlier revision.
 
 **Model comparison on the held-out planning set** (`src/eval/model_comparison/eval_trustroom.py` → `trustroom_eval_results.json`, temperature 0, 287 items, 8-tool contract of the fine-tune):
 
@@ -127,7 +128,7 @@ Graded by hand against the API data (`src/eval/results/2026-11-27_before_ground_
 | Gateway 8B (`final_docs_cscs8b.json`) | 19/21 | 6/6 | 1/1 | **26/28** |
 | 8B + LoRA (`final_docs_tuned8b.json`) | 21/21 | 6/6 | 1/1 | **28/28** |
 
-Unit tests: `src/trustroom/tests/` contains 12 tests (guardrails, tool scope, payment proposal, tax mapping without double counting, store and forget), and all 12 pass.
+The local unit suite covers input and output policy, nested tool validation, document and preview ownership, payment drafts, and the existing tax and store behavior.
 
 ## 4. Data
 
@@ -146,11 +147,11 @@ Unit tests: `src/trustroom/tests/` contains 12 tests (guardrails, tool scope, pa
 - **Live widgets** («update monthly»): the refresh URL is called by the e-banking without a token, so the prototype keeps the customer's token server-side next to an unguessable key. Production needs a widget-scoped service credential or refresh grant from the bank's IAM.
 - **Data loading:** the whole booking history is loaded per session (60 s cache) instead of tailored, paginated API queries per tool. This is fine for the demo volumes, but a large customer would need server-side filtering.
 - **Categorisation** is rule-based in code (`categorize`) plus customer corrections, with the 8B only in evaluation (64–65 % base, 84 % tuned on 15 items). Unusual merchants land in «Sonstiges».
-- **8k context of the served 8B:** 46 tools do not fit, so a router pre-selects tools. A wrong pick leads to a weaker or partial answer; regex hints and the pre-run reduce this but do not eliminate it.
-- **Model variance:** answers vary between runs (temperature 0.2). On the gateway, 4/43 answers had a sentence removed by the number guard. The guard prevents wrong numbers but can leave a thinner answer. The adapter was trained on an 8-tool contract; the 47-tool runtime relies on its general tool-calling skill.
+- **8k context of the served 8B:** all tool schemas do not fit, so a router pre-selects tools. A wrong pick leads to a weaker or partial answer; regex hints and the pre-run reduce this but do not eliminate it.
+- **Model variance:** answers vary between runs (temperature 0.2). On the gateway, 4/43 answers had a sentence removed by the number guard. The guard prevents wrong numbers but can leave a thinner answer. The adapter was trained on an 8-tool contract; the runtime catalogue relies on its general tool-calling skill.
 - **Speech:** the STT service accepts de/en/it/fr only, so Swiss German dialect is transcribed as Standard German. Dialect accuracy was not evaluated. Voice depends on the optional STT service being up.
-- **Coverage:** the grading covers ti&m's reference questions and our held-out set; questions outside the 46 tools fall back to generic search/aggregate tools. The usability timing with non-technical users was not measured.
-- **Privacy operations:** deletion functions exist (`store.forget_customer`, `calls.forget`) but are not exposed in the UI. The guardrail log contains question text (local only).
+- **Coverage:** the grading covers ti&m's reference questions and our held-out set; questions outside the tool catalogue fall back to generic search/aggregate tools. The usability timing with non-technical users was not measured.
+- **Privacy operations:** deletion functions exist (`store.forget_customer`, `calls.forget`) but are not exposed in the UI. The guardrail log records decision codes. Identifier redaction covers recognizable structured formats, and the semantic review can make mistakes.
 
 ## 6. Reproducibility
 
@@ -163,7 +164,7 @@ Unit tests: `src/trustroom/tests/` contains 12 tests (guardrails, tool scope, pa
 | Reference questions | `TR_URL=http://localhost:3001 OUT=… python src/eval/old_runners/reference_questions.py`, `python src/eval/old_runners/ref_documents.py` |
 | Model comparison | `python src/eval/model_comparison/eval_trustroom.py keera:apertus-v1-5-8b keera:apertus-v1-5-70b local:apertus-8b-base local:trustroom` (temperature 0); `python src/eval/model_comparison/compare_models.py` |
 | Fine-tune | `gen_dataset.py` (seed 1127) → `fix_lang.py` → `train_lora.py --epochs 1.5` (data-order seed 0); torch 2.14.0, transformers 5.24.1, peft 0.22.0, 1× RTX PRO 6000 Blackwell (96 GB) |
-| Unit tests / eCH-0196 | `python -m pytest src/trustroom/tests`; `python src/scripts/verify_ech0196_pdf.py` |
+| Unit tests / eCH-0196 | `PYTHONPATH=src python -m pytest src/trustroom/tests`; `python src/scripts/verify_ech0196_pdf.py` |
 
 ## License
 

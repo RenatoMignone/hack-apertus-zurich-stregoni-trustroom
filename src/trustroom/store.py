@@ -414,6 +414,15 @@ def get_conversation(cid: str, conv_id: int) -> dict | None:
     return conv
 
 
+def result_block(cid: str, block_id: str) -> dict | None:
+    """Find the rendered snapshot of a result in this customer's conversation history."""
+    rows = _q("""SELECT b.value AS block FROM conversations c JOIN messages m ON m.conversation_id=c.id
+                 JOIN json_each(m.blocks_json) b
+                 WHERE c.customer_id=? AND m.role='assistant' AND json_extract(b.value,'$.id')=?
+                 ORDER BY m.id DESC LIMIT 1""", (cid, block_id))
+    return _loads(rows[0]["block"]) if rows else None
+
+
 def delete_conversation(cid: str, conv_id: int) -> bool:
     with _lock:
         if not _owns(cid, conv_id):

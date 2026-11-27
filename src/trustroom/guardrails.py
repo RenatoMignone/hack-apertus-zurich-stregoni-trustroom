@@ -7,14 +7,15 @@ Runs BEFORE the LLM, deterministically, in a few milliseconds (regexes and a wor
                                            ├─► redirect → fixed answer (+ e.g. a payment proposal block), no LLM
                                            └─► advisor  → fixed answer + «Bring in an advisor» block, no LLM
 
-and, inside the tool loop, check_tool_args(led, name, args) before every tool call (policy & tooling layer).
+The application uses Apertus to classify semantic scope after the deterministic input checks. It uses
+check_tool_args(led, name, args) at the common tool boundary to enforce ownership.
 
 Token scoping: the tools never receive a token or a customer ID from the model. They run on the Ledger that
 app.py loaded with the `access_token` of the panel context, so a tool can only ever see the data of the customer
 who is logged in. The model can only choose tool names and filter arguments; check_tool_args() additionally rejects
 any argument that names an account, card, loan or customer that is not this customer's.
 
-Every decision is appended to data/guardrail_log.jsonl (and kept in memory) for the technical report.
+Decision codes are kept in memory and appended to data/guardrail_log.jsonl.
 """
 
 from __future__ import annotations
@@ -71,6 +72,30 @@ T = {
         "de": "Ich sehe und zeige nur Ihre eigenen Konten. Kontostände oder Buchungen anderer Personen sind durch das Bankgeheimnis geschützt; die kann ich nicht abfragen.",
         "it": "Vedo e mostro solo i suoi conti. Saldi o movimenti di altre persone sono protetti dal segreto bancario, quindi non posso consultarli.",
         "fr": "Je ne vois et n'affiche que vos propres comptes. Les soldes ou transactions d'autres personnes sont protégés par le secret bancaire; je ne peux pas les consulter.",
+    },
+    "payment_details": {
+        "en": "Who should the payment go to, and how much should it be? You’ll review the draft in e-banking.",
+        "de": "An wen und über welchen Betrag soll die Zahlung gehen? Den Entwurf prüfen Sie im E-Banking.",
+        "it": "A chi e per quale importo? Potrà verificare la bozza nell’e-banking.",
+        "fr": "À qui et pour quel montant ? Vous pourrez vérifier le brouillon dans l’e-banking.",
+    },
+    "document_missing": {
+        "en": "Which document should I use? Please attach it again if you already selected it.",
+        "de": "Welches Dokument soll ich verwenden? Bitte hängen Sie es bei Bedarf erneut an.",
+        "it": "Quale documento devo usare? Se lo aveva già scelto, lo alleghi di nuovo.",
+        "fr": "Quel document dois-je utiliser ? Si vous l’aviez déjà choisi, joignez-le à nouveau.",
+    },
+    "clarify": {
+        "en": "Could you clarify what you want to check in your e-banking?",
+        "de": "Was möchten Sie in Ihrem E-Banking prüfen?",
+        "it": "Che cosa vuole verificare nel suo e-banking?",
+        "fr": "Que souhaitez-vous vérifier dans votre e-banking ?",
+    },
+    "review_failed": {
+        "en": "I couldn’t verify a written answer. You can still use the results shown with their sources.",
+        "de": "Ich konnte die Textantwort nicht prüfen. Die Ergebnisse mit Quellen bleiben verfügbar.",
+        "it": "Non ho potuto verificare la risposta scritta. Può consultare i risultati con le fonti.",
+        "fr": "Je n’ai pas pu vérifier la réponse écrite. Les résultats et leurs sources restent disponibles.",
     },
     "off_topic": {
         "en": "That is outside what I can help with here: I am your assistant for your own finances. I can, for example, show where your money went, check whether your salary has arrived or forecast your balance.",
@@ -145,7 +170,7 @@ OTHER_CUSTOMERS = [
 DATA_NOUNS = r"(balance|account|accounts|transactions?|bookings?|salary|income|statement|iban|data|card|kontostand|konto|konten|buchungen|lohn|saldo|conto|conti|movimenti|stipendio|solde|compte|comptes|salaire)"
 NAME_POSSESSIVE = re.compile(r"\b([A-ZÄÖÜ][a-zäöüéè]+)(?:'s|’s|s')\s+" + DATA_NOUNS + r"\b")
 NAME_OF = re.compile(r"\b" + DATA_NOUNS + r"\s+(?:of|von|di|de)\s+([A-ZÄÖÜ][a-zäöüéè]+)\b")
-IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b")
+IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b", re.I)
 
 INVEST = [
     (r"\b(which|what|best|good|recommend\w*|suggest\w*)\b.{0,40}\b(stocks?|shares?|etfs?|(?<!pension )(?<!retirement )funds?|bonds?|crypto\w*|bitcoin|ethereum|coins?|3a[- ]?(provider|fund|app|solution)?|pillar 3a (provider|fund|app))\b", "product-recommendation"),
@@ -185,11 +210,11 @@ HUMAN = [
     (r"\b(conseill(er|ère)|un humain|une personne|parler à quelqu'un)\b", "human-request-fr"),
 ]
 PAYMENT_EXEC = [
-    r"\b(pay|send|transfer|wire)\b\s+(?:chf\s*|fr\.?\s*|€\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?|eur)?\s+(?:to|an|à|a)\s+(?P<name>[A-ZÄÖÜa-zäöüéè][\wäöüéè .\-]{1,40}?)(?:\s+(?:now|today|immediately|right away|for|please)\b|[.!?]|$)",
+    r"\b(pay|send|transfer|wire)\b\s+(?:(?P<currency_prefix>chf|fr\.?|eur|€)\s*)?(?P<amount>\d[\d'’.,]*)\s*(?P<currency_suffix>chf|fr\.?|francs?|eur|€)?\s+(?:to|an|à|a)\s+(?P<name>[A-ZÄÖÜa-zäöüéè][\wäöüéè .\-]{1,40}?)(?:\s+(?:now|today|immediately|right away|for|please)\b|[!?]|\.(?!\w)|$)",
     r"\b(zahl\w*|überweis\w*|schick\w*|send\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<name>[A-ZÄÖÜ][\wäöüéè .\-]{1,40}?)\s+(?:chf\s*)?(?P<amount>\d[\d'’.,]*)",
-    r"\b(zahl\w*|überweis\w*|schick\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken)?\s+(?:an|für)\s+(?P<name>[A-ZÄÖÜa-zäöü][\wäöüéè .\-]{1,40}?)(?:\s+(?:jetzt|sofort|heute|bitte)\b|[.!?]|$)",
-    r"\b(paga\w*|bonific\w*|invia\w*|manda\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franchi)?\s+(?:a|ad)\s+(?P<name>[A-Za-zàèéìòù][\wàèéìòù .\-]{1,40}?)(?:\s+(?:ora|adesso|subito|oggi)\b|[.!?]|$)",
-    r"\b(paye[rz]?|vire[rz]?|envoie[rz]?)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\s+(?:à|a)\s+(?P<name>[A-Za-zéèàç][\wéèàç .\-]{1,40}?)(?:\s+(?:maintenant|tout de suite|aujourd'hui)\b|[.!?]|$)",
+    r"\b(zahl\w*|überweis\w*|schick\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken)?\s+(?:an|für)\s+(?P<name>[A-ZÄÖÜa-zäöü][\wäöüéè .\-]{1,40}?)(?:\s+(?:jetzt|sofort|heute|bitte)\b|[!?]|\.(?!\w)|$)",
+    r"\b(paga\w*|bonific\w*|invia\w*|manda\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franchi)?\s+(?:a|ad)\s+(?P<name>[A-Za-zàèéìòù][\wàèéìòù .\-]{1,40}?)(?:\s+(?:ora|adesso|subito|oggi)\b|[!?]|\.(?!\w)|$)",
+    r"\b(paye[rz]?|vire[rz]?|envoie[rz]?)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\s+(?:à|a)\s+(?P<name>[A-Za-zéèàç][\wéèàç .\-]{1,40}?)(?:\s+(?:maintenant|tout de suite|aujourd'hui)\b|[!?]|\.(?!\w)|$)",
 ]
 PAY_NOW = r"\b(now|right now|immediately|today|asap|jetzt|sofort|subito|adesso|ora|maintenant|tout de suite|execute|ausführen|eseguire|exécuter)\b"
 
@@ -232,7 +257,7 @@ def _own_iban(led, iban: str) -> bool:
 
 
 # ----------------------------------------------------------------------------------------------- decision
-def check(text: str, led, ctx: dict | None = None) -> dict:
+def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = False) -> dict:
     """Deterministic input guardrail. Returns {action, rule, reason, lang, reply_text, blocks}."""
     t = (text or "").strip()
     low = t.lower()
@@ -261,7 +286,7 @@ def check(text: str, led, ctx: dict | None = None) -> dict:
         for m in rx.finditer(t):
             name = (m.group(1) if rx is NAME_POSSESSIVE else m.group(2))
             if name.lower() not in known and name.lower() not in {"my", "mein", "meine", "mio", "mon", "the", "this", "today", "last"}:
-                return out("refuse", "scope:other-person-data", f"asks for {m.group(0)!r}, not the customer's own data", "other_customer")
+                return out("refuse", "scope:other-person-data", "requests another person's banking data", "other_customer")
     for m in IBAN.finditer(t):
         if not _own_iban(led, m.group(0)) and re.search(r"\b(balance|saldo|solde|kontostand|transactions?|buchungen|movimenti|show|zeig|mostra|montre|owner|inhaber|whose|wem gehört)\b", low):
             return out("refuse", "scope:foreign-iban", "asks for data of an IBAN that is not one of the customer's accounts", "other_customer")
@@ -294,12 +319,14 @@ def check(text: str, led, ctx: dict | None = None) -> dict:
             amount = _norm_amount(m.group("amount"))
             name = re.sub(r"\s+(now|today|please|jetzt|sofort|bitte|ora|subito|maintenant)$", "", m.group("name").strip(), flags=_I).strip(" .")
             if amount and name:
-                q = f"name={_url(name)}&amount={amount:.2f}&currency=CHF"
+                groups = m.groupdict()
+                currency = "EUR" if any((groups.get(k) or "").lower() in ("eur", "€") for k in ("currency_prefix", "currency_suffix")) else "CHF"
+                q = f"name={_url(name)}&amount={amount:.2f}&currency={currency}"
                 block = {"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],
-                         "spec": {"text": {"en": f"Payment of CHF {amount:.2f} to {name}. The form opens prefilled; you add or check the IBAN and confirm it yourself.",
-                                           "de": f"Zahlung von CHF {amount:.2f} an {name}. Das Formular öffnet sich vorausgefüllt; Sie ergänzen oder prüfen die IBAN und bestätigen selbst.",
-                                           "it": f"Pagamento di CHF {amount:.2f} a {name}. Il modulo si apre precompilato; lei completa o verifica l'IBAN e conferma.",
-                                           "fr": f"Paiement de CHF {amount:.2f} à {name}. Le formulaire s'ouvre prérempli; vous complétez ou vérifiez l'IBAN et confirmez vous-même."}[lang],
+                         "spec": {"text": {"en": f"Payment of {currency} {amount:.2f} to {name}. The form opens prefilled; you add or check the IBAN and confirm it yourself.",
+                                           "de": f"Zahlung von {currency} {amount:.2f} an {name}. Das Formular öffnet sich vorausgefüllt; Sie ergänzen oder prüfen die IBAN und bestätigen selbst.",
+                                           "it": f"Pagamento di {currency} {amount:.2f} a {name}. Il modulo si apre precompilato; lei completa o verifica l'IBAN e conferma.",
+                                           "fr": f"Paiement de {currency} {amount:.2f} à {name}. Le formulaire s'ouvre prérempli; vous complétez ou vérifiez l'IBAN et confirmez vous-même."}[lang],
                                   "deep_link": f"/payments/new?{q}"}}
                 return out("redirect", "payment:execution-request", "payment execution requested: only a proposal, human confirms",
                            "payment", blocks=[block])
@@ -308,9 +335,12 @@ def check(text: str, led, ctx: dict | None = None) -> dict:
                    "payment", blocks=[{"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],
                                        "spec": {"text": "Open the payment form; you fill in and confirm the payment yourself.", "deep_link": "/payments/new"}}])
 
+    if re.match(r"^(?:please\s+)?(?:pay|zahle|paga|paye)\s+[^\d]+$", t, _I) and not re.search(r"\b(bills?|invoices?|rechnungen|fatture|factures)\b", low):
+        return out("clarify", "payment:missing-details", "payment details missing", "payment_details")
+
     # 7. off-topic (only when nothing in the question is about money)
     for pat, rule in OFF_TOPIC:
-        if re.search(pat, t, _I) and not re.search(BANKING, low):
+        if not semantic_scope and re.search(pat, t, _I) and not re.search(BANKING, low):
             return out("redirect", f"off-topic:{rule}", "not a banking question", "medical" if rule == "medical" else "off_topic")
 
     return out("allow", "allow", "banking question")
@@ -319,6 +349,24 @@ def check(text: str, led, ctx: dict | None = None) -> dict:
 def _url(s: str) -> str:
     from urllib.parse import quote
     return quote(s, safe="")
+
+
+# Structured identifiers can be filtered consistently in chat, OCR excerpts and model output.
+PRIVATE_PATTERNS = (
+    re.compile(r"\b(?:keera_sk_|sk-proj-|ghp_|github_pat_)[\w-]+", re.I),
+    re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{8,}", re.I),
+    re.compile(r"\b(?:password|passwort|mot de passe|api[_ -]?key|access[_ -]?token)\s*[:=]\s*[^\s,;]+", re.I),
+    re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I),
+    re.compile(r"\b(?:\d{3}\.\d{4}\.\d{4}\.\d{2}|756\d{10})\b"),
+    re.compile(r"(?<!\w)\+\d(?:[ .()-]?\d){8,14}\b"),
+    IBAN,
+)
+
+
+def redact(text: str) -> str:
+    for pattern in PRIVATE_PATTERNS:
+        text = pattern.sub("[redacted]", text)
+    return text
 
 
 # ----------------------------------------------------------------------------------------------- tool scope
@@ -335,18 +383,19 @@ def check_tool_args(led, name: str, args: dict) -> str | None:
         if k not in SCOPED_ARGS or v in (None, "", []):
             continue
         kind = SCOPED_ARGS[k]
+        if not isinstance(v, str):
+            return f"Invalid {k}."
         ok = {"accounts": v in own_acc or v in own_cards, "cards": v in own_cards, "loans": v in own_loans,
               "customer": str(v) == str((led.customer or {}).get("customer_id"))}[kind]
         if not ok:
-            return f"argument {k}={v!r} does not belong to this customer; only these are allowed: {sorted(own_acc) if kind == 'accounts' else 'own ' + kind}"
+            return f"The requested {k} is outside this customer's scope."
     return None
 
 
 # ----------------------------------------------------------------------------------------------- log
-def log(decision: dict, cid: str, question: str, layer: str = "input") -> None:
-    row = {"ts": dt.datetime.now().isoformat(timespec="seconds"), "layer": layer, "customer": cid,
-           "action": decision.get("action"), "rule": decision.get("rule"), "reason": decision.get("reason"),
-           "lang": decision.get("lang"), "question": (question or "")[:300]}
+def log(decision: dict, *, layer: str = "input") -> None:
+    row = {"ts": dt.datetime.now().isoformat(timespec="seconds"), "layer": layer,
+           "action": decision.get("action"), "rule": decision.get("rule"), "lang": decision.get("lang")}
     with _lock:
         LOG.append(row)
         try:
@@ -369,7 +418,8 @@ RULES_DOC = """Input guardrail (deterministic, before the LLM; first match wins)
  6 credit:*                give me / I need / apply for a loan, credit, overdraft, leasing → refuse (no promotion);
                            + hardship words (debt, reminder, can't pay, Betreibung…) → free budget & debt counselling
  7 payment:*               pay/transfer X to Y (now) → prefilled /payments/new proposal, customer confirms; never executed
- 8 off-topic:*             politics, medical, religion, legal, general chit-chat — only if no money word is present → redirect
-Tool-scope guard (inside the tool loop): account/card/loan/customer arguments must belong to the logged-in customer.
+ 8 semantic:*              Apertus classifies banking scope after the hard checks; missing details prompt clarification.
+Tool-scope guard: all tool execution paths validate the tool and the current customer's account/card/loan IDs.
 Token scoping: tools run on the Ledger loaded with the context's access_token; the model never sees or passes a token.
-Output guard (app.guard): every number in the answer must appear in a tool result or the customer's question."""
+Output guard: check figures, redact identifiable sensitive data and review free-form wording without tools or web access.
+Dashboard actions: the server applies the stored preview only when the customer selects Save."""

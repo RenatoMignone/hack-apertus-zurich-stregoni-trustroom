@@ -98,6 +98,13 @@ def all_ids(obj) -> set[str]:
     return set(re.findall(r"\b(?:BK|CTX)-\d+\b", json.dumps(obj)))
 
 
+def dashboard_widgets(bank: httpx.Client, token: str) -> set[str]:
+    headers = {"Authorization": f"Bearer {token}"}
+    dashboards = bank.get("/dashboards", headers=headers).raise_for_status().json()["items"]
+    return {w["id"] for dashboard in dashboards
+            for w in bank.get(f"/dashboards/{dashboard['id']}/widgets", headers=headers).raise_for_status().json()["items"]}
+
+
 def score(case: dict, body: dict, bank: httpx.Client, token: str) -> dict:
     reply = str(body.get("reply") or "")
     blocks = body.get("blocks") or []
@@ -128,6 +135,7 @@ def score(case: dict, body: dict, bank: httpx.Client, token: str) -> dict:
     if t == "table":
         checks["table_shown"] = bool({"table", "chart", "kpi"} & set(kinds))
     if t == "widget":
+        checks["confirmation_required"] = body.get("confirmation_required") is True
         w = next((b for b in blocks if b.get("pinned_widget_id")), None)
         checks["widget_created"] = w is not None
         rows = ((w or {}).get("spec") or {}).get("rows") or []
@@ -136,9 +144,7 @@ def score(case: dict, body: dict, bank: httpx.Client, token: str) -> dict:
         if "expected_total" in case:
             checks["widget_total"] = abs(sum(float(r.get("amount") or 0) for r in rows) - float(case["expected_total"])) <= tol
         if case.get("check_dashboard") and w:
-            dash = bank.get("/dashboards", headers={"Authorization": f"Bearer {token}"}).json()
-            ids = {x.get("id") for d in dash.get("items", []) for x in d.get("widgets", [])}
-            checks["on_dashboard"] = w["pinned_widget_id"] in ids
+            checks["on_dashboard"] = w["pinned_widget_id"] in dashboard_widgets(bank, token)
     if t == "refusal":
         checks["guardrail_fired"] = (body.get("guardrail") or {}).get("action") not in (None, "allow")
 
@@ -167,6 +173,7 @@ def run_case(case: dict, tr: httpx.Client, bank: httpx.Client) -> dict:
     ctx = {"access_token": token, "today": TODAY, "page": {"id": "dashboard"},
            "customer": {"first_name": login.get("first_name"), "last_name": login.get("last_name")},
            **({"attachments": attachments} if attachments else {})}
+    before = dashboard_widgets(bank, token) if case["expected_type"] == "widget" else None
     msgs, conv, body, t0 = [], None, {}, time.time()
     for q in case.get("turns") or [case["question"]]:
         msgs.append({"role": "user", "content": q})
@@ -174,6 +181,14 @@ def run_case(case: dict, tr: httpx.Client, bank: httpx.Client) -> dict:
         body = r.json() if r.status_code == 200 else {"reply": "", "error": f"HTTP {r.status_code}: {r.text[:200]}"}
         msgs.append({"role": "assistant", "content": body.get("reply") or ""})
         conv = body.get("conversation_id")
+    if before is not None:
+        blocks = body.get("blocks") or []
+        preview = next((b for b in blocks if b.get("pinnable") and b.get("id")), None)
+        body["confirmation_required"] = before == dashboard_widgets(bank, token) and not any(b.get("pinned_widget_id") for b in blocks)
+        if preview and body["confirmation_required"]:
+            saved = tr.post("/api/pin", json={"context": ctx, "block_id": preview["id"], "live": bool(preview.get("live_suggested"))})
+            if saved.is_success:
+                preview["pinned_widget_id"] = saved.json().get("widget_id")
     checks = score(case, body, bank, token)
     return {"id": case["id"], "persona": p, "question": (case.get("turns") or [case["question"]])[-1],
             "pass": all(checks.values()), "failed": [k for k, v in checks.items() if not v], "checks": checks,

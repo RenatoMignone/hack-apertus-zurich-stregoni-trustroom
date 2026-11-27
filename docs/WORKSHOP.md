@@ -2,6 +2,8 @@
 
 Notes from the 27 November 2026 TrustRoom deep dive and Q&A. Timestamps are elapsed time within each recording. Recording labels use the time in the source filename. Raw copies are kept locally under `docs/raw/` as `2026-11-27_HH-MM-SS.txt` when available. This page can be used independently of those files.
 
+The [workshop deck and guardrail mapping](workshop/README.md) link the original slides to the implemented controls.
+
 ## Clarifications
 
 | Topic | What the partner said | Recording |

@@ -16,7 +16,7 @@ browser zoom 110 %, no other tabs. Log in as **daniela / daniela2026** first.
 | 0:35–0:50 | ask by **voice** «Ist der Unterhalt für Lina diesen Monat angekommen?» → German answer, table per month | «Voice, her language. The child support hasn't arrived — calmly said, with the history behind it.» | value, multilingual |
 | 0:50–1:05 | attach the **dentist reminder** PDF → «Can I pay the dentist and the rent without touching Lina's account?» | «Documents are read by ti&m's OCR inside the bank and checked against her account: CHF 995.16 left, instalments possible, free debt counselling.» | documents, empathy, guardrail |
 | 1:05–1:25 | «Show me my account day by day» → daily chart, click the 28.10 drop → day detail | «She can explore every drop and why it happened.» | freedom |
-| 1:25–1:40 | «Only groceries, as a bar chart» → **Refine** → «Put that chart on my dashboard and update it every month» → dashboard shows the widget | «She shapes her own dashboard in plain language.» | freedom, integration |
+| 1:25–1:40 | «Only groceries, as a bar chart» → **Refine** → «Put that chart on my dashboard and update it every month» → preview → **Save widget · refresh monthly** → dashboard shows the widget | «She shapes her own dashboard in plain language.» | freedom, integration |
 | 1:40–1:52 | split screen: ti&m example answers Lukas' total **114'690.33** (wrong) vs ours **114'599.33** with sources | «A plain chatbot gets the sum wrong. Ours can't: the code computes, an output guard blocks any number not found in the data.» | reliability |
 | 1:52–2:00 | architecture slide (containers, Apertus 8B, no data leaves) | «Apertus 8B, open components, plugs into an existing e-banking without touching it.» | sovereignty, feasibility |
 
@@ -24,7 +24,7 @@ browser zoom 110 %, no other tabs. Log in as **daniela / daniela2026** first.
 
 1. **Problem (0:45)** — customers ask ChatGPT about their money because their bank only shows what *it* finds relevant; ti&m's own example TrustRoom sums Lukas' balances wrong (5/5 runs). Slide with the probe.
 2. **Live demo (3:30)** — Daniela beats above (liquidity, child support, reminder upload), then **Marco**: «How much mortgage interest did we pay in 2025, and when does my next tranche mature?» (8'673.38, 31.03.2027, decide by 15.12.2026) and «Should we choose SARON?» → neutral facts + advisor (guardrail), then **Lukas**: «Which of my subscriptions got more expensive?».
-3. **How it works (1:15)** — one slide: input guardrail → 8B picks ≤4 of 46 calculation tools → Python computes figure + verdict with booking IDs → 8B words it in the customer's language → output guard. «Apertus does the language work; the bank's numbers stay exact.»
+3. **How it works (1:15)** — one slide: session and input checks → 8B checks scope and proposes tools → Python verifies access and computes the result with booking evidence → 8B writes and reviews the reply → the customer confirms dashboard changes. «Apertus does the language work; the bank's numbers stay exact.»
 4. **Evidence (0:45)** — reference questions passed (final table), model comparison 8B base / fine-tuned 8B / 70B (tool accuracy 17 % / 94 % / 3 %, latency 2.1 / 2.1 / 6.8 s), why one 8B is enough and cheap to run on-prem.
 5. **Integration & sovereignty (0:45)** — one container next to ti&m's; only ti&m's APIs, iframe, widgets, deep links, documents, OCR; nothing in `starter/` changed; ports localhost-only; no data leaves; known limits stated honestly.
 
