@@ -169,6 +169,8 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
         return "unverified", [], None
     if action == "clarify" and forced and not has_attachment and set(picked) == {forced}:
         return "allow", [forced], forced
+    if action in ("clarify", "document") and has_attachment:
+        action = "allow"   # the attached document is the missing detail: its check runs in code on the selected files
     if action == "clarify" and prevs and len(question.split()) <= 7 and FOLLOW_UP.search(question):
         action, names = "allow", []   # the stored banking result can resolve a short reference such as «the first one»
     if action != "allow":
