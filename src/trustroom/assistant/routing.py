@@ -160,6 +160,11 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"^(?!.*\b(on|at|for|with|via|bei|beim|für|mit|an|auf|per|con|al|alla|allo|pour|chez|avec|sur|à)\b)"
                 r".*(\b(how much|what) (did|have|do) (i|we) (spend|spent)|wie ?viel (habe|hab|hän|han|haben|hei) (ich|i|mir|wir)\b.{0,40}"
                 r"(ausgegeben|usgäh|usgä|usgeh)|quanto (ho|abbiamo) speso|combien (ai-je|j'ai|avons-nous) dépensé)", re.I), ["monthly_spending_chart"]),
+    # a private loan from family: parents / mother / father / Eltern / genitori / parents (paid back, owe, still open)
+    (re.compile(r"\b(parents?|mum|mom|mother|dad|father|eltern|mueter|mutter|vater|vatter|genitori|madre|padre|mamma|papà|papa|maman|père)\b.{0,60}"
+                r"(paid back|pay back|repaid|owe|still open|loan|zurück\w*|schulde\w*|darlehen|restituit\w*|devo|prestito|rembours\w*|doi[st]|prêt)|"
+                r"(paid back|pay back|repaid|owe|zurück\w*|schulde\w*|restituit\w*|devo|rembours\w*|doi[st]).{0,40}\b(parents?|mother|father|eltern|genitori|parents)\b", re.I),
+     ["family_loan_payoff"]),
     # pillar 3a: the 3a account's balance and the payments into it (find_bookings resolves the pillar3a account)
     (re.compile(PILLAR_3A, re.I), ["find_bookings"]),
     # spending at a shop / payee / on a category, a payment of a given amount, cash: search and sum (offered, not forced)
