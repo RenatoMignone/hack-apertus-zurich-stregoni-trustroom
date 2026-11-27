@@ -52,6 +52,25 @@
   .icon-btn[aria-expanded="true"] { background: rgba(255,255,255,.14); color: #fff; }
   .top .actions { display: flex; gap: 2px; flex: none; }
 
+  /* «Show transactions»: the exact items behind a result, with their total and e-banking links */
+  dialog.tx { border: 0; padding: 0; border-radius: var(--radius); box-shadow: var(--float); width: min(560px, calc(100% - 24px));
+    max-height: calc(100% - 24px); color: var(--text); background: var(--card); }
+  dialog.tx::backdrop { background: rgba(16,32,43,.38); }
+  dialog.tx .tx-head { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s3) var(--s3) var(--s4); background: var(--navy); color: #fff; }
+  dialog.tx .tx-head h2 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; }
+  dialog.tx .tx-head button { background: none; border: 0; color: #fff; cursor: pointer; padding: var(--s1) var(--s2); border-radius: var(--r-ctl); }
+  dialog.tx .tx-head :focus-visible { outline-color: var(--focus-on-dark); }
+  dialog.tx .tx-body { padding: var(--s3) var(--s4) var(--s4); overflow: auto; max-height: calc(100vh - 140px); }
+  dialog.tx table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  dialog.tx th, dialog.tx td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  dialog.tx th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  dialog.tx td.r, dialog.tx th.r { text-align: right; white-space: nowrap; }
+  dialog.tx .src-tag { font-size: 11px; padding: 1px 6px; border-radius: var(--r-pill); background: var(--teal-soft); color: var(--teal); white-space: nowrap; }
+  dialog.tx .src-tag.card { background: var(--amber-soft); color: #7a5400; }
+  dialog.tx tfoot td { font-weight: 600; border-bottom: 0; }
+  dialog.tx .tx-links { display: flex; flex-direction: column; gap: var(--s1); margin-top: var(--s3); }
+  dialog.tx .tx-note { color: var(--muted); font-size: 12px; margin-top: var(--s2); }
+
   /* history drawer */
   .drawer-backdrop { position: fixed; inset: 0; background: rgba(16,32,43,.38); z-index: 20; }
   .drawer {
@@ -762,6 +781,45 @@ function openMovements(unique) {
   if (unique.length > MAX_IDS) toast(`Showing the first ${MAX_IDS} of ${unique.length} transactions.`);
 }
 
+function traceDialog(title) {
+  let dlg = document.getElementById("txDialog");
+  if (!dlg) {
+    dlg = h("dialog", { class: "tx", id: "txDialog", "aria-labelledby": "txTitle" },
+      h("div", { class: "tx-head" }, h("h2", { id: "txTitle" }), h("button", { type: "button", "aria-label": "Close", text: "✕", onclick: () => dlg.close() })),
+      h("div", { class: "tx-body" }));
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });   // click on the backdrop
+    document.body.append(dlg);
+  }
+  dlg.querySelector("#txTitle").textContent = title ? `Transactions: ${plain(title)}` : "Transactions behind this result";
+  if (!dlg.open) dlg.showModal();
+  return dlg;
+}
+
+function renderTrace(body, t) {
+  const items = t.items || [];
+  if (!items.length) { body.replaceChildren(h("div", { class: "sub", text: "No transactions found for this result." })); return; }
+  const cards = items.some((it) => it.source === "card");
+  const rows = items.map((it) => h("tr", {},
+    h("td", { text: longLabel(it.date) }),
+    h("td", {}, it.text || it.detail || "", it.detail && it.detail !== it.text ? h("div", { class: "sub", text: it.detail }) : null),
+    h("td", {}, h("span", { class: "src-tag" + (it.source === "card" ? " card" : ""), text: it.source === "card" ? "Card" : "Account" })),
+    h("td", { class: "r", text: fmtMoney(it.amount, "CHF") })));
+  const table = h("table", {},
+    h("thead", {}, h("tr", {}, h("th", { text: "Date" }), h("th", { text: "Merchant / text" }), h("th", { text: "Source" }), h("th", { class: "r", text: "Amount" }))),
+    h("tbody", {}, ...rows),
+    h("tfoot", {}, h("tr", {}, h("td", { colspan: 3, text: `Total of ${t.count} transaction${t.count === 1 ? "" : "s"}` }), h("td", { class: "r", text: fmtMoney(t.total, "CHF") }))));
+  const links = (t.links || []).map((l) => h("button", { class: "link", type: "button", text: `Open in e-banking: ${l.label}`,
+    onclick: () => { document.getElementById("txDialog")?.close(); navigate(l.path); } }));
+  body.replaceChildren(table, links.length ? h("div", { class: "tx-links" }, ...links) : "",
+    cards ? h("div", { class: "tx-note", text: "Card purchases are listed on the card statement in the e-banking, not in Movements." }) : "");
+}
+
+// The UI clicks on one list per point/row: account booking IDs and card purchase IDs together (the server splits them).
+function mergeIds(spec) {
+  for (const d of spec.data || []) if (d && d.card_transaction_ids?.length) d.booking_ids = [...(d.booking_ids || []), ...d.card_transaction_ids];
+  for (const r of spec.rows || []) if (r && r._card_transaction_ids?.length) r._booking_ids = [...(r._booking_ids || []), ...r._card_transaction_ids];
+}
+
 // ---------------------------------------------------------------- 2. formatting (Swiss style)
 function fmtNum(n, decimals = 2) {
   if (typeof n !== "number" || !isFinite(n)) return "–";
@@ -1470,14 +1528,15 @@ dailyCss();   // before the first card is measured, so a daily card already span
 // ---------------------------------------------------------------- 6. block card (with traceability + pin)
 function blockIds(block) {
   const spec = block.spec || {};
-  const all = [...(block.booking_ids || [])];
-  for (const d of spec.data || []) all.push(...(d.booking_ids || []));
-  for (const r of spec.rows || []) all.push(...(r._booking_ids || []));
+  const all = [...(block.booking_ids || []), ...(block.card_transaction_ids || [])];
+  for (const d of spec.data || []) all.push(...(d.booking_ids || []), ...(d.card_transaction_ids || []));
+  for (const r of spec.rows || []) all.push(...(r._booking_ids || []), ...(r._card_transaction_ids || []));
   return [...new Set(all.filter(Boolean))];
 }
 
 function renderBlock(block, container, opts = {}) {
   const spec = block.spec || {};
+  mergeIds(spec);
   const kind = block.kind;
   const title = block.title || spec.title || (kind === "proposal" ? "Proposal" : "");
   const card = h("article", { class: "card" + (opts.hero ? " hero" : ""), "data-kind": kind });
@@ -1545,7 +1604,7 @@ function renderBlock(block, container, opts = {}) {
   if ((kind !== "proposal" && kind !== "download") || ids.length) {
     trace.append(ids.length
       ? h("span", { class: "src" }, ICON_LIST(), `Based on ${ids.length} transaction${ids.length === 1 ? "" : "s"} · `,
-          h("button", { class: "link", type: "button", text: "Show transactions", onclick: () => showBookings(ids) }))
+          h("button", { class: "link", type: "button", text: "Show transactions", onclick: () => showBookings(ids, title) }))
       : h("span", { class: "src none", text: "No transaction reference attached" }));
   } else trace.append(h("span"));
   if (kind === "advisor") trace.replaceChildren();

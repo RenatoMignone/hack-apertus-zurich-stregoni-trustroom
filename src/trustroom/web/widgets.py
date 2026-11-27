@@ -57,19 +57,46 @@ async def pin(req: PinRequest) -> dict:
             return await update_widget(token, block, previous, cid, public_base(), live=req.live)
         return await pin_block(token, cid, block, live=req.live, base_url=public_base())
 
-def widget_custom(b: dict) -> dict:
-    """The `custom` object of a dashboard widget for a result block (declarative spec + booking IDs)."""
+def _widget_source(b: dict) -> dict:
+    """custom.source (custom-widgets.md §5): the e-banking links `booking_ids` to /movements, which only shows account
+    bookings, so card purchases go to `card_transaction_ids` (stored with the widget, not linked by the e-banking)."""
+    source = {"booking_ids": (b.get("booking_ids") or [])[:400]}
+    if b.get("card_transaction_ids"):
+        source["card_transaction_ids"] = b["card_transaction_ids"][:400]
+    return source
+
+
+def _card_footnote(b: dict) -> str:
+    """Where the card purchases behind a widget can be checked in the e-banking: one card statement link each."""
+    cards = [l for l in b.get("ebanking_links") or [] if l.get("source") == "card"]
+    if not cards:
+        return ""
+    return "Card purchases: " + "; ".join(f"{l['label']}, open {l['path']}" for l in cards) + "."
+
+
+def _widget_spec(b: dict) -> dict:
+    """The declarative spec for the e-banking: chart points and table rows link account bookings only."""
     spec = dict(b.get("pin_spec") or b.get("spec") or {})   # daily chart: a declarative line spec for the dashboard
     if b.get("kind") == "forecast" and not b.get("pin_spec"):
         spec = {k: spec[k] for k in ("type", "title", "currency", "data", "footnote") if k in spec}
+    if isinstance(spec.get("data"), list):
+        spec["data"] = [{k: v for k, v in d.items() if k != "card_transaction_ids"} if isinstance(d, dict) else d for d in spec["data"]]
+    if isinstance(spec.get("rows"), list):
+        spec["rows"] = [{k: v for k, v in r.items() if k != "_card_transaction_ids"} if isinstance(r, dict) else r for r in spec["rows"]]
+    if note := _card_footnote(b):
+        spec["footnote"] = f"{spec['footnote'].rstrip()} {note}" if spec.get("footnote") else note
+    return spec
+
+
+def widget_custom(b: dict) -> dict:
+    """The `custom` object of a dashboard widget for a result block (declarative spec + traceability IDs)."""
     if b.get("kind") not in PINNABLE_KINDS:
         raise HTTPException(400, "this block cannot be pinned")
+    spec = _widget_spec(b)
     if b.get("view") in VIEWS:   # bills calendar, subscription tracker: an HTML tile drawn from the same spec
         html, height = VIEWS[b["view"]](spec)
-        return {"format": "html", "created_by": "TrustRoom (Apertus)", "html": html, "height": height,
-                "source": {"booking_ids": (b.get("booking_ids") or [])[:400]}}
-    return {"format": "declarative", "created_by": "TrustRoom (Apertus)", "spec": spec,
-            "source": {"booking_ids": (b.get("booking_ids") or [])[:400]}}
+        return {"format": "html", "created_by": "TrustRoom (Apertus)", "html": html, "height": height, "source": _widget_source(b)}
+    return {"format": "declarative", "created_by": "TrustRoom (Apertus)", "spec": spec, "source": _widget_source(b)}
 
 
 MONTH_SECONDS = 30 * 24 * 3600

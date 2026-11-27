@@ -30,7 +30,7 @@ TRANSFER_CATS = {"Sparen & Übertrag"}
 @dataclass
 class Entry:
     id: str                 # booking ID, or card transaction ID for credit-card purchases
-    link_ids: list[str]     # booking IDs that the e-banking can open for this entry
+    link_ids: list[str]     # the IDs behind this entry: its own booking or card transaction ID (never the card bill)
     date: str
     amount: float           # CHF, negative = money out
     text: str
@@ -39,6 +39,9 @@ class Entry:
     type: str
     category: str
     own_transfer: bool
+    card_id: str = ""        # credit-card purchases: the card, its statement and the account booking that settled it
+    statement_id: str = ""
+    settlement_id: str = ""
     statement: str = ""     # card purchases: the card statement (STMT-YYYY-MM) they were settled with
 
     def brief(self) -> dict:
@@ -130,10 +133,12 @@ async def load(token: str, today: str | None = None) -> Ledger:
                "counterparty_name": t.get("merchant_name") or "", "booking_text": "Kreditkarte " + t["merchant_text"]}
         # A card purchase counts on the day it was made (transaction_date), as on the card statement. The card
         # booking_date is 1-3 days later, so purchases at a month end would otherwise land in the next month.
-        # link IDs: the card purchase itself (so a figure opens the purchases it is made of) and the settlement booking
-        entries.append(Entry(t["card_transaction_id"], [t["card_transaction_id"]] + ([settle] if settle else []), t.get("transaction_date") or t["booking_date"],
+        # The purchase keeps its own ID. The settlement booking (the monthly card bill) is kept apart: linking a
+        # purchase to the bill would show the whole bill instead of the purchase (see banking/trace.py).
+        entries.append(Entry(t["card_transaction_id"], [t["card_transaction_id"]], t.get("transaction_date") or t["booking_date"],
                              round(-float(t["amount_chf"]), 2), "Kreditkarte " + t["merchant_text"],
-                             t.get("merchant_name") or "", card_id, "credit_card", categorize(row), False, t.get("statement_id") or ""))
+                             t.get("merchant_name") or "", card_id, "credit_card", categorize(row), False,
+                             card_id=card_id, statement_id=t.get("statement_id") or "", settlement_id=settle or "", statement=t.get("statement_id") or ""))
     entries.sort(key=lambda e: (e.date, e.id))
     try:   # payees the keyword rules do not know: Apertus picks the category (cached per customer, see categorizer.py)
         from .categorizer import refine

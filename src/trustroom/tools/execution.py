@@ -6,7 +6,7 @@ import datetime as dt
 import re
 
 from trustroom.assistant import guardrails as G
-from trustroom.banking import analytics as A, core as L
+from trustroom.banking import analytics as A, core as L, trace
 from trustroom.banking.ledger import Ledger
 from trustroom.persistence import store
 
@@ -190,7 +190,13 @@ def resolve_account_args(led: Ledger, a):
 
 
 def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
-    """Run a tool in code. Returns (result for the model, UI blocks)."""
+    """Run a tool in code. Returns (result for the model, UI blocks). Every block gets its account booking IDs and
+    card purchase IDs as two lists, plus the e-banking links (banking/trace.py)."""
+    res, blocks = _run_tool(led, name, a)
+    return res, [trace.enrich(led, b) for b in blocks]
+
+
+def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     a = resolve_account_args(led, a)
     if name == "create_widget" and _builder_args(a) is not None:
         # the 8B sometimes calls create_widget with the free builder's fields (measure, merchant, …): same intent

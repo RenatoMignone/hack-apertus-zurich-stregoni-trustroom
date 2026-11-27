@@ -13,7 +13,7 @@ import re
 from trustroom.banking import core as L
 
 TOL = 0.005
-ID_KEYS = ("booking_ids", "_booking_ids", "ids", "link_ids", "source_ids", "daily_spending_ids", "cashflow_ids")
+ID_KEYS = ("booking_ids", "_booking_ids", "card_transaction_ids", "_card_transaction_ids", "ids", "link_ids", "source_ids", "daily_spending_ids", "cashflow_ids")
 SKIP_KEYS = {"id", "dashboard_id", "update_from", "count", "days", "months", "year", "month", "day"}
 
 # raw tool results of the current turn: [(tool name, result dict)]
@@ -122,7 +122,7 @@ def block_evidence(blocks: list[dict]) -> list[tuple[float, list[str], str]]:
                 if isinstance(row, dict) and _ids(row):
                     for _, v in _nums(row):
                         fine.append((v, _ids(row), str(row.get("label") or row.get("key") or row.get("text") or b.get("title") or "")))
-        bids = b.get("booking_ids") or []
+        bids = (b.get("booking_ids") or []) + (b.get("card_transaction_ids") or [])
         if bids:
             for sub in ("footer", "total", "summary"):
                 if isinstance(spec.get(sub), dict):
