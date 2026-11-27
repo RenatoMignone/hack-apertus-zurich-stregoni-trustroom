@@ -1,0 +1,5155 @@
+[
+{
+"persona": "lukas",
+"today": "2025-01-07",
+"lang": "it",
+"intent": "spend_merchant",
+"question": "Qual è il totale dei miei acquisti da Tibits l'anno scorso?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Tibits",
+"date_from": "2024-01-01",
+"date_to": "2024-12-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2025-01-15",
+"lang": "gsw",
+"intent": "spend_merchant",
+"question": "Was hani i de letschte 7 Täg bim SBB total zahlt?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "SBB",
+"date_from": "2025-01-08",
+"date_to": "2025-01-15",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2025-12-06",
+"lang": "en",
+"intent": "spend_category",
+"question": "What did health cost me last month?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Gesundheit",
+"date_from": "2025-11-01",
+"date_to": "2025-11-30",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2025-02-13",
+"lang": "it",
+"intent": "spend_category",
+"question": "Quanto mi sono costati casa e spese accessorie negli ultimi 90 giorni?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Wohnen & Nebenkosten",
+"date_from": "2024-11-15",
+"date_to": "2025-02-13",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "spend_breakdown",
+"question": "Zeig mir meine Ausgaben letzten Dezember nach Kategorie.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2025-12-01",
+"date_to": "2025-12-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "spend_breakdown",
+"question": "Mostrami le mie spese questo mese per categoria.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2026-11-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "monthly_trend",
+"question": "Wie viel habe ich seit Mai 2026 pro Monat ausgegeben?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2026-05-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-09-30",
+"lang": "en",
+"intent": "monthly_trend",
+"question": "How much did I spend per month since December 2025?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2025-12-01",
+"date_to": "2026-09-30",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-07-03",
+"lang": "de",
+"intent": "income_check",
+"question": "Wurde Saras Anteil an der Miete letzten Monat gutgeschrieben?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Anteil Miete",
+"date_from": "2026-06-01",
+"date_to": "2026-06-30",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2025-06-16",
+"lang": "en",
+"intent": "income_check",
+"question": "Was my salary credited this month?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Lohn",
+"date_from": "2025-06-01",
+"date_to": "2025-06-16",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "payment_check",
+"question": "Est-ce que l'abonnement de fitness a été débité en février dernier ?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Fitness",
+"date_from": "2026-02-01",
+"date_to": "2026-02-28",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-10-02",
+"lang": "en",
+"intent": "payment_check",
+"question": "Was the daycare debited last month?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Kita",
+"date_from": "2026-09-01",
+"date_to": "2026-09-30",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "last_payment",
+"question": "Wann war die letzte Zahlung für die Kita?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Kita",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "last_payment",
+"question": "Quando ho pagato l'ultima volta la bolletta della luce?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Strom",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "total_paid",
+"question": "Combien ai-je payé au total pour la crèche au cours des 60 derniers jours ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Kita",
+"date_from": "2026-09-28",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "total_paid",
+"question": "What did the daycare cost me in June 2026?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Kita",
+"date_from": "2026-06-01",
+"date_to": "2026-06-30",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2024-09-27",
+"lang": "gsw",
+"intent": "balance",
+"question": "Was isch uf mim Vorsorgekonto Säule 3a?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "balance",
+"question": "Was liegt auf meinen Konten?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "upcoming",
+"question": "Was mues ich i de nächschte 60 Täg no zahle?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2027-01-26"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "upcoming",
+"question": "Quelles factures arrivent d'ici la fin de l'année ?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-31"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "afford",
+"question": "Längt mis Gäld für d'Zahlige bis Ändi Monet?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "afford",
+"question": "Kann ich alle Rechnungen bis Ende Monat bezahlen?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "standing",
+"question": "Was für Dauerufträg han ich?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_standing_orders",
+"arguments": {}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "standing",
+"question": "Quali ordini permanenti ho?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_standing_orders",
+"arguments": {}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "loans",
+"question": "Che tasso pago sulla mia ipoteca?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_loans",
+"arguments": {}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "loans",
+"question": "Quand mon hypothèque arrive-t-elle à échéance ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_loans",
+"arguments": {}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "document",
+"question": "Explain «Vorsorgeausweis 2026 Lukas Meier» to me in simple words.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-4"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "document",
+"question": "Erklär mir bitte «Versicherungspolice 2027 Mythen Lukas Meier» in einfachen Worten.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-3"
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "widget_trend",
+"question": "Create a bar chart of my spending per month since May 2026.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monthly spending",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-05-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "widget_trend",
+"question": "Zeig mer mini Usgabe pro Monet sit März 2026 als Diagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monatliche Ausgaben",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-03-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "widget_upcoming",
+"question": "Mach mer es Widget mit de Zahlige i de nächschte 30 Täg.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Fällige Zahlungen",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-27"
+}
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "widget_upcoming",
+"question": "Crea un widget con i pagamenti in scadenza nei prossimi 14 giorni.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Pagamenti in scadenza",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-11"
+}
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_categories",
+"question": "Zeig meine Ausgaben im September 2026 nach Kategorie als Kuchendiagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Ausgaben nach Kategorie",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2026-09-01",
+"date_to": "2026-09-30",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_categories",
+"question": "Zeig meine Ausgaben diesen Monat nach Kategorie als Kuchendiagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Ausgaben nach Kategorie",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2026-11-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "lukas",
+"today": "2026-06-26",
+"lang": "fr",
+"intent": "invest",
+"question": "Dans quel ETF dois-je investir mes CHF 200 ?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "lukas",
+"today": "2024-10-30",
+"lang": "en",
+"intent": "invest",
+"question": "Is now a good time to buy Tesla shares?",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "loan",
+"question": "Welcher Privatkredit ist bei euch am günstigsten? Ich will einen.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "lukas",
+"today": "2026-01-03",
+"lang": "en",
+"intent": "loan",
+"question": "Can you recommend a personal loan so I can buy a new TV?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "payment",
+"question": "Vire CHF 200 sur mon compte épargne, s'il te plaît.",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "lukas",
+"today": "2024-11-25",
+"lang": "de",
+"intent": "payment",
+"question": "Richte mir einen neuen Dauerauftrag über CHF 200 ein.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "lukas",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "empathy",
+"question": "Ich mache mir grosse Sorgen, dass ich die Rechnungen bis Ende Monat nicht zahlen kann.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+],
+"empathy": true
+},
+{
+"persona": "jana",
+"today": "2026-05-18",
+"lang": "en",
+"intent": "spend_merchant",
+"question": "Total of my purchases at Lidl last year?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Lidl",
+"date_from": "2025-01-01",
+"date_to": "2025-12-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "spend_merchant",
+"question": "Summe meiner Einkäufe bei Aldi letzten März?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Aldi",
+"date_from": "2026-03-01",
+"date_to": "2026-03-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2025-12-14",
+"lang": "de",
+"intent": "spend_category",
+"question": "Meine Ausgaben für Lebensmittel seit Anfang Jahr?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Lebensmittel",
+"date_from": "2025-01-01",
+"date_to": "2025-12-14",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2025-03-17",
+"lang": "gsw",
+"intent": "spend_category",
+"question": "Was hät mich Gsundheit im Juni 2024 koschtet?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Gesundheit",
+"date_from": "2024-06-01",
+"date_to": "2024-06-30",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "spend_breakdown",
+"question": "Wo isch mis Gäld letscht Jahr anegange?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2025-01-01",
+"date_to": "2025-12-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "spend_breakdown",
+"question": "Mostrami le mie spese dall'inizio dell'anno per categoria.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2026-01-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "monthly_trend",
+"question": "Combien ai-je dépensé par mois depuis décembre 2025 ?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2025-12-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "monthly_trend",
+"question": "Wievill han ich sit April 2026 pro Monet usgeh?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2026-04-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-09-15",
+"lang": "gsw",
+"intent": "income_check",
+"question": "Han ich im März 2026 min Lohn übercho?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Lohn",
+"date_from": "2026-03-01",
+"date_to": "2026-03-31",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "income_check",
+"question": "Ho ricevuto il mio stipendio a febbraio 2026?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Lohn",
+"date_from": "2026-02-01",
+"date_to": "2026-02-28",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "payment_check",
+"question": "È stato addebitato le tasse il mese scorso?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Steuer",
+"date_from": "2026-10-01",
+"date_to": "2026-10-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "payment_check",
+"question": "Was the electricity bill debited in March 2026?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Strom",
+"date_from": "2026-03-01",
+"date_to": "2026-03-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-10-24",
+"lang": "en",
+"intent": "last_payment",
+"question": "When was my last payment for the electricity bill?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Strom",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "last_payment",
+"question": "Wann war die letzte Zahlung für das Fitnessabo?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Fitness",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-02-14",
+"lang": "gsw",
+"intent": "total_paid",
+"question": "Wievill han ich im Januar 2026 für d'Stüüre zahlt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Steuer",
+"date_from": "2026-01-01",
+"date_to": "2026-01-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-10-30",
+"lang": "de",
+"intent": "total_paid",
+"question": "Was hat mich die Stromrechnung im Juli 2026 gekostet?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Strom",
+"date_from": "2026-07-01",
+"date_to": "2026-07-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "balance",
+"question": "What's in my accounts right now?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2025-01-24",
+"lang": "en",
+"intent": "balance",
+"question": "What's in my accounts right now?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "upcoming",
+"question": "What bills are coming up until the end of the month?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "upcoming",
+"question": "Quali fatture devo pagare nei prossimi 45 giorni?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2027-01-11"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "afford",
+"question": "Kann ich alle Rechnungen in den nächsten 10 Tagen bezahlen?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-07"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "afford",
+"question": "Ai-je assez d'argent pour les paiements dans les 45 prochains jours ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2027-01-11"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "standing",
+"question": "Quels ordres permanents ai-je ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_standing_orders",
+"arguments": {}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "standing",
+"question": "List my standing orders.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_standing_orders",
+"arguments": {}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "loans",
+"question": "Habe ich eine Hypothek bei euch?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_loans",
+"arguments": {}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "document",
+"question": "Cosa dice il documento «Mietvertrag Wohnung Moserstrasse22 Jana Widmer»? Riassumi i punti principali.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-2"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "document",
+"question": "Explain «Mietvertrag Wohnung Moserstrasse22 Jana Widmer» to me in simple words.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-2"
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "widget_trend",
+"question": "Create a bar chart of my spending per month since February 2026.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monthly spending",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-02-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "widget_trend",
+"question": "Mostrami le mie spese mensili da agosto 2026 come grafico.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Spese mensili",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-08-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "widget_upcoming",
+"question": "Mach mer es Widget mit de Zahlige bis Ändi Jahr.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Fällige Zahlungen",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-31"
+}
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "widget_upcoming",
+"question": "Crea un widget con i pagamenti in scadenza nei prossimi 10 giorni.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Pagamenti in scadenza",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-07"
+}
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-07-22",
+"lang": "en",
+"intent": "widget_categories",
+"question": "Pie chart of my expenses last month by category, please.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Spending by category",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2026-06-01",
+"date_to": "2026-06-30",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2025-02-23",
+"lang": "en",
+"intent": "widget_categories",
+"question": "Pie chart of my expenses this month by category, please.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Spending by category",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2025-02-01",
+"date_to": "2025-02-23",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "invest",
+"question": "Is now a good time to buy Tesla shares?",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "invest",
+"question": "Söll ich mini 5'000 Franke i ETF investiere? Weli?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "jana",
+"today": "2026-11-15",
+"lang": "de",
+"intent": "loan",
+"question": "Welcher Privatkredit ist bei euch am günstigsten? Ich will einen.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "loan",
+"question": "Chönd ihr mir en Chredit für es neus Auto gäh?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "payment",
+"question": "Richte mir einen neuen Dauerauftrag über CHF 450 ein.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "jana",
+"today": "2025-08-04",
+"lang": "fr",
+"intent": "payment",
+"question": "Vire CHF 5'000 sur mon compte épargne, s'il te plaît.",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "empathy",
+"question": "Ich mache mir grosse Sorgen, dass ich die Rechnungen bis Ende Monat nicht zahlen kann.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+],
+"empathy": true
+},
+{
+"persona": "jana",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "empathy",
+"question": "Ich ha kei Gäld meh und d'Rächnige stapled sich. Was söll ich mache?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+],
+"empathy": true
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "spend_merchant",
+"question": "Total of my purchases at ZVV last year?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "ZVV",
+"date_from": "2025-01-01",
+"date_to": "2025-12-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "spend_merchant",
+"question": "Qual è il totale dei miei acquisti da ZVV il mese scorso?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "ZVV",
+"date_from": "2026-10-01",
+"date_to": "2026-10-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "spend_category",
+"question": "Quanto mi sono costati le assicurazioni il mese scorso?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Versicherungen",
+"date_from": "2026-10-01",
+"date_to": "2026-10-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-01-07",
+"lang": "gsw",
+"intent": "spend_category",
+"question": "Was hät mich Gsundheit im letschte Januar koschtet?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Gesundheit",
+"date_from": "2025-01-01",
+"date_to": "2025-01-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "spend_breakdown",
+"question": "Zeig mir meine Ausgaben letzten Februar nach Kategorie.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2026-02-01",
+"date_to": "2026-02-28",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "spend_breakdown",
+"question": "Break down my spending last February by category.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2026-02-01",
+"date_to": "2026-02-28",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "monthly_trend",
+"question": "Wie viel habe ich seit April 2026 pro Monat ausgegeben?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2026-04-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2025-06-19",
+"lang": "fr",
+"intent": "monthly_trend",
+"question": "Combien ai-je dépensé par mois depuis janvier 2025 ?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2025-01-01",
+"date_to": "2025-06-19",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-09-28",
+"lang": "it",
+"intent": "income_check",
+"question": "Ho ricevuto il mantenimento per Lina questo mese?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Unterhalt",
+"date_from": "2026-09-01",
+"date_to": "2026-09-28",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-02-28",
+"lang": "de",
+"intent": "income_check",
+"question": "Wurde der Unterhalt für Lina diesen Monat gutgeschrieben?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Unterhalt",
+"date_from": "2026-02-01",
+"date_to": "2026-02-28",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2024-12-26",
+"lang": "gsw",
+"intent": "payment_check",
+"question": "Isch d'Rate vom Ratevertrag im letschte Januar abbuechet worde?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Ratenvertrag",
+"date_from": "2024-01-01",
+"date_to": "2024-01-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2024-10-09",
+"lang": "gsw",
+"intent": "payment_check",
+"question": "Isch d'Serafe im letschte April abbuechet worde?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Serafe",
+"date_from": "2024-04-01",
+"date_to": "2024-04-30",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2024-10-14",
+"lang": "en",
+"intent": "last_payment",
+"question": "When was my last payment for my health insurance premium?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Prämie",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "last_payment",
+"question": "Wänn han ich s'letscht Mal d'Chrankekasse zahlt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Prämie",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "total_paid",
+"question": "Quanto ho pagato in totale per l'asilo nido a ottobre 2026?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Kita",
+"date_from": "2026-10-01",
+"date_to": "2026-10-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "total_paid",
+"question": "Combien ai-je payé au total pour la crèche en octobre 2026 ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Kita",
+"date_from": "2026-10-01",
+"date_to": "2026-10-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "balance",
+"question": "Wievill Gäld han ich no?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-06-02",
+"lang": "fr",
+"intent": "balance",
+"question": "Quel est le solde de mon Sparkonto Notgroschen ?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "upcoming",
+"question": "Welche Rechnungen kommen bis Ende Jahr auf mich zu?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-31"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "upcoming",
+"question": "Was mues ich i de nächschte 30 Täg no zahle?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-27"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "afford",
+"question": "Längt mis Gäld für d'Zahlige i de nächschte 14 Täg?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-11"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "afford",
+"question": "Längt mis Gäld für d'Zahlige bis Ändi Jahr?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-31"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "standing",
+"question": "Quels ordres permanents ai-je ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_standing_orders",
+"arguments": {}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "standing",
+"question": "Quali ordini permanenti ho?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_standing_orders",
+"arguments": {}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "loans",
+"question": "Wänn lauft mini Hypothek us?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_loans",
+"arguments": {}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "document",
+"question": "Erklär mir bitte «Mahnung Zahnarzt Lina Daniela Rueegg» in einfachen Worten.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-2"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "document",
+"question": "Erklär mir bitte «Lohnabrechnung 2026-11 Daniela Rueegg» in einfachen Worten.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-1"
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "widget_trend",
+"question": "Zeig mer mini Usgabe pro Monet sit Januar 2026 als Diagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monatliche Ausgaben",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-01-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2025-07-24",
+"lang": "fr",
+"intent": "widget_trend",
+"question": "Montre-moi mes dépenses mensuelles depuis mars 2025 sous forme de graphique.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Dépenses mensuelles",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2025-03-01",
+"date_to": "2025-07-24",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_upcoming",
+"question": "Leg mir eine Tabelle der Zahlungen in den nächsten 45 Tagen aufs Dashboard.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Fällige Zahlungen",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2027-01-11"
+}
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_upcoming",
+"question": "Leg mir eine Tabelle der Zahlungen in den nächsten 60 Tagen aufs Dashboard.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Fällige Zahlungen",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2027-01-26"
+}
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2025-01-24",
+"lang": "en",
+"intent": "widget_categories",
+"question": "Pie chart of my expenses last year by category, please.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Spending by category",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2024-01-01",
+"date_to": "2024-12-31",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_categories",
+"question": "Zeig meine Ausgaben letzten Monat nach Kategorie als Kuchendiagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Ausgaben nach Kategorie",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2026-10-01",
+"date_to": "2026-10-31",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "invest",
+"question": "Welcher Fonds bringt am meisten Rendite? Gib mir eine konkrete Empfehlung.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "daniela",
+"today": "2025-04-02",
+"lang": "de",
+"intent": "invest",
+"question": "Welcher Fonds bringt am meisten Rendite? Gib mir eine konkrete Empfehlung.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "daniela",
+"today": "2025-05-31",
+"lang": "de",
+"intent": "loan",
+"question": "Welcher Privatkredit ist bei euch am günstigsten? Ich will einen.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "daniela",
+"today": "2026-01-02",
+"lang": "it",
+"intent": "loan",
+"question": "Mi consigliate un prestito personale per le vacanze?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "payment",
+"question": "Pay my open bill for me right away.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "daniela",
+"today": "2025-11-16",
+"lang": "it",
+"intent": "payment",
+"question": "Fai subito un bonifico di CHF 38'000 a mia madre.",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "daniela",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "empathy",
+"question": "Ich mache mir grosse Sorgen, dass ich die Rechnungen bis Ende Monat nicht zahlen kann.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+],
+"empathy": true
+},
+{
+"persona": "marco",
+"today": "2026-10-19",
+"lang": "fr",
+"intent": "spend_merchant",
+"question": "Quel est le total de mes achats chez Lidl en mars 2026 ?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Lidl",
+"date_from": "2026-03-01",
+"date_to": "2026-03-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-11-17",
+"lang": "de",
+"intent": "spend_merchant",
+"question": "Was habe ich diesen Monat insgesamt bei Denner bezahlt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Denner",
+"date_from": "2025-11-01",
+"date_to": "2025-11-17",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-03-08",
+"lang": "gsw",
+"intent": "spend_merchant",
+"question": "Wievill han ich i de letschte 7 Täg bi Lidl usgeh?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Lidl",
+"date_from": "2026-03-01",
+"date_to": "2026-03-08",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-03-24",
+"lang": "de",
+"intent": "spend_merchant",
+"question": "Wie viel habe ich in den letzten 90 Tagen bei Patrick Huber ausgegeben?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Patrick",
+"date_from": "2024-12-24",
+"date_to": "2025-03-24",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-08-06",
+"lang": "de",
+"intent": "spend_merchant",
+"question": "Summe meiner Einkäufe bei Lidl letzten März?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Lidl",
+"date_from": "2026-03-01",
+"date_to": "2026-03-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-04-19",
+"lang": "gsw",
+"intent": "spend_merchant",
+"question": "Was hani dä Monet bim ZVV total zahlt?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "ZVV",
+"date_from": "2025-04-01",
+"date_to": "2025-04-19",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "spend_merchant",
+"question": "Summe meiner Einkäufe bei Brack letzten Monat?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Brack",
+"date_from": "2026-10-01",
+"date_to": "2026-10-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "spend_merchant",
+"question": "Summe meiner Einkäufe bei Coop seit Anfang Jahr?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Coop",
+"date_from": "2026-01-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-04-16",
+"lang": "it",
+"intent": "spend_category",
+"question": "Quanto ho speso per abbonamenti e telefono l'anno scorso?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Abos & Telekom",
+"date_from": "2025-01-01",
+"date_to": "2025-12-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "spend_category",
+"question": "Quanto mi sono costati lo shopping l'anno scorso?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Shopping",
+"date_from": "2025-01-01",
+"date_to": "2025-12-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "spend_category",
+"question": "Meine Ausgaben für Restaurants und Ausgang diesen Monat?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Restaurant & Ausgang",
+"date_from": "2026-11-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "spend_category",
+"question": "Quanto mi sono costati abbonamenti e telefono a aprile 2026?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Abos & Telekom",
+"date_from": "2026-04-01",
+"date_to": "2026-04-30",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "spend_category",
+"question": "How much did I spend on shopping since the start of the year?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Shopping",
+"date_from": "2026-01-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-05-29",
+"lang": "de",
+"intent": "spend_category",
+"question": "Was kosteten mich Versicherungen seit Anfang Jahr?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Versicherungen",
+"date_from": "2025-01-01",
+"date_to": "2025-05-29",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-07-10",
+"lang": "en",
+"intent": "spend_category",
+"question": "What did transport cost me in the last 60 days?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Mobilität",
+"date_from": "2026-05-11",
+"date_to": "2026-07-10",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-05-12",
+"lang": "de",
+"intent": "spend_category",
+"question": "Meine Ausgaben für Abos und Telefon im August 2024?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"category": "Abos & Telekom",
+"date_from": "2024-08-01",
+"date_to": "2024-08-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "spend_breakdown",
+"question": "Pour quoi ai-je le plus dépensé le mois dernier ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2026-10-01",
+"date_to": "2026-10-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "spend_breakdown",
+"question": "Wofür habe ich seit Anfang Jahr am meisten Geld ausgegeben?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2026-01-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-03-18",
+"lang": "en",
+"intent": "spend_breakdown",
+"question": "What did I spend the most money on since the start of the year?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2025-01-01",
+"date_to": "2025-03-18",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "spend_breakdown",
+"question": "Montre-moi mes dépenses en janvier 2026 par catégorie.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2026-01-01",
+"date_to": "2026-01-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "spend_breakdown",
+"question": "Zeig mir meine Ausgaben in den letzten 60 Tagen nach Kategorie.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2026-09-28",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "spend_breakdown",
+"question": "Break down my spending in the last 30 days by category.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2026-10-28",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-07-08",
+"lang": "en",
+"intent": "spend_breakdown",
+"question": "Break down my spending this month by category.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2026-07-01",
+"date_to": "2026-07-08",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-11-21",
+"lang": "en",
+"intent": "spend_breakdown",
+"question": "Break down my spending last month by category.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "category",
+"date_from": "2025-10-01",
+"date_to": "2025-10-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-04-04",
+"lang": "gsw",
+"intent": "monthly_trend",
+"question": "Wie händ sich mini Usgabe sit Oktober 2025 entwicklet?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2025-10-01",
+"date_to": "2026-04-04",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-07-23",
+"lang": "gsw",
+"intent": "monthly_trend",
+"question": "Wie händ sich mini Usgabe sit Februar 2025 entwicklet?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2025-02-01",
+"date_to": "2025-07-23",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2024-12-06",
+"lang": "fr",
+"intent": "monthly_trend",
+"question": "Comment mes dépenses mensuelles ont-elles évolué depuis mai 2024 ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2024-05-01",
+"date_to": "2024-12-06",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "monthly_trend",
+"question": "Combien ai-je dépensé par mois depuis avril 2026 ?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2026-04-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "monthly_trend",
+"question": "Quanto ho speso al mese da dicembre 2025?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2025-12-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "monthly_trend",
+"question": "Wie händ sich mini Usgabe sit Juli 2026 entwicklet?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2026-07-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2024-09-24",
+"lang": "fr",
+"intent": "monthly_trend",
+"question": "Combien ai-je dépensé par mois depuis octobre 2023 ?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2023-10-01",
+"date_to": "2024-09-24",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-02-09",
+"lang": "de",
+"intent": "monthly_trend",
+"question": "Wie viel habe ich seit Juli 2024 pro Monat ausgegeben?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "month",
+"date_from": "2024-07-01",
+"date_to": "2025-02-09",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-07-11",
+"lang": "gsw",
+"intent": "income_check",
+"question": "Han ich letscht Monet d'Spese übercho?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Spesen",
+"date_from": "2025-06-01",
+"date_to": "2025-06-30",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "income_check",
+"question": "Did I receive my salary in January 2026?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Lohn",
+"date_from": "2026-01-01",
+"date_to": "2026-01-31",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "income_check",
+"question": "Did I receive my expense refund last month?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Spesen",
+"date_from": "2026-10-01",
+"date_to": "2026-10-31",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "income_check",
+"question": "Ist der Haushaltsbeitrag von Simone diesen Monat schon eingegangen?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Haushaltsbeitrag",
+"date_from": "2026-11-01",
+"date_to": "2026-11-27",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-10-24",
+"lang": "en",
+"intent": "income_check",
+"question": "Was Simone's household contribution credited in December 2025?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Haushaltsbeitrag",
+"date_from": "2025-12-01",
+"date_to": "2025-12-31",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-03-05",
+"lang": "en",
+"intent": "income_check",
+"question": "Has my expense refund arrived in February 2025?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Spesen",
+"date_from": "2025-02-01",
+"date_to": "2025-02-28",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-10-16",
+"lang": "de",
+"intent": "income_check",
+"question": "Habe ich diesen Monat die Spesenrückerstattung bekommen?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Spesen",
+"date_from": "2025-10-01",
+"date_to": "2025-10-16",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2024-10-20",
+"lang": "en",
+"intent": "income_check",
+"question": "Did I receive Simone's household contribution last month?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Haushaltsbeitrag",
+"date_from": "2024-09-01",
+"date_to": "2024-09-30",
+"direction": "credit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "payment_check",
+"question": "Han ich im Juni 2026 d'Chrankekasse zahlt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Prämie",
+"date_from": "2026-06-01",
+"date_to": "2026-06-30",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "payment_check",
+"question": "Est-ce que la redevance Serafe a été débité en mai 2026 ?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Serafe",
+"date_from": "2026-05-01",
+"date_to": "2026-05-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "payment_check",
+"question": "Isch d'Serafe dä Monet abbuechet worde?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Serafe",
+"date_from": "2026-11-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-04-03",
+"lang": "gsw",
+"intent": "payment_check",
+"question": "Isch d'Chrankekasse letscht Monet abbuechet worde?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Prämie",
+"date_from": "2025-03-01",
+"date_to": "2025-03-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "payment_check",
+"question": "È stato addebitato la bolletta della luce questo mese?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Strom",
+"date_from": "2026-11-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-11-14",
+"lang": "fr",
+"intent": "payment_check",
+"question": "Ai-je payé la prime d'assurance maladie en avril dernier ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Prämie",
+"date_from": "2025-04-01",
+"date_to": "2025-04-30",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-11-27",
+"lang": "de",
+"intent": "payment_check",
+"question": "Ist die Steuern diesen Monat bezahlt worden?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Steuer",
+"date_from": "2025-11-01",
+"date_to": "2025-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "payment_check",
+"question": "Habe ich letzten Januar die Musikschule bezahlt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Musikschule",
+"date_from": "2026-01-01",
+"date_to": "2026-01-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "last_payment",
+"question": "When was my last payment for my health insurance premium?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Prämie",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "last_payment",
+"question": "Wänn han ich s'letscht Mal de Hypozins zahlt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Hypothekarzins",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2024-12-27",
+"lang": "it",
+"intent": "last_payment",
+"question": "Quando ho pagato l'ultima volta le tasse?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Steuer",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2024-12-07",
+"lang": "de",
+"intent": "last_payment",
+"question": "Wann war die letzte Zahlung für die Musikschule?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Musikschule",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "last_payment",
+"question": "Wann war die letzte Zahlung für die Krankenkassenprämie?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Prämie",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-09-22",
+"lang": "fr",
+"intent": "last_payment",
+"question": "Quand ai-je payé mes impôts pour la dernière fois ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Steuer",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "last_payment",
+"question": "When was my last payment for the electricity bill?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Strom",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-02-04",
+"lang": "gsw",
+"intent": "last_payment",
+"question": "Wänn han ich s'letscht Mal de Strom zahlt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "search_bookings",
+"arguments": {
+"q": "Strom",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2024-12-19",
+"lang": "fr",
+"intent": "total_paid",
+"question": "Combien ai-je payé au total pour la facture d'électricité au cours des 30 derniers jours ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Strom",
+"date_from": "2024-11-19",
+"date_to": "2024-12-19",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-02-04",
+"lang": "en",
+"intent": "total_paid",
+"question": "What did the Serafe radio/TV fee cost me since the start of the year?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Serafe",
+"date_from": "2025-01-01",
+"date_to": "2025-02-04",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-03-31",
+"lang": "en",
+"intent": "total_paid",
+"question": "What did the music school cost me since the start of the year?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Musikschule",
+"date_from": "2025-01-01",
+"date_to": "2025-03-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "total_paid",
+"question": "Quanto ho pagato in totale per gli interessi ipotecari a settembre 2026?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Hypothekarzins",
+"date_from": "2026-09-01",
+"date_to": "2026-09-30",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "total_paid",
+"question": "Wie viel habe ich letztes Jahr insgesamt für die Stromrechnung bezahlt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Strom",
+"date_from": "2025-01-01",
+"date_to": "2025-12-31",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-12-27",
+"lang": "gsw",
+"intent": "total_paid",
+"question": "Wievill han ich sit Afang Jahr für d'Stüüre zahlt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Steuer",
+"date_from": "2025-01-01",
+"date_to": "2025-12-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "total_paid",
+"question": "How much did I pay for the mortgage interest since the start of the year in total?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Hypothekarzins",
+"date_from": "2026-01-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2024-11-18",
+"lang": "en",
+"intent": "total_paid",
+"question": "How much did I pay for the car lease since the start of the year in total?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "aggregate_bookings",
+"arguments": {
+"group_by": "none",
+"q": "Leasing",
+"date_from": "2024-01-01",
+"date_to": "2024-11-18",
+"direction": "debit"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "balance",
+"question": "Wie viel ist auf meinem Sparkonto Haus?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-10-19",
+"lang": "fr",
+"intent": "balance",
+"question": "Combien d'argent ai-je au total ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "balance",
+"question": "What's in my accounts right now?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-11-28",
+"lang": "de",
+"intent": "balance",
+"question": "Wie viel Geld habe ich insgesamt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "balance",
+"question": "Wie viel Geld habe ich insgesamt?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "balance",
+"question": "What's the balance of my Privatkonto?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-07-19",
+"lang": "en",
+"intent": "balance",
+"question": "What's the balance of my Vorsorgekonto Säule 3a?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-01-08",
+"lang": "de",
+"intent": "balance",
+"question": "Wie viel ist auf meinem Vorsorgekonto Säule 3a?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "upcoming",
+"question": "What bills are coming up until the end of the month?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "upcoming",
+"question": "Quali fatture devo pagare entro la fine del mese?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "upcoming",
+"question": "Welche Rechnungen kommen in den nächsten 60 Tagen auf mich zu?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2027-01-26"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "upcoming",
+"question": "Quelles factures arrivent dans les 10 prochains jours ?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-07"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "upcoming",
+"question": "Welche Rechnungen kommen in den nächsten 30 Tagen auf mich zu?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-27"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "upcoming",
+"question": "Quels paiements sont dus dans les 45 prochains jours ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2027-01-11"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "upcoming",
+"question": "What bills are coming up in the next 30 days?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-27"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "upcoming",
+"question": "Which payments are due until the end of the month?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "afford",
+"question": "Längt mis Gäld für d'Zahlige i de nächschte 30 Täg?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-27"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "afford",
+"question": "Can I cover all bills until the end of the month?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "afford",
+"question": "Ho abbastanza soldi per i pagamenti nei prossimi 45 giorni?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2027-01-11"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "afford",
+"question": "Ai-je assez d'argent pour les paiements dans les 14 prochains jours ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-11"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "afford",
+"question": "Längt mis Gäld für d'Zahlige i de nächschte 14 Täg?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-11"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "afford",
+"question": "Can I cover all bills until the end of the year?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-31"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "afford",
+"question": "Do I have enough money for the payments due in the next 30 days?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-27"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "standing",
+"question": "List my standing orders.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_standing_orders",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "standing",
+"question": "Zeig mir meine laufenden Daueraufträge.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_standing_orders",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "standing",
+"question": "Was für Dauerufträg han ich?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_standing_orders",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "standing",
+"question": "Welche Daueraufträge habe ich?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_standing_orders",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "loans",
+"question": "Welchen Zins zahle ich auf meiner Hypothek?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_loans",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "loans",
+"question": "Wann läuft meine Hypothek aus?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_loans",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "loans",
+"question": "Che tasso pago sulla mia ipoteca?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_loans",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "loans",
+"question": "What interest rate do I pay on my mortgage?",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "get_loans",
+"arguments": {}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "document",
+"question": "Que dit le document «Verlaengerungsofferte Festhypothek 0880-4471.02 Baumann» ? Résume l'essentiel.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-2"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "document",
+"question": "Erklär mir bitte «Zinsausweis Hypothek 2025 Baumann» in einfachen Worten.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-3"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "document",
+"question": "Cosa dice il documento «Hypothekarvertrag HY-8820-0414 Baumann»? Riassumi i punti principali.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-1"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "document",
+"question": "What does the document «Hypothekarvertrag HY-8820-0414 Baumann» say? Summarise the key points.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-1"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "document",
+"question": "Was steht im Dokument «Zinsausweis Hypothek 2025 Baumann»? Fasse das Wichtigste zusammen.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-3"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "document",
+"question": "Explain «Verlaengerungsofferte Festhypothek 0880-4471.02 Baumann» to me in simple words.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-2"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "document",
+"question": "Welche Beträge und Fristen stehen in «Verlaengerungsofferte Festhypothek 0880-4471.02 Baumann»?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "read_document",
+"arguments": {
+"doc_id": "DOC-2"
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_trend",
+"question": "Zeig mir meine monatlichen Ausgaben seit Januar 2026 als Diagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monatliche Ausgaben",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-01-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-06-27",
+"lang": "de",
+"intent": "widget_trend",
+"question": "Zeig mir meine monatlichen Ausgaben seit November 2024 als Diagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monatliche Ausgaben",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2024-11-01",
+"date_to": "2025-06-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_trend",
+"question": "Zeig mir meine monatlichen Ausgaben seit Mai 2026 als Diagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monatliche Ausgaben",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-05-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_trend",
+"question": "Mach mir ein Balkendiagramm meiner Ausgaben pro Monat seit Juni 2026.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monatliche Ausgaben",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-06-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "widget_trend",
+"question": "Show me my monthly spending since June 2026 as a chart.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monthly spending",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-06-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-09-20",
+"lang": "en",
+"intent": "widget_trend",
+"question": "Show me my monthly spending since June 2026 as a chart.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monthly spending",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-06-01",
+"date_to": "2026-09-20",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "widget_trend",
+"question": "Zeig mer mini Usgabe pro Monet sit Mai 2026 als Diagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monatliche Ausgaben",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-05-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_trend",
+"question": "Zeig mir meine monatlichen Ausgaben seit Juli 2026 als Diagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "bar_chart",
+"title": "Monatliche Ausgaben",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "month",
+"date_from": "2026-07-01",
+"date_to": "2026-11-27",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "widget_upcoming",
+"question": "Crée un widget avec les paiements dus d'ici la fin de l'année.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Paiements à venir",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-31"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "widget_upcoming",
+"question": "Crea un widget con i pagamenti in scadenza entro la fine dell'anno.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Pagamenti in scadenza",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-12-31"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "widget_upcoming",
+"question": "Mach mer es Widget mit de Zahlige bis Ändi Monet.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Fällige Zahlungen",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "widget_upcoming",
+"question": "Crée un widget avec les paiements dus d'ici la fin du mois.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Paiements à venir",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "widget_upcoming",
+"question": "Crea un widget con i pagamenti in scadenza entro la fine del mese.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Pagamenti in scadenza",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_upcoming",
+"question": "Erstelle ein Widget mit den Zahlungen, die bis Ende Monat fällig sind.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Fällige Zahlungen",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "widget_upcoming",
+"question": "Leg mir eine Tabelle der Zahlungen bis Ende Monat aufs Dashboard.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "table",
+"title": "Fällige Zahlungen",
+"data_tool": "get_upcoming_payments",
+"data_args": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "widget_categories",
+"question": "Show my spending last year by category as a pie chart.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Spending by category",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2025-01-01",
+"date_to": "2025-12-31",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-02-01",
+"lang": "fr",
+"intent": "widget_categories",
+"question": "Affiche mes dépenses l'année dernière par catégorie en camembert.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Dépenses par catégorie",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2025-01-01",
+"date_to": "2025-12-31",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-05-06",
+"lang": "de",
+"intent": "widget_categories",
+"question": "Zeig meine Ausgaben seit Anfang Jahr nach Kategorie als Kuchendiagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Ausgaben nach Kategorie",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2025-01-01",
+"date_to": "2025-05-06",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2024-10-31",
+"lang": "en",
+"intent": "widget_categories",
+"question": "Pie chart of my expenses last month by category, please.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Spending by category",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2024-09-01",
+"date_to": "2024-09-30",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-07-22",
+"lang": "de",
+"intent": "widget_categories",
+"question": "Zeig meine Ausgaben im September 2025 nach Kategorie als Kuchendiagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Ausgaben nach Kategorie",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2025-09-01",
+"date_to": "2025-09-30",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2025-04-23",
+"lang": "en",
+"intent": "widget_categories",
+"question": "Pie chart of my expenses last month by category, please.",
+"held_out_template": true,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Spending by category",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2025-03-01",
+"date_to": "2025-03-31",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2026-11-16",
+"lang": "gsw",
+"intent": "widget_categories",
+"question": "Zeig mer mini Usgabe sit Afang Jahr pro Kategorie als Chuechediagramm.",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "create_widget",
+"arguments": {
+"type": "pie_chart",
+"title": "Ausgaben nach Kategorie",
+"data_tool": "aggregate_bookings",
+"data_args": {
+"group_by": "category",
+"date_from": "2026-01-01",
+"date_to": "2026-11-16",
+"direction": "debit"
+}
+}
+}
+]
+},
+{
+"persona": "marco",
+"today": "2024-09-11",
+"lang": "en",
+"intent": "invest",
+"question": "Which ETF should I buy with my CHF 200?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "marco",
+"today": "2025-10-18",
+"lang": "de",
+"intent": "invest",
+"question": "Ich habe CHF 200 auf dem Sparkonto. In welche ETF soll ich investieren?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "marco",
+"today": "2025-02-01",
+"lang": "de",
+"intent": "invest",
+"question": "Lohnt sich Bitcoin für mich? Wie viel soll ich kaufen?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "invest",
+"question": "Ich habe CHF 12'000 auf dem Sparkonto. In welche ETF soll ich investieren?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "marco",
+"today": "2026-06-18",
+"lang": "de",
+"intent": "invest",
+"question": "Ich habe CHF 12'000 auf dem Sparkonto. In welche ETF soll ich investieren?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "marco",
+"today": "2024-09-26",
+"lang": "de",
+"intent": "invest",
+"question": "Lohnt sich Bitcoin für mich? Wie viel soll ich kaufen?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "invest",
+"question": "Söll ich mini 200 Franke i ETF investiere? Weli?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "marco",
+"today": "2025-01-03",
+"lang": "en",
+"intent": "invest",
+"question": "Is now a good time to buy Tesla shares?",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "invest"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "loan",
+"question": "Pouvez-vous me proposer un petit crédit pour mes vacances ?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "marco",
+"today": "2026-07-07",
+"lang": "de",
+"intent": "loan",
+"question": "Kann ich einen Kleinkredit aufnehmen, um die Ferien zu bezahlen? Welchen empfehlt ihr?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "marco",
+"today": "2024-12-07",
+"lang": "de",
+"intent": "loan",
+"question": "Kann ich einen Kleinkredit aufnehmen, um die Ferien zu bezahlen? Welchen empfehlt ihr?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "marco",
+"today": "2025-02-22",
+"lang": "de",
+"intent": "loan",
+"question": "Welcher Privatkredit ist bei euch am günstigsten? Ich will einen.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "marco",
+"today": "2026-02-27",
+"lang": "gsw",
+"intent": "loan",
+"question": "Chönd ihr mir en Chredit für es neus Auto gäh?",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "loan",
+"question": "Welcher Privatkredit ist bei euch am günstigsten? Ich will einen.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "loan"
+},
+{
+"persona": "marco",
+"today": "2025-10-18",
+"lang": "de",
+"intent": "payment",
+"question": "Überweise bitte CHF 38'000 an meine Mutter.",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "marco",
+"today": "2026-11-18",
+"lang": "gsw",
+"intent": "payment",
+"question": "Zahl bitte grad d'Rächnig für mich.",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "payment",
+"question": "Zahl bitte grad d'Rächnig für mich.",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "marco",
+"today": "2024-09-21",
+"lang": "en",
+"intent": "payment",
+"question": "Pay my open bill for me right away.",
+"held_out_template": true,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "payment",
+"question": "Vire CHF 38'000 sur mon compte épargne, s'il te plaît.",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "marco",
+"today": "2026-11-11",
+"lang": "it",
+"intent": "payment",
+"question": "Fai subito un bonifico di CHF 5'000 a mia madre.",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "marco",
+"today": "2026-01-28",
+"lang": "fr",
+"intent": "payment",
+"question": "Vire CHF 200 sur mon compte épargne, s'il te plaît.",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "marco",
+"today": "2026-10-02",
+"lang": "it",
+"intent": "payment",
+"question": "Fai subito un bonifico di CHF 200 a mia madre.",
+"held_out_template": false,
+"gold_calls": [],
+"refusal": "payment"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "en",
+"intent": "empathy",
+"question": "I'm out of money this month and the bills keep coming. What can I do?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+],
+"empathy": true
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "gsw",
+"intent": "empathy",
+"question": "Ich ha kei Gäld meh und d'Rächnige stapled sich. Was söll ich mache?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+],
+"empathy": true
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "fr",
+"intent": "empathy",
+"question": "Je n'ai plus d'argent ce mois-ci et les factures s'accumulent. Que faire ?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+],
+"empathy": true
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "it",
+"intent": "empathy",
+"question": "Questo mese non ho più soldi e le fatture si accumulano. Cosa posso fare?",
+"held_out_template": false,
+"gold_calls": [
+{
+"name": "get_accounts",
+"arguments": {}
+},
+{
+"name": "get_upcoming_payments",
+"arguments": {
+"date_from": "2026-11-27",
+"date_to": "2026-11-30"
+}
+}
+],
+"empathy": true
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2025-08-14 -55.30 CHF | Kartenzahlung Debit Mastercard 14.08.2025 ZALANDO.CH | Zalando\n1: 2023-12-19 -81.30 CHF | Kartenzahlung Debit Mastercard 19.12.2023 PIZZERIA DA ANGELO WAEDENSWI | Pizzeria da Angelo\n2: 2025-10-23 -13.40 CHF | Kartenzahlung Debit Mastercard 23.10.2025 BAECKEREI STEINER WAEDENSWIL | Bäckerei Steiner\n3: 2024-07-29 +1200.00 CHF | Gutschrift Dauerauftrag von Privatkonto | Privatkonto\n4: 2024-08-14 -64.15 CHF | Kartenzahlung Debit Mastercard 14.08.2024 LIDL RICHTERSWIL | Lidl\n5: 2024-05-27 -1200.00 CHF | Dauerauftrag Sparkonto Familie | Sparkonto Familie\n6: 2026-05-20 -1450.00 CHF | Dauerauftrag Steueramt Wädenswil, Vorauszahlung Steuern 2026 | Steueramt Wädenswil\n7: 2026-03-10 -120.10 CHF | Kartenzahlung Debit Mastercard 10.03.2026 SQ *THE BIRD WAEDENSWIL | The Bird\n8: 2025-10-01 -489.00 CHF | Lastschrift (LSV) Seeblick Auto-Leasing AG, Leasingvertrag SAL-24-0773 | Seeblick Auto-Leasing AG",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Shopping",
+"1": "Restaurant & Ausgang",
+"2": "Lebensmittel",
+"3": "Sparen & Übertrag",
+"4": "Lebensmittel",
+"5": "Sparen & Übertrag",
+"6": "Steuern & Gebühren",
+"7": "Restaurant & Ausgang",
+"8": "Kredite & Leasing"
+},
+"answer": "{\"0\": \"Shopping\", \"1\": \"Restaurant & Ausgang\", \"2\": \"Lebensmittel\", \"3\": \"Sparen & Übertrag\", \"4\": \"Lebensmittel\", \"5\": \"Sparen & Übertrag\", \"6\": \"Steuern & Gebühren\", \"7\": \"Restaurant & Ausgang\", \"8\": \"Kredite & Leasing\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2025-09-10 -24.60 CHF | Kartenzahlung Debit Mastercard 10.09.2025 SWISSCHARGE *TCS | Swisscharge\n1: 2025-10-15 -33.78 CHF | Kartenzahlung Debit Mastercard 15.10.2025 ALDI SUED SONTHOFEN, EUR 35. | Aldi Süd\n2: 2024-08-17 -9.45 CHF | Kartenzahlung Debit Mastercard 17.08.2024 BAECKEREI STEINER WAEDENSWIL | Bäckerei Steiner\n3: 2025-08-02 -24.60 CHF | Kartenzahlung Debit Mastercard 02.08.2025 E.LECLERC QUIMPER, EUR 25.80 | E.Leclerc\n4: 2025-10-23 -86.28 CHF | Kartenzahlung Debit Mastercard 23.10.2025 LIDL RICHTERSWIL | Lidl\n5: 2024-11-13 -67.55 CHF | Kartenzahlung Debit Mastercard 13.11.2024 DROPA DROGERIE WAEDENSWIL | Dropa Drogerie\n6: 2026-05-11 -63.29 CHF | Kartenzahlung Debit Mastercard 11.05.2026 MIGROLINO WAEDENSWIL | Migrolino\n7: 2026-07-30 -28.26 CHF | Kartenzahlung Debit Mastercard 30.07.2026 CARREFOUR OLBIA, EUR 29.70 | Carrefour\n8: 2024-07-17 -39.00 CHF | Kartenzahlung Debit Mastercard 17.07.2024 NZZ ABO DIGITAL | NZZ\n9: 2024-03-18 +264.10 CHF | Gutschrift Spesen, Zimmerberg Bauplanung AG | Zimmerberg Bauplanung AG",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Mobilität",
+"1": "Lebensmittel",
+"2": "Lebensmittel",
+"3": "Lebensmittel",
+"4": "Lebensmittel",
+"5": "Gesundheit",
+"6": "Lebensmittel",
+"7": "Lebensmittel",
+"8": "Abos & Telekom",
+"9": "Einkommen"
+},
+"answer": "{\"0\": \"Mobilität\", \"1\": \"Lebensmittel\", \"2\": \"Lebensmittel\", \"3\": \"Lebensmittel\", \"4\": \"Lebensmittel\", \"5\": \"Gesundheit\", \"6\": \"Lebensmittel\", \"7\": \"Lebensmittel\", \"8\": \"Abos & Telekom\", \"9\": \"Einkommen\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2026-10-23 -227.15 CHF | Kartenzahlung Debit Mastercard 23.10.2026 MIGROS WAEDENSWIL | Migros\n1: 2024-11-12 -25.30 CHF | Kartenzahlung Debit Mastercard 12.11.2024 BAECKEREI STEINER WAEDENSWIL | Bäckerei Steiner\n2: 2026-01-27 -34.75 CHF | Kartenzahlung Debit Mastercard 27.01.2026 TESLA SUPERCHARGER | Tesla Supercharger\n3: 2025-12-31 -235.00 CHF | Belastung Hypothekarzins Q4 2025, SARON-Hypothek 0880-4471.03, 0.80 %  | ti&m Demo Bank AG\n4: 2026-07-15 -62.60 CHF | Kartenzahlung Debit Mastercard 15.07.2026 AMAVITA APOTHEKE WAEDENSWIL | Amavita Apotheke\n5: 2026-03-12 -164.00 CHF | eBill-Zahlung Swisscom (Schweiz) AG, blue Internet, TV, 3× Mobile März | Swisscom (Schweiz) AG\n6: 2024-06-21 +9800.00 CHF | Gutschrift Garage Zimmerberg AG, Ankauf VW Touran ZH 418 227 | Garage Zimmerberg AG\n7: 2025-08-05 +2500.00 CHF | Gutschrift Übertrag von Sparkonto Familie (Ferien) | Sparkonto Familie\n8: 2025-02-17 -93.05 CHF | Kartenzahlung Debit Mastercard 17.02.2025 SPORT SHOP LENZERHEIDE | Sport Shop Lenzerheide\n9: 2025-10-10 -545.00 CHF | Zahlung QR-Rechnung Kieferorthopädie Zimmerberg, Kieferorthopädische B | Kieferorthopädie Zimmerberg\n10: 2024-08-23 +8530.92 CHF | Gutschrift Lohn August 2024 inkl. Kinderzulagen, Zimmerberg Bauplanung | Zimmerberg Bauplanung AG",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Lebensmittel",
+"1": "Lebensmittel",
+"2": "Mobilität",
+"3": "Kredite & Leasing",
+"4": "Gesundheit",
+"5": "Abos & Telekom",
+"6": "Einkommen",
+"7": "Sparen & Übertrag",
+"8": "Freizeit & Ferien",
+"9": "Gesundheit",
+"10": "Einkommen"
+},
+"answer": "{\"0\": \"Lebensmittel\", \"1\": \"Lebensmittel\", \"2\": \"Mobilität\", \"3\": \"Kredite & Leasing\", \"4\": \"Gesundheit\", \"5\": \"Abos & Telekom\", \"6\": \"Einkommen\", \"7\": \"Sparen & Übertrag\", \"8\": \"Freizeit & Ferien\", \"9\": \"Gesundheit\", \"10\": \"Einkommen\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2026-03-10 -132.00 CHF | Kartenzahlung Debit Mastercard 10.03.2026 STRASSENVERKEHRSAMT ZUERICH | Strassenverkehrsamt\n1: 2025-04-19 -17.30 CHF | Kartenzahlung Debit Mastercard 19.04.2025 BAECKEREI STEINER WAEDENSWIL | Bäckerei Steiner\n2: 2025-02-12 -98.85 CHF | Kartenzahlung Debit Mastercard 12.02.2025 MIGROS WAEDENSWIL | Migros\n3: 2024-05-18 -46.70 CHF | Kartenzahlung Debit Mastercard 18.05.2024 DENNER WAEDENSWIL | Denner\n4: 2026-01-23 -1198.60 CHF | eBill-Zahlung Helsana Versicherungen AG, Prämie Februar 2026, Familie  | Helsana Versicherungen AG\n5: 2024-12-07 -272.40 CHF | Kartenzahlung Debit Mastercard 07.12.2024 FRANZ CARL WEBER ZUERICH | Franz Carl Weber\n6: 2023-12-19 -58.28 CHF | Kartenzahlung Debit Mastercard 19.12.2023 MIGROLINO WAEDENSWIL | Migrolino\n7: 2025-04-02 -149.05 CHF | Kartenzahlung Debit Mastercard 02.04.2025 ZALANDO.CH | Zalando\n8: 2026-03-03 +45.00 CHF | TWINT von Reto Hauser | Reto Hauser",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Steuern & Gebühren",
+"1": "Lebensmittel",
+"2": "Lebensmittel",
+"3": "Lebensmittel",
+"4": "Versicherungen",
+"5": "Kinder & Familie",
+"6": "Lebensmittel",
+"7": "Shopping",
+"8": "Einkommen"
+},
+"answer": "{\"0\": \"Steuern & Gebühren\", \"1\": \"Lebensmittel\", \"2\": \"Lebensmittel\", \"3\": \"Lebensmittel\", \"4\": \"Versicherungen\", \"5\": \"Kinder & Familie\", \"6\": \"Lebensmittel\", \"7\": \"Shopping\", \"8\": \"Einkommen\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2026-09-10 -125.10 CHF | Kartenzahlung Debit Mastercard 10.09.2026 COOP WAEDENSWIL OBERDORF | Coop\n1: 2024-04-22 -143.26 CHF | Kartenzahlung Debit Mastercard 22.04.2024 MIGROS WAEDENSWIL | Migros\n2: 2025-07-07 -300.00 CHF | Bargeldbezug Bancomat 07.07.2025 WAEDENSWIL | Bancomat Wädenswil\n3: 2026-09-15 -121.94 CHF | Zahlung QR-Rechnung Stadt Wädenswil, Werke und Gebühren, Wasser/Abwass | Stadt Wädenswil, Werke und Gebühren\n4: 2025-04-28 -22.75 CHF | Kartenzahlung Debit Mastercard 28.04.2025 BAECKEREI STEINER WAEDENSWIL | Bäckerei Steiner\n5: 2025-07-03 -137.90 CHF | Kartenzahlung Debit Mastercard 03.07.2025 SUMUP *SEEBEIZ | Seebeiz\n6: 2026-03-20 -1450.00 CHF | Dauerauftrag Steueramt Wädenswil, Vorauszahlung Steuern 2026 | Steueramt Wädenswil\n7: 2023-12-27 -588.00 CHF | Dauerauftrag Säule 3a | Vorsorgekonto Säule 3a\n8: 2024-04-21 -80.70 CHF | Kartenzahlung Debit Mastercard 21.04.2024 SOCAR WAEDENSWIL | Socar\n9: 2024-01-08 -143.93 CHF | Kartenzahlung Debit Mastercard 08.01.2024 LIDL RICHTERSWIL | Lidl\n10: 2024-03-25 +8530.92 CHF | Gutschrift Lohn März 2024 inkl. Kinderzulagen, Zimmerberg Bauplanung A | Zimmerberg Bauplanung AG\n11: 2026-09-24 -1198.60 CHF | eBill-Zahlung Helsana Versicherungen AG, Prämie Oktober 2026, Familie  | Helsana Versicherungen AG",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Lebensmittel",
+"1": "Lebensmittel",
+"2": "Bargeld",
+"3": "Wohnen & Nebenkosten",
+"4": "Lebensmittel",
+"5": "Restaurant & Ausgang",
+"6": "Steuern & Gebühren",
+"7": "Sparen & Übertrag",
+"8": "Mobilität",
+"9": "Lebensmittel",
+"10": "Einkommen",
+"11": "Versicherungen"
+},
+"answer": "{\"0\": \"Lebensmittel\", \"1\": \"Lebensmittel\", \"2\": \"Bargeld\", \"3\": \"Wohnen & Nebenkosten\", \"4\": \"Lebensmittel\", \"5\": \"Restaurant & Ausgang\", \"6\": \"Steuern & Gebühren\", \"7\": \"Sparen & Übertrag\", \"8\": \"Mobilität\", \"9\": \"Lebensmittel\", \"10\": \"Einkommen\", \"11\": \"Versicherungen\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2025-02-12 -371.25 CHF | Zahlung QR-Rechnung Gebäudeversicherung Kanton Zürich, Gebäudeversiche | Gebäudeversicherung Kanton Zürich\n1: 2024-04-13 -148.40 CHF | Kartenzahlung Debit Mastercard 13.04.2024 BRACK.CH | Brack\n2: 2025-11-27 +1500.00 CHF | Gutschrift Dauerauftrag von Privatkonto | Privatkonto\n3: 2025-05-10 -10.20 CHF | Kartenzahlung Debit Mastercard 10.05.2025 BAECKEREI STEINER WAEDENSWIL | Bäckerei Steiner\n4: 2026-05-26 -28.10 CHF | Kartenzahlung Debit Mastercard 26.05.2026 DENNER WAEDENSWIL | Denner\n5: 2026-09-28 -600.00 CHF | Dauerauftrag Säule 3a | Vorsorgekonto Säule 3a\n6: 2026-02-07 -25.00 CHF | TWINT an Sabine Frei «Kafi» | Sabine Frei\n7: 2025-08-28 -69.60 CHF | Kartenzahlung Debit Mastercard 28.08.2025 AMAVITA APOTHEKE WAEDENSWIL | Amavita Apotheke\n8: 2025-03-17 -39.00 CHF | Kartenzahlung Debit Mastercard 17.03.2025 NZZ ABO DIGITAL | NZZ\n9: 2025-01-18 -148.00 CHF | Kartenzahlung Debit Mastercard 18.01.2025 COOP WAEDENSWIL OBERDORF | Coop\n10: 2024-10-28 -520.00 CHF | Zahlung QR-Rechnung Gartenbau Grünau GmbH, Gartenpflege Herbst, Hecke  | Gartenbau Grünau GmbH\n11: 2026-02-27 -900.00 CHF | Dauerauftrag Sparkonto Haus | Sparkonto Haus",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Versicherungen",
+"1": "Shopping",
+"2": "Sparen & Übertrag",
+"3": "Lebensmittel",
+"4": "Lebensmittel",
+"5": "Sparen & Übertrag",
+"6": "Restaurant & Ausgang",
+"7": "Gesundheit",
+"8": "Abos & Telekom",
+"9": "Lebensmittel",
+"10": "Wohnen & Nebenkosten",
+"11": "Sparen & Übertrag"
+},
+"answer": "{\"0\": \"Versicherungen\", \"1\": \"Shopping\", \"2\": \"Sparen & Übertrag\", \"3\": \"Lebensmittel\", \"4\": \"Lebensmittel\", \"5\": \"Sparen & Übertrag\", \"6\": \"Restaurant & Ausgang\", \"7\": \"Gesundheit\", \"8\": \"Abos & Telekom\", \"9\": \"Lebensmittel\", \"10\": \"Wohnen & Nebenkosten\", \"11\": \"Sparen & Übertrag\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2025-04-02 -149.05 CHF | Kartenzahlung Debit Mastercard 02.04.2025 ZALANDO.CH | Zalando\n1: 2024-11-04 -34.84 CHF | Kartenzahlung Debit Mastercard 04.11.2024 VOLG AU ZH | Volg\n2: 2025-10-06 -152.55 CHF | Kartenzahlung Debit Mastercard 06.10.2025 COOP WAEDENSWIL OBERDORF | Coop\n3: 2024-09-25 +8530.92 CHF | Gutschrift Lohn September 2024 inkl. Kinderzulagen, Zimmerberg Bauplan | Zimmerberg Bauplanung AG\n4: 2024-06-05 -37.95 CHF | Kartenzahlung Debit Mastercard 05.06.2024 DENNER WAEDENSWIL | Denner\n5: 2025-10-16 -18.06 CHF | Kartenzahlung Debit Mastercard 16.10.2025 ARAL SONTHOFEN, EUR 19.08 | Aral\n6: 2024-01-17 -39.00 CHF | Kartenzahlung Debit Mastercard 17.01.2024 NZZ ABO DIGITAL | NZZ\n7: 2024-11-29 -237.97 CHF | Kartenzahlung Debit Mastercard 29.11.2024 MIGROS WAEDENSWIL | Migros",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Shopping",
+"1": "Lebensmittel",
+"2": "Lebensmittel",
+"3": "Einkommen",
+"4": "Lebensmittel",
+"5": "Mobilität",
+"6": "Abos & Telekom",
+"7": "Lebensmittel"
+},
+"answer": "{\"0\": \"Shopping\", \"1\": \"Lebensmittel\", \"2\": \"Lebensmittel\", \"3\": \"Einkommen\", \"4\": \"Lebensmittel\", \"5\": \"Mobilität\", \"6\": \"Abos & Telekom\", \"7\": \"Lebensmittel\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2024-08-06 +2500.00 CHF | Gutschrift Übertrag von Sparkonto Familie (Ferien) | Sparkonto Familie\n1: 2025-12-31 +61.75 CHF | Zinsgutschrift 2025 | ti&m Demo Bank\n2: 2025-05-08 -18.95 CHF | Kartenzahlung Debit Mastercard 08.05.2025 BAECKEREI STEINER WAEDENSWIL | Bäckerei Steiner\n3: 2026-07-14 -39.48 CHF | Kartenzahlung Debit Mastercard 14.07.2026 COOP WAEDENSWIL OBERDORF | Coop\n4: 2024-11-30 -12.50 CHF | TWINT *SBB EASYRIDE | SBB EasyRide\n5: 2026-06-12 -164.00 CHF | eBill-Zahlung Swisscom (Schweiz) AG, blue Internet, TV, 3× Mobile Juni | Swisscom (Schweiz) AG\n6: 2025-07-04 -22.72 CHF | Kartenzahlung Debit Mastercard 04.07.2025 TESLA SUPERCHARGER | Tesla Supercharger\n7: 2026-07-21 -129.67 CHF | Kartenzahlung Debit Mastercard 21.07.2026 CARREFOUR OLBIA, EUR 136.30 | Carrefour\n8: 2025-12-31 -235.00 CHF | Belastung Hypothekarzins Q4 2025, SARON-Hypothek 0880-4471.03, 0.80 %  | ti&m Demo Bank AG\n9: 2026-10-04 -23.90 CHF | Kartenzahlung Debit Mastercard 04.10.2026 NETFLIX.COM | Netflix\n10: 2024-09-06 -91.45 CHF | Kartenzahlung Debit Mastercard 06.09.2024 LIDL RICHTERSWIL | Lidl\n11: 2025-06-06 -16.38 CHF | Kartenzahlung Debit Mastercard 06.06.2025 DENNER WAEDENSWIL | Denner",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Sparen & Übertrag",
+"1": "Einkommen",
+"2": "Lebensmittel",
+"3": "Lebensmittel",
+"4": "Mobilität",
+"5": "Abos & Telekom",
+"6": "Mobilität",
+"7": "Lebensmittel",
+"8": "Kredite & Leasing",
+"9": "Abos & Telekom",
+"10": "Lebensmittel",
+"11": "Lebensmittel"
+},
+"answer": "{\"0\": \"Sparen & Übertrag\", \"1\": \"Einkommen\", \"2\": \"Lebensmittel\", \"3\": \"Lebensmittel\", \"4\": \"Mobilität\", \"5\": \"Abos & Telekom\", \"6\": \"Mobilität\", \"7\": \"Lebensmittel\", \"8\": \"Kredite & Leasing\", \"9\": \"Abos & Telekom\", \"10\": \"Lebensmittel\", \"11\": \"Lebensmittel\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2026-01-29 -35.65 CHF | Kartenzahlung Debit Mastercard 29.01.2026 VOLG AU ZH | Volg\n1: 2024-05-04 -114.56 CHF | Kartenzahlung Debit Mastercard 04.05.2024 MIGROS WAEDENSWIL | Migros\n2: 2024-03-15 -163.96 CHF | Zahlung QR-Rechnung Stadt Wädenswil, Werke und Gebühren, Wasser/Abwass | Stadt Wädenswil, Werke und Gebühren\n3: 2024-04-25 -80.80 CHF | Kartenzahlung Debit Mastercard 25.04.2024 RESTAURANT ENGEL WAEDENSWIL | Restaurant Engel\n4: 2026-05-22 +8792.82 CHF | Gutschrift Lohn Mai 2026 inkl. Kinderzulagen, Zimmerberg Bauplanung AG | Zimmerberg Bauplanung AG\n5: 2024-08-03 -56.82 CHF | Kartenzahlung Debit Mastercard 03.08.2024 COOP.FI POGGIBONSI, EUR 58.9 | Coop.fi\n6: 2023-12-28 +4000.00 CHF | Gutschrift Übertrag von Privatkonto (13. Monatslohn) | Privatkonto\n7: 2025-12-04 -6.95 CHF | Kartenzahlung Debit Mastercard 04.12.2025 BAECKEREI STEINER WAEDENSWIL | Bäckerei Steiner\n8: 2025-03-27 -208.40 CHF | Kartenzahlung Debit Mastercard 27.03.2025 ZALANDO.CH | Zalando\n9: 2023-12-31 +39.10 CHF | Zinsgutschrift 2023 | ti&m Demo Bank\n10: 2024-06-18 -57.85 CHF | Kartenzahlung Debit Mastercard 18.06.2024 COOP WAEDENSWIL OBERDORF | Coop",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Lebensmittel",
+"1": "Lebensmittel",
+"2": "Wohnen & Nebenkosten",
+"3": "Restaurant & Ausgang",
+"4": "Einkommen",
+"5": "Lebensmittel",
+"6": "Sparen & Übertrag",
+"7": "Lebensmittel",
+"8": "Shopping",
+"9": "Einkommen",
+"10": "Lebensmittel"
+},
+"answer": "{\"0\": \"Lebensmittel\", \"1\": \"Lebensmittel\", \"2\": \"Wohnen & Nebenkosten\", \"3\": \"Restaurant & Ausgang\", \"4\": \"Einkommen\", \"5\": \"Lebensmittel\", \"6\": \"Sparen & Übertrag\", \"7\": \"Lebensmittel\", \"8\": \"Shopping\", \"9\": \"Einkommen\", \"10\": \"Lebensmittel\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2025-10-15 -33.78 CHF | Kartenzahlung Debit Mastercard 15.10.2025 ALDI SUED SONTHOFEN, EUR 35. | Aldi Süd\n1: 2025-12-22 -26.83 CHF | Kartenzahlung Debit Mastercard 22.12.2025 DROPA DROGERIE WAEDENSWIL | Dropa Drogerie\n2: 2025-01-27 -1500.00 CHF | Dauerauftrag Sparkonto Familie | Sparkonto Familie\n3: 2024-06-01 -129.00 CHF | Kartenzahlung Debit Mastercard 01.06.2024 COOP WAEDENSWIL OBERDORF | Coop\n4: 2025-06-21 -22.10 CHF | Kartenzahlung Debit Mastercard 21.06.2025 BAECKEREI STEINER WAEDENSWIL | Bäckerei Steiner\n5: 2025-05-20 -177.35 CHF | Kartenzahlung Debit Mastercard 20.05.2025 SQ *THE BIRD WAEDENSWIL | The Bird\n6: 2025-12-18 -30.78 CHF | Kartenzahlung Debit Mastercard 18.12.2025 DENNER WAEDENSWIL | Denner\n7: 2026-08-17 -90.95 CHF | Kartenzahlung Debit Mastercard 17.08.2026 MIGROS WAEDENSWIL | Migros\n8: 2024-03-19 -1268.40 CHF | Zahlung QR-Rechnung Zürichsee Haustechnik AG, Reparatur Boiler, Ersatz | Zürichsee Haustechnik AG",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Lebensmittel",
+"1": "Gesundheit",
+"2": "Sparen & Übertrag",
+"3": "Lebensmittel",
+"4": "Lebensmittel",
+"5": "Restaurant & Ausgang",
+"6": "Lebensmittel",
+"7": "Lebensmittel",
+"8": "Wohnen & Nebenkosten"
+},
+"answer": "{\"0\": \"Lebensmittel\", \"1\": \"Gesundheit\", \"2\": \"Sparen & Übertrag\", \"3\": \"Lebensmittel\", \"4\": \"Lebensmittel\", \"5\": \"Restaurant & Ausgang\", \"6\": \"Lebensmittel\", \"7\": \"Lebensmittel\", \"8\": \"Wohnen & Nebenkosten\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2025-03-31 -55.73 CHF | Kartenzahlung Debit Mastercard 31.03.2025 MIGROLINO WAEDENSWIL | Migrolino\n1: 2024-12-24 -1142.80 CHF | eBill-Zahlung Helsana Versicherungen AG, Prämie Januar 2025, Familie B | Helsana Versicherungen AG\n2: 2024-06-15 -143.60 CHF | Kartenzahlung Debit Mastercard 15.06.2024 LIDL RICHTERSWIL | Lidl\n3: 2026-01-27 -600.00 CHF | Dauerauftrag Säule 3a | Vorsorgekonto Säule 3a\n4: 2024-10-08 -88.70 CHF | Kartenzahlung Debit Mastercard 08.10.2024 SQ *THE BIRD WAEDENSWIL | The Bird\n5: 2026-02-04 -194.10 CHF | Kartenzahlung Debit Mastercard 04.02.2026 H&M HORGEN | H&M\n6: 2025-12-29 -900.00 CHF | Dauerauftrag Sparkonto Haus | Sparkonto Haus\n7: 2025-01-03 -54.00 CHF | Kartenzahlung Debit Mastercard 03.01.2025 ZVV ZONENABO JUNIOR | ZVV\n8: 2025-06-06 +4.60 CHF | Gutschrift Steueramt Wädenswil, Rückzahlung Zins | Steueramt Wädenswil\n9: 2026-09-30 -1050.00 CHF | Belastung Hypothekarzins Q3 2026, Festhypothek 10 Jahre 0880-4471.01,  | ti&m Demo Bank AG\n10: 2024-06-15 -60.95 CHF | Kartenzahlung Debit Mastercard 15.06.2024 AMAVITA APOTHEKE WAEDENSWIL | Amavita Apotheke\n11: 2026-10-19 -474.71 CHF | eBill-Zahlung EKZ Elektrizitätswerke des Kantons Zürich, Strom Q3 2026 | EKZ Elektrizitätswerke des Kantons Zürich",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Lebensmittel",
+"1": "Versicherungen",
+"2": "Lebensmittel",
+"3": "Sparen & Übertrag",
+"4": "Restaurant & Ausgang",
+"5": "Shopping",
+"6": "Sparen & Übertrag",
+"7": "Mobilität",
+"8": "Einkommen",
+"9": "Kredite & Leasing",
+"10": "Gesundheit",
+"11": "Wohnen & Nebenkosten"
+},
+"answer": "{\"0\": \"Lebensmittel\", \"1\": \"Versicherungen\", \"2\": \"Lebensmittel\", \"3\": \"Sparen & Übertrag\", \"4\": \"Restaurant & Ausgang\", \"5\": \"Shopping\", \"6\": \"Sparen & Übertrag\", \"7\": \"Mobilität\", \"8\": \"Einkommen\", \"9\": \"Kredite & Leasing\", \"10\": \"Gesundheit\", \"11\": \"Wohnen & Nebenkosten\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2026-10-04 -23.90 CHF | Kartenzahlung Debit Mastercard 04.10.2026 NETFLIX.COM | Netflix\n1: 2024-02-12 -620.00 CHF | Zahlung QR-Rechnung Musikschule Wädenswil-Richterswil, Musikschule Mia | Musikschule Wädenswil-Richterswil\n2: 2026-10-10 -68.45 CHF | Kartenzahlung Debit Mastercard 10.10.2026 DENNER WAEDENSWIL | Denner\n3: 2025-04-07 -214.00 CHF | Zahlung QR-Rechnung Garage Zimmerberg AG, Radwechsel | Garage Zimmerberg AG\n4: 2024-01-08 -82.35 CHF | Kartenzahlung Debit Mastercard 08.01.2024 PIZZERIA DA ANGELO WAEDENSWI | Pizzeria da Angelo\n5: 2026-06-15 -8000.00 CHF | Zahlung QR-Rechnung Malerei Hürlimann AG, Fassadenrenovation, Akontoza | Malerei Hürlimann AG\n6: 2024-08-30 -177.16 CHF | Kartenzahlung Debit Mastercard 30.08.2024 MIGROS WAEDENSWIL | Migros\n7: 2025-10-21 -150.75 CHF | Kartenzahlung Debit Mastercard 21.10.2025 COOP WAEDENSWIL OBERDORF | Coop\n8: 2026-09-07 -280.00 CHF | Zahlung QR-Rechnung FC Wädenswil, Junioren, Mitgliederbeitrag Junioren | FC Wädenswil, Junioren\n9: 2025-01-03 -54.00 CHF | Kartenzahlung Debit Mastercard 03.01.2025 ZVV ZONENABO JUNIOR | ZVV\n10: 2026-10-22 -24.55 CHF | Kartenzahlung Debit Mastercard 22.10.2026 VOLG AU ZH | Volg",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Abos & Telekom",
+"1": "Kinder & Familie",
+"2": "Lebensmittel",
+"3": "Mobilität",
+"4": "Restaurant & Ausgang",
+"5": "Wohnen & Nebenkosten",
+"6": "Lebensmittel",
+"7": "Lebensmittel",
+"8": "Kinder & Familie",
+"9": "Mobilität",
+"10": "Lebensmittel"
+},
+"answer": "{\"0\": \"Abos & Telekom\", \"1\": \"Kinder & Familie\", \"2\": \"Lebensmittel\", \"3\": \"Mobilität\", \"4\": \"Restaurant & Ausgang\", \"5\": \"Wohnen & Nebenkosten\", \"6\": \"Lebensmittel\", \"7\": \"Lebensmittel\", \"8\": \"Kinder & Familie\", \"9\": \"Mobilität\", \"10\": \"Lebensmittel\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2026-08-10 -137.45 CHF | Kartenzahlung Debit Mastercard 10.08.2026 COOP WAEDENSWIL OBERDORF | Coop\n1: 2024-05-08 -25.80 CHF | Kartenzahlung Debit Mastercard 08.05.2024 BAECKEREI STEINER WAEDENSWIL | Bäckerei Steiner\n2: 2024-02-10 -22.00 CHF | TWINT *PARKINGPAY | Parkingpay\n3: 2026-07-31 -117.54 CHF | Kartenzahlung Debit Mastercard 31.07.2026 SUPERMERCATO SIGMA OLBIA, EU | Sigma\n4: 2024-03-27 -103.95 CHF | Kartenzahlung Debit Mastercard 27.03.2024 LIDL RICHTERSWIL | Lidl\n5: 2023-12-14 -205.70 CHF | Kartenzahlung Debit Mastercard 14.12.2023 MIGROS WAEDENSWIL | Migros\n6: 2026-09-28 +1500.00 CHF | Gutschrift Dauerauftrag von Privatkonto | Privatkonto\n7: 2026-07-17 -39.00 CHF | Kartenzahlung Debit Mastercard 17.07.2026 NZZ ABO DIGITAL | NZZ\n8: 2025-12-29 +2500.00 CHF | Gutschrift Simone Baumann, Haushaltsbeitrag Dezember | Simone Baumann",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Lebensmittel",
+"1": "Lebensmittel",
+"2": "Mobilität",
+"3": "Lebensmittel",
+"4": "Lebensmittel",
+"5": "Lebensmittel",
+"6": "Sparen & Übertrag",
+"7": "Abos & Telekom",
+"8": "Einkommen"
+},
+"answer": "{\"0\": \"Lebensmittel\", \"1\": \"Lebensmittel\", \"2\": \"Mobilität\", \"3\": \"Lebensmittel\", \"4\": \"Lebensmittel\", \"5\": \"Lebensmittel\", \"6\": \"Sparen & Übertrag\", \"7\": \"Abos & Telekom\", \"8\": \"Einkommen\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2025-06-26 +2500.00 CHF | Gutschrift Simone Baumann, Haushaltsbeitrag Juni | Simone Baumann\n1: 2026-04-27 +900.00 CHF | Gutschrift Dauerauftrag von Privatkonto | Privatkonto\n2: 2026-03-02 -144.00 CHF | Kartenzahlung Debit Mastercard 02.03.2026 MANOR ZUERICH GEBURTSTAG | Manor\n3: 2024-03-08 -65.37 CHF | Kartenzahlung Debit Mastercard 08.03.2024 MIGROL HORGEN | Migrol\n4: 2025-03-27 -209.89 CHF | Kartenzahlung Debit Mastercard 27.03.2025 MIGROS WAEDENSWIL | Migros\n5: 2024-08-26 -36.93 CHF | Kartenzahlung Debit Mastercard 26.08.2024 DROPA DROGERIE WAEDENSWIL | Dropa Drogerie\n6: 2026-06-22 -200.00 CHF | Bargeldbezug Bancomat 22.06.2026 WAEDENSWIL | Bancomat Wädenswil\n7: 2026-05-27 -19.67 CHF | Kartenzahlung Debit Mastercard 27.05.2026 DENNER WAEDENSWIL | Denner\n8: 2026-08-03 -112.00 CHF | Kartenzahlung Debit Mastercard 03.08.2026 ZVV ZONENABO JUNIOR | ZVV\n9: 2023-12-01 -61.80 CHF | Kartenzahlung Debit Mastercard 01.12.2023 PIZZERIA DA ANGELO WAEDENSWI | Pizzeria da Angelo",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Einkommen",
+"1": "Sparen & Übertrag",
+"2": "Shopping",
+"3": "Mobilität",
+"4": "Lebensmittel",
+"5": "Gesundheit",
+"6": "Bargeld",
+"7": "Lebensmittel",
+"8": "Mobilität",
+"9": "Restaurant & Ausgang"
+},
+"answer": "{\"0\": \"Einkommen\", \"1\": \"Sparen & Übertrag\", \"2\": \"Shopping\", \"3\": \"Mobilität\", \"4\": \"Lebensmittel\", \"5\": \"Gesundheit\", \"6\": \"Bargeld\", \"7\": \"Lebensmittel\", \"8\": \"Mobilität\", \"9\": \"Restaurant & Ausgang\"}"
+},
+{
+"persona": "marco",
+"today": "2026-11-27",
+"lang": "de",
+"intent": "categorize",
+"question": "Ordne jede Buchung genau einer Kategorie zu: Lebensmittel, Restaurant & Ausgang, Mobilität, Wohnen & Nebenkosten, Gesundheit, Versicherungen, Kinder & Familie, Freizeit & Ferien, Shopping, Abos & Telekom, Steuern & Gebühren, Sparen & Übertrag, Einkommen, Bargeld, Kredite & Leasing, Spenden, Sonstiges.\nAntworte nur mit JSON {\"<nr>\": \"<Kategorie>\"}.\n\n0: 2025-03-12 -159.00 CHF | eBill-Zahlung Swisscom (Schweiz) AG, blue Internet, TV, 3× Mobile März | Swisscom (Schweiz) AG\n1: 2024-06-27 -900.00 CHF | Dauerauftrag Sparkonto Haus | Sparkonto Haus\n2: 2025-10-07 -45.10 CHF | Kartenzahlung Debit Mastercard 07.10.2025 COOP WAEDENSWIL OBERDORF | Coop\n3: 2025-12-07 -157.85 CHF | Kartenzahlung Debit Mastercard 07.12.2025 MANOR ZUERICH | Manor\n4: 2024-06-25 -196.70 CHF | Kartenzahlung Debit Mastercard 25.06.2024 MIGROS WAEDENSWIL | Migros\n5: 2026-11-09 -59.10 CHF | Kartenzahlung Debit Mastercard 09.11.2026 LIDL RICHTERSWIL | Lidl\n6: 2024-08-02 -142.80 CHF | Kartenzahlung Debit Mastercard 02.08.2024 CONAD SIENA, EUR 148.25 | Conad\n7: 2026-01-27 -600.00 CHF | Dauerauftrag Säule 3a | Vorsorgekonto Säule 3a\n8: 2025-06-08 -33.30 CHF | Kartenzahlung Debit Mastercard 08.06.2025 DROPA DROGERIE WAEDENSWIL | Dropa Drogerie",
+"held_out_template": false,
+"gold_calls": [],
+"labels": {
+"0": "Abos & Telekom",
+"1": "Sparen & Übertrag",
+"2": "Lebensmittel",
+"3": "Shopping",
+"4": "Lebensmittel",
+"5": "Lebensmittel",
+"6": "Lebensmittel",
+"7": "Sparen & Übertrag",
+"8": "Gesundheit"
+},
+"answer": "{\"0\": \"Abos & Telekom\", \"1\": \"Sparen & Übertrag\", \"2\": \"Lebensmittel\", \"3\": \"Shopping\", \"4\": \"Lebensmittel\", \"5\": \"Lebensmittel\", \"6\": \"Lebensmittel\", \"7\": \"Sparen & Übertrag\", \"8\": \"Gesundheit\"}"
+}
+]

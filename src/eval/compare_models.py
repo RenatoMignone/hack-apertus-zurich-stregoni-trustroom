@@ -6,8 +6,10 @@ import csv, json, os, re, subprocess, sys, time, random
 from openai import OpenAI
 
 BASE = os.environ.get("LLM_BASE_URL", "https://gateway.keera.ch/api/v1")
-client = OpenAI(base_url=BASE, api_key=os.environ["LLM_API_KEY"])
-MODELS = ["apertus-v1-5-8b", "apertus-v1-5-70b"]
+_keera = OpenAI(base_url=BASE, api_key=os.environ.get("LLM_API_KEY", "x"))
+_local = OpenAI(base_url=os.environ.get("LOCAL_URL", "http://127.0.0.1:18020/v1"), api_key="x")
+# MODELS="apertus-v1-5-8b,local:trustroom" ; "local:" = vLLM on the Blackwell (ssh tunnel)
+MODELS = os.environ.get("MODELS", "apertus-v1-5-8b,apertus-v1-5-70b").split(",")
 RUNS = int(os.environ.get("RUNS", "3"))
 D = os.environ.get("DEMO", os.path.expanduser("~/hack-apertus/zurich-ti8m/starter/resources/Demodaten"))
 
@@ -19,7 +21,8 @@ SYS = ("Du bist der TrustRoom-Assistent im E-Banking. Antworte auf Deutsch, kurz
 def ask(model, user, tools=None, msgs=None, max_tokens=600):
     m = msgs or [{"role": "system", "content": SYS}, {"role": "user", "content": user}]
     t = time.time()
-    kw = dict(model=model, messages=m, max_tokens=max_tokens, temperature=0.2)
+    client = _local if model.startswith("local:") else _keera
+    kw = dict(model=model.split(":", 1)[-1], messages=m, max_tokens=max_tokens, temperature=0.2)
     if tools: kw["tools"] = tools
     r = client.chat.completions.create(**kw)
     return r.choices[0].message, time.time() - t
@@ -142,4 +145,4 @@ for task_fn in TASKS:
         out[(task_fn.__name__, m)] = res
         oks = sum(r[0] for r in res); avg = sum(r[1] for r in res) / len(res)
         print(f"{task_fn.__name__:26} {m:18} {oks}/{len(res)} ok  {avg:5.1f}s  {res[0][2]}", flush=True)
-json.dump({f"{k[0]}|{k[1]}": v for k, v in out.items()}, open(os.path.join(os.path.dirname(__file__), "compare_results.json"), "w"), ensure_ascii=False, indent=1)
+json.dump({f"{k[0]}|{k[1]}": v for k, v in out.items()}, open(os.path.join(os.path.dirname(__file__), os.environ.get("RESULTS", "compare_results.json")), "w"), ensure_ascii=False, indent=1)
