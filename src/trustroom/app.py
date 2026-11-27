@@ -421,7 +421,7 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         blocks.append({"kind": "download", "title": "Export", "pinnable": False, "booking_ids": [],
                        "spec": {"text": "Readable dossier for your tax return, with every booking as evidence. It is also saved in your e-banking documents.",
                                 "files": [{"label": "Download PDF dossier", "endpoint": "/api/tax/pdf", "body": {"year": r.get("year")}},
-                                          {"label": "Download account statement (eCH-0196 preview)", "endpoint": "/api/tax/ech0196", "body": {"year": r.get("year")}}],
+                                          {"label": "Download e-tax statement (eCH-0196 PDF with barcodes, preview)", "endpoint": "/api/tax/ech0196", "body": {"year": r.get("year"), "format": "pdf"}}],
                                 "note": "Working aid from your bookings – no tax advice, no tax calculation. The eCH-0196 file is a preview, not the bank's official tax statement."}})
         # compact view for the model (8k context): totals per item, no entry lists
         brief = {"year": r.get("year"), "canton": r.get("canton"), "note": r.get("note"),

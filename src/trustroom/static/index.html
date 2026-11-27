@@ -727,7 +727,7 @@ function drawDownload(spec) {
       btn.disabled = true; status.textContent = "Preparing the file…";
       try {
         const ctx = currentContext();
-        const r = await fetch(f.endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: ctx, ...(f.body || {}), format: "json" }) });
+        const r = await fetch(f.endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: ctx, format: "json", ...(f.body || {}) }) });
         const b = await r.json().catch(() => ({}));
         if (!r.ok || !b.download_url) throw new Error(typeof b.detail === "string" ? b.detail : "The file could not be created.");
         window.open(b.download_url + (b.download_url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(ctx.access_token || ""), "_blank", "noopener");
