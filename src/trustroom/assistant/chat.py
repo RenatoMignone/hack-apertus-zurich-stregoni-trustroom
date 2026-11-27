@@ -37,27 +37,6 @@ DONE_CLAIM = re.compile(r"\b(has|have|was|were) been (removed|deleted|cancell?ed
                         r"\bI (have |'ve )?(removed|deleted|cancell?ed|stopped|executed|paid|transferred|sent)\b|is no longer active|"
                         r"wurde (gelöscht|storniert|ausgeführt|bezahlt|überwiesen)|ist (gelöscht|storniert)|habe .{0,20}(gelöscht|bezahlt|überwiesen)|"
                         r"è stat[oa] (eliminat|cancellat|eseguit|pagat)|ho (eliminato|cancellato|pagato)|a été (supprimé|annulé|exécuté|payé)|j'ai (supprimé|annulé|payé)", re.I)
-ADVICE_WORDS = re.compile(r"\b(you should (buy|sell|invest)|i recommend (buying|selling|investing)|invest in|etf|stocks?|crypto|bitcoin|"
-                          r"sollten sie .{0,20}(kaufen|verkaufen|investieren)|dovrebbe (comprare|vendere|investire)|vous devriez (acheter|vendre|investir))\b", re.I)
-WIDGET_ASK = re.compile(r"\b(create|add|make|build|put|save|pin)\b.{0,40}\bwidgets?\b|\bwidgets?\b.{0,30}\b(for|with|showing|listing|of)\b|"
-                        r"(erstell|füg|mach|speicher)\w*.{0,40}widget|crea\w*.{0,40}widget|aggiung\w*.{0,40}widget|cré\w*.{0,40}widget|ajout\w*.{0,40}widget", re.I)
-WIDGET_DONE = {"en": "I added «{title}» to your dashboard.", "de": "Ich habe «{title}» zu Ihrem Dashboard hinzugefügt.",
-               "it": "Ho aggiunto «{title}» alla sua dashboard.", "fr": "J'ai ajouté «{title}» à votre tableau de bord."}
-
-
-async def _drop_same_title(token: str, title: str | None) -> None:
-    """Avoid duplicates: remove a TrustRoom widget with the same title before adding the new one."""
-    if not title:
-        return
-    import httpx
-    from trustroom.banking.ledger import BANKING_API_URL
-    async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {token}"}, timeout=15) as http:
-        for d in (await http.get("/dashboards")).json().get("items", []):
-            for w in (await http.get(f"/dashboards/{d['id']}/widgets")).json().get("items", []):
-                if w.get("title") == title and w.get("type") == "custom":
-                    await http.delete(f"/dashboards/{d['id']}/widgets/{w['id']}")
-
-
 router = APIRouter()
 MAX_ROUNDS = 5
 
@@ -158,6 +137,7 @@ async def chat_turn(req: ChatRequest) -> dict:
              + (f"\nThe customer means the category '{cat_hint}': pass category='{cat_hint}'." if cat_hint else "")
              + f"\nAnswer in {LANG_NAME[lang]}."}, *history, {"role": "user", "content": last_user}]
     sources = [last_user, *(m["content"] for m in history)]
+    bank_verdicts: list[str] = []
     blocks: list[dict] = []
     made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
     reply = ""  # if the model keeps calling tools until MAX_ROUNDS, the wording is asked for below without tools
@@ -207,6 +187,8 @@ async def chat_turn(req: ChatRequest) -> dict:
                 b["id"] = uuid.uuid4().hex[:10]
             blocks += bl
             made.append((tname, targs, bl))
+            if tname != "read_document" and isinstance(verdict := res.get("verdict"), str):
+                bank_verdicts.append(verdict)
             brief = L.dumps(G.brief_ids(res))
             sources.append(brief)
             cid_ = f"call_pre{i}"
@@ -214,7 +196,6 @@ async def chat_turn(req: ChatRequest) -> dict:
                      {"role": "tool", "tool_call_id": cid_, "content": brief[:6000]}]
         msgs[0]["content"] += "\nThe question has several parts: answer EVERY part, each with the exact figures and dates from the tool results."
     document_result = {}
-    used_document = False
     if att:
         doc_args = {"doc_id": att[-1], "doc_ids": att, "question": last_user}
         document_result, bl = run_tool(led, "read_document", doc_args)
@@ -224,7 +205,6 @@ async def chat_turn(req: ChatRequest) -> dict:
             b["id"] = uuid.uuid4().hex[:10]
         blocks += bl
         evidence = analysis.model_evidence(document_result)
-        used_document = True
         sources.append(evidence)
         msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": "call_doc0", "type": "function", "function": {
                      "name": "read_document", "arguments": replay_args("read_document", L.dumps(doc_args))}}]},
@@ -267,7 +247,8 @@ async def chat_turn(req: ChatRequest) -> dict:
             blocks += bl
             if "error" not in res:
                 made.append((c.function.name, args, bl))
-                used_document = used_document or c.function.name == "read_document"
+                if c.function.name != "read_document" and isinstance(verdict := res.get("verdict"), str):
+                    bank_verdicts.append(verdict)
             brief = analysis.model_evidence(res) if c.function.name == "read_document" else L.dumps(G.brief_ids(res))
             sources.append(brief)
             msgs.append({"role": "tool", "tool_call_id": c.id, "content": brief[:12000]})
@@ -339,36 +320,9 @@ async def chat_turn(req: ChatRequest) -> dict:
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
     text, bad = guard(reply, sources)
     reviewed = await output_allowed(last_user, text, lang)
-    if not reviewed and not used_document and not bad and not DONE_CLAIM.search(text) and not NO_CREDIT.search(text) and not ADVICE_WORDS.search(text):
-        # the 8B reviewer says UNSAFE whenever it is unsure; a text whose every figure is traced to the bookings and that
-        # contains no action claim, credit or investment advice is safe by the deterministic checks
-        reviewed = True
     if not reviewed:
-        # the reviewer rejected the model's wording: fall back to the verdicts computed in code by the tools
-        # (fixed sentences, no model text); only if there are none, show the generic notice
-        vs = []
-        for src in sources:
-            try:
-                # only verdicts computed by banking tools (fixed sentences); document text never comes back this way
-                v = json.loads(src).get("verdict") if isinstance(src, str) and src.lstrip().startswith("{") and '"document' not in src[:200] else None
-            except ValueError:
-                v = None
-            if isinstance(v, str) and v not in vs:
-                vs.append(v)
-        text = G.redact(" ".join(vs[:2])) if vs else G.T["review_failed"][lang]
-        dv = document_result.get("verdict")
-        if not vs and isinstance(dv, str) and dv.strip():
-            # a document answer: the sentence the document check computed in code (parsed figures, fixed wording), like the
-            # banking tools' verdicts, if every figure in it is traced and it holds no action claim, credit or investment advice;
-            # the model's rejected wording and the raw document text are never shown
-            dv = G.redact(await enforce_language(dv, lang))
-            dv_text, dv_bad = guard(dv, sources)
-            if not dv_bad and not DONE_CLAIM.search(dv_text) and not NO_CREDIT.search(dv_text) and not ADVICE_WORDS.search(dv_text):
-                # the fixed notes the document check always wants shown (help offers, protected accounts) are code text too
-                notes = [document_result["must_mention"]] if document_result.get("must_mention") else []
-                notes += [n for _, n in document_result.get("must_mention_more") or []]
-                text = "\n\n".join([dv_text] + [G.redact(n) for n in notes if isinstance(n, str) and n not in dv_text])
-                bad, reviewed = [], True
+        # Use verdicts recorded at tool execution. Drafts, conversation text and OCR never supply fallback wording.
+        text = G.redact(" ".join(list(dict.fromkeys(bank_verdicts))[:2])) or G.T["review_failed"][lang]
     for tool_name, args, bl in made:   # remember which tool call produced which block (refine + live widgets)
         if bl:
             for i, b in enumerate(bl):

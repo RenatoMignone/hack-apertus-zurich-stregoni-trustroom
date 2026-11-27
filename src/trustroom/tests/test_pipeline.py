@@ -131,7 +131,7 @@ def test_attached_ocr_is_evidence_and_banking_tools_can_still_run(monkeypatch, t
         rejected = asyncio.run(chat.chat(request))
         assert not rejected["guard"]["ok"]
         # a rejected wording falls back to the verdict computed by the banking tool, never to document text
-        assert rejected["reply"] in (guardrails.T["review_failed"]["en"], "In total you have CHF 125.00 on your accounts.")
+        assert rejected["reply"] == "In total you have CHF 125.00 on your accounts."
         assert "invoice says" not in rejected["reply"] and "42.50" not in rejected["reply"]
     finally:
         store.reset_connection()

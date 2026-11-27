@@ -1,13 +1,12 @@
 # TrustRoom (team Stregoni)
 
-The customer's own AI space in the ti&m e-banking: questions by text or voice, answers as a figure, check, chart,
-table or widget, every figure computed in Python from the banking API and linked to the bookings behind it.
+The customer's own AI space in ti&m e-banking. Python calculates figures from the banking API and keeps links to the supporting bookings. The [request workflow and container map](../../README.md#what-happens-when-a-customer-sends-a-prompt) describe the end-to-end architecture.
 
 ```
 browser ── banking-frontend (ti&m, :8090) ──iframe──► trustroom (this app, :3001)
                                                        ├─► banking-api  (customer data, token-scoped)
                                                        ├─► ocr          (uploaded documents, ti&m)
-                                                       ├─► Apertus v1.5 8B (tool choice + wording only)
+                                                       ├─► Apertus v1.5 8B (scope, tool choice, wording, review)
                                                        └─► Whisper      (voice, self-hosted, optional)
 ```
 
@@ -17,7 +16,7 @@ bash src/start-demo.sh        # from the repo root (or double-click src/start-de
 # same as: cd starter && docker compose -f docker-compose.yml -f ../src/compose.trustroom.yml up -d --build
 # e-banking: http://localhost:8090  (lukas/lukas2026, jana/jana2026, daniela/daniela2026, marco/marco2026)
 ```
-Model settings: copy `.env.example` to `.env` (gateway or our fine-tuned 8B).
+Configure the gateway or adapter in `src/trustroom/.env`. Shut down the stack with `bash src/stop-demo.sh` from the repository root.
 
 ## Code map
 

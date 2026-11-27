@@ -1,6 +1,6 @@
 # Provided environment
 
-The [ti&m starter](../starter/README.md) contains the mock banking app, synthetic data, integration guides and sample TrustRoom. The banking API and OCR service are prebuilt images. The mock frontend, example TrustRoom and example MCP server are available as source. These are partner-provided components and examples. [Workshop walkthrough](WORKSHOP.md#recording-index)
+The [ti&m starter](../starter/README.md) contains the mock banking app, synthetic data, integration guides and sample TrustRoom. The banking API and OCR service are prebuilt images. The mock frontend, example TrustRoom and example MCP server are available as source. [Team demo startup](../README.md#run-the-demo) · [Workshop walkthrough](WORKSHOP.md#recording-index)
 
 ## Where to look
 
@@ -33,4 +33,4 @@ The fixtures cover 36 months of bookings, from 1 December 2023 to 26 November 20
 
 ## Apertus access
 
-The event provides CSCS inference through the Keera OpenAI-compatible endpoint `https://gateway.keera.ch/api/v1`. For the submission project, copy [`.env.example`](../.env.example) to `.env` at the repository root and fill in `LLM_API_KEY` locally. The example defaults to the 8B model with tool calls, matching the partner's starter, and lists the four model IDs and their capabilities. To run the partner's unmodified example, follow its own configuration instructions. [Sprintd Perks](https://app.sprintd.org/events/hack-apertus-zurich/perks) · [Starter configuration](../starter/example-trustroom/README.md#configure-the-model)
+The event provides CSCS inference through the Keera OpenAI-compatible endpoint `https://gateway.keera.ch/api/v1`. The team demo launcher creates `src/trustroom/.env` from its [configuration example](../src/trustroom/.env.example). Fill in `LLM_API_KEY` locally. It defaults to Apertus 8B with tool calls. To run the partner's sample app, follow its configuration instructions. [Sprintd Perks](https://app.sprintd.org/events/hack-apertus-zurich/perks) · [Starter configuration](../starter/example-trustroom/README.md#configure-the-model)

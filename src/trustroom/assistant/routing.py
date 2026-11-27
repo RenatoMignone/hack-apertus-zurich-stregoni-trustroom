@@ -161,20 +161,16 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
         route = json.loads(raw)
         action = route.get("action") if isinstance(route, dict) else None
         names = route.get("tools") if isinstance(route, dict) else None
-        if not isinstance(action, str) or action not in ROUTE_ACTIONS or not isinstance(names, list):
-            return ("allow", list(dict.fromkeys(picked + CORE_TOOLS)), forced) if (forced or has_attachment or len(question.split()) >= 3) else ("unverified", [], None)
+        if not isinstance(action, str) or action not in ROUTE_ACTIONS:
+            return "unverified", [], None
+        if action == "allow" and not isinstance(names, list):
+            return "unverified", [], None
     except (OpenAIError, ValueError, IndexError):
-        return ("allow", list(dict.fromkeys(picked + CORE_TOOLS)), forced) if (forced or has_attachment or len(question.split()) >= 3) else ("unverified", [], None)
-    if action in ("clarify", "unverified") and not has_attachment and len(question.split()) >= 3:
-        # the 8B router often answers «clarify» for perfectly clear questions (and the gateway may time out under load):
-        # the deterministic input guardrail has already run, so answer with the hinted + core tools instead of asking back
-        action, names = "allow", []
-    if action in ("clarify", "unverified", "document") and forced:
-        action, names = "allow", []   # a deterministic hint already knows the tool («can I afford …» → afford_plan)
-    if action in ("clarify", "unverified", "document") and has_attachment:
-        action = "allow"   # the attached document is the missing detail: its check runs in code on the selected files
-    if action != "allow" and prevs and len(question.split()) <= 7 and FOLLOW_UP.search(question) and action in ("advisor", "clarify", "off_topic", "unverified"):
-        action, names = "allow", []   # a short follow-up to a banking answer («remove the first one») stays on that answer
+        return "unverified", [], None
+    if action == "clarify" and forced and not has_attachment and set(picked) == {forced}:
+        return "allow", [forced], forced
+    if action == "clarify" and prevs and len(question.split()) <= 7 and FOLLOW_UP.search(question):
+        action, names = "allow", []   # the stored banking result can resolve a short reference such as «the first one»
     if action != "allow":
         return action, [], None
     picked += [n for n in names[:4] if isinstance(n, str) and n in TOOL_DEFS]
