@@ -23,12 +23,12 @@ from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
 from . import guardrails as G, periods
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
-from .output import apply_answer_conventions, checked_blocks, guard, output_allowed
+from .output import apply_answer_conventions, checked_blocks, guard, output_allowed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX, REFINE_RX,
     enforce_refine, preview_previous, refine_category, refine_context,
 )
-from .routing import FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, plan_part, replay_args, route_tools, split_questions, system_prompt
+from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
 
 
 NO_CREDIT = re.compile(r"funding options|financing|finance it|take (out )?a loan|personal loan|borrow|credit (line|card limit)|overdraft|"
@@ -45,8 +45,15 @@ WHAT_IF = re.compile(r"\b(what (would|will) happen|what if|if .{0,30}(went|goes|
 OWN_FAMILY = re.compile(r"\b(my|our|mein\w*|unser\w*|mi[oae]|nostr[oaie]|ma|mon|mes|notre|nos)\s+(ex[- ]?)?(daughter|son|kids?|child(ren)?|wife|husband|partner|ex|mother|mum|mom|father|dad|"
                         r"tochter|sohn|kinder?|frau|mann|partner\w*|mutter|vater|figli[oae]?|bambin[oi]|moglie|marito|madre|padre|"
                         r"fille|fils|enfants?|femme|mari|mère|père)\b", re.I)
-FAMILY_ACCOUNT = re.compile(r"\b(daughter|son|wife|husband|partner|tochter|sohn|frau|mann|figli[oa]|moglie|marito|fille|fils|femme|mari)(\'s|’s|s)?\s+"
-                            r"(own )?(balance|account|konto|kontostand|saldo|conto|solde|compte|card|karte|carta|carte)\b", re.I)
+_RELATIVE = (r"(daughter|son|wife|husband|partner|brother|sister|mother|mum|mom|father|dad|parents|friend|neighbou?r|colleague|"
+             r"tochter|sohn|frau|mann|bruder|schwester|mutter|vater|eltern|freund\w*|nachbar\w*|kolleg\w*|"
+             r"figli[oa]|moglie|marito|fratello|sorella|madre|padre|genitori|amic[oa]|vicin[oa]|collega|"
+             r"fille|fils|femme|mari|frère|sœur|soeur|mère|père|parents|ami[e]?|voisin\w*|collègue)")
+_THEIR_ACCOUNT = r"(own )?(account|bank account|balance|account balance|konto|kontostand|saldo|conto|solde|compte|card|karte|carta|carte)"
+FAMILY_ACCOUNT = re.compile(r"\b" + _RELATIVE + r"(\'s|’s|s)?\s+" + _THEIR_ACCOUNT + r"\b|"
+                            r"\b(balance|account|konto|kontostand|saldo|conto|solde|compte)\s+(von |vo |of |del conto )?"
+                            r"(my|meine[rsm]?|mine[rsm]?|minere|mi[oae]|di mi[oae]|della mia|del mio|de (ma|mon)|du compte de (ma|mon))\s+" + _RELATIVE + r"\b", re.I)
+OWN_SAVINGS_FOR_CHILD = re.compile(r"jugend|youth|junior|kinder|enfant|jeunesse|giovan|ragazz|spar|saving|risparm|épargn", re.I)
 
 
 def _names_own_people(text: str, identity) -> bool:
@@ -123,6 +130,16 @@ async def chat_turn(req: ChatRequest) -> dict:
     decision = G.check(payment_followup(raw, (saved or {}).get("messages", [])) or raw, identity, semantic_scope=True)
     G.log(decision)
     lang = decision["lang"]
+    advice_part = None
+    if decision["action"] == "advisor" and decision.get("reply_text") == G.T["investment"][lang]:
+        # «How big should my emergency fund be? And should I invest?»: answer the factual part from the customer's own data,
+        # decline only the investment part (with the advisor); a pure investment question stays a plain refusal
+        parts = split_questions(raw)
+        factual = [p for p in parts if G.check(p, identity, semantic_scope=True)["action"] == "allow"]
+        if factual and len(factual) < len(parts):
+            advice_part = decision
+            last_user = periods.expand_amounts(G.redact("? ".join(factual)[:2000] + "?"))
+            decision = {**G.check(last_user, identity, semantic_scope=True), "lang": lang}
     if decision["action"] != "allow":
         advisor_context = await authorized_ledger(token, req.context) if decision["rule"].startswith("advice:mortgage") else identity
         return guardrail_answer(advisor_context, cid, conv, decision, last_user, t0)
@@ -145,6 +162,15 @@ async def chat_turn(req: ChatRequest) -> dict:
         return guardrail_answer(identity, cid, conv, scope_reply("document", lang), last_user, t0)
 
     action, chosen, forced = await route_tools(last_user, prevs, is_refine, history, has_attachment=bool(att))
+    if FAMILY_ACCOUNT.search(last_user) and not OWN_SAVINGS_FOR_CHILD.search(last_user) and not att:
+        action = "private"   # «what is my daughter's account balance»: her own account, banking secrecy (not off-topic)
+    elif action in ("private", "advisor", "off_topic", "clarify", "unverified") and not att and hinted_tools(last_user, strong_only=True):
+        # G.check (deterministic: other customers, foreign IBAN, investment/mortgage advice, injection) already allowed
+        # the message and a multilingual ROUTE_HINT names the banking tools: the 8B router's scope label does not win
+        hinted = hinted_tools(last_user)
+        action, chosen = "allow", list(dict.fromkeys(hinted[:6] + CORE_TOOLS))
+        forced = forced or forced_hint(last_user)
+        forced = forced if forced in chosen and not is_refine else None
     # The deterministic input guardrail (G.check above) has already refused real advice, credit, other customers and
     # off-topic requests. The 8B router's own scope label is only a second opinion and is overruled where it is
     # demonstrably wrong:
@@ -157,8 +183,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     if action == "private" and _names_own_people(last_user, await authorized_ledger(token, req.context)):
         action = "allow"   # «Lina's child support»: a person from the customer's own profile/bookings, not another customer
     if action == "allow" and not chosen:
-        from .routing import CORE_TOOLS, ROUTE_HINTS
-        hinted = [n for rx, names in ROUTE_HINTS if rx.search(last_user) for n in names]
+        hinted = hinted_tools(last_user)
         chosen = list(dict.fromkeys((["read_document"] if att else []) + hinted + CORE_TOOLS))
     if action != "allow":
         decision = scope_reply(action, lang)
@@ -178,6 +203,7 @@ async def chat_turn(req: ChatRequest) -> dict:
              + f"\nAnswer in {LANG_NAME[lang]}."}, *history, {"role": "user", "content": last_user}]
     sources = [last_user, *(m["content"] for m in history)]
     bank_verdicts: list[str] = []
+    bank_notes: list[dict] = []   # «must_mention» of banking tools (e.g. where to get help when child support is late)
     blocks: list[dict] = []
     made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
     reply = ""  # if the model keeps calling tools until MAX_ROUNDS, the wording is asked for below without tools
@@ -247,6 +273,8 @@ async def chat_turn(req: ChatRequest) -> dict:
             made.append((tname, targs, bl))
             if tname != "read_document" and isinstance(verdict := res.get("verdict"), str):
                 bank_verdicts.append(verdict)
+            if tname != "read_document" and isinstance(res.get("must_mention"), str):
+                bank_notes.append(res)
             brief = L.dumps(G.brief_ids(res))
             sources.append(brief)
             cid_ = f"call_pre{i}"
@@ -308,6 +336,8 @@ async def chat_turn(req: ChatRequest) -> dict:
                 made.append((c.function.name, args, bl))
                 if c.function.name != "read_document" and isinstance(verdict := res.get("verdict"), str):
                     bank_verdicts.append(verdict)
+                if c.function.name != "read_document" and isinstance(res.get("must_mention"), str):
+                    bank_notes.append(res)
             brief = analysis.model_evidence(res) if c.function.name == "read_document" else L.dumps(G.brief_ids(res))
             sources.append(brief)
             msgs.append({"role": "tool", "tool_call_id": c.id, "content": brief[:12000]})
@@ -376,9 +406,21 @@ async def chat_turn(req: ChatRequest) -> dict:
             nums = {re.sub(r"[’', ]", "", x) for x in re.findall(r"\d[\d’', ]*\.\d{2}|\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2}", t)}
             return {n for n in nums if n}
         want = set().union(*(_keys(v) for v in bank_verdicts[:2]))
-        have = _keys(reply)
+        have = _keys(swiss_thousands(reply))   # «1.269,60» / «1 269,60» in a de/it/fr answer is the same figure
         if want and len(want & have) < max(1, len(want) // 2):
             reply = " ".join(list(dict.fromkeys(bank_verdicts))[:2]) + ("\n\n" + reply.strip() if reply.strip() else "")
+    asks = [json.loads(x).get("verdict") for x in sources if isinstance(x, str) and x.lstrip().startswith("{") and '"needs":"amount"' in x]
+    if asks and isinstance(asks[0], str) and not document_result and set(bank_verdicts) <= set(asks):
+        # «do I have enough money to go to Japan?» without a cost: the tool's own question for the amount, never a
+        # model sentence about «CHF 0.00 additional»
+        reply = asks[0]
+    notes_added = []
+    for r_ in bank_notes:
+        note = r_["must_mention"]
+        if reply.strip() and note not in notes_added and re.search(r_.get("must_mention_when") or ".", last_user, re.I) \
+                and not analysis.mentions(reply, r_.get("must_mention_key") or note):
+            reply = reply.rstrip() + "\n\n" + note
+            notes_added.append(note)
     for acc in led.accounts:   # internal account IDs (ACC-SAV …) are shown to the customer as account names
         if acc.get("account_id") and acc.get("name"):
             reply = re.sub(r"\b" + re.escape(acc["account_id"]) + r"\b", acc["name"], reply)
@@ -400,7 +442,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         if fallback:
             fb_text, fb_bad = guard(apply_answer_conventions(G.redact(await enforce_language(fallback, lang)), last_user, lang, sources), sources)
             if not fb_bad and not DONE_CLAIM.search(fb_text) and not NO_CREDIT.search(fb_text):
-                notes = [document_result.get("must_mention")] if isinstance(document_result, dict) and document_result.get("must_mention") else []
+                notes = ([document_result.get("must_mention")] if isinstance(document_result, dict) and document_result.get("must_mention") else []) + notes_added
                 text = "\n\n".join([fb_text] + [G.redact(n) for n in notes if isinstance(n, str) and n not in fb_text])
                 bad = []   # what is shown is code text that passed the number guard (still marked as not reviewed)
             else:
@@ -421,6 +463,9 @@ async def chat_turn(req: ChatRequest) -> dict:
         if target_widget:
             b["update_from"] = target_widget["block_id"]
             target_widget = None
+    if advice_part:   # the investment part of a mixed question: declined, with the advisor contact
+        text = text.rstrip() + "\n\n" + advice_part["reply_text"]
+        blocks.append({**advisor_block(led, lang, raw), "id": uuid.uuid4().hex[:10]})
     blocks = checked_blocks(blocks)
     store.add_message(conv, "assistant", text, blocks=blocks, guard={"ok": not bad and reviewed, "blocked_numbers": bad}, model=LLM_NAME, cid=cid)
     for b in blocks:

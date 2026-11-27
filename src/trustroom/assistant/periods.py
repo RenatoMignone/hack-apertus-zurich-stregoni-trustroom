@@ -44,6 +44,10 @@ def resolve(text: str, today: dt.date) -> tuple[str, str] | None:
     return None
 
 
+LAST_YEAR = re.compile(r"(compared?|vs\.?|versus|than) (to |with )?(the )?(last|previous) year|year before|a year ago|"
+                       r"vorjahr|im vergleich zum letzten jahr|rispetto all'anno scorso|anno precedente|par rapport à l'an(née)? dernier|l'année précédente", re.I)
+
+
 def fill(tool_params: dict, args: dict, text: str, today: dt.date) -> dict:
     """Overwrite date_from/date_to when the question names a period and the tool takes dates."""
     props = (tool_params or {}).get("properties", {})
@@ -63,6 +67,8 @@ def fill(tool_params: dict, args: dict, text: str, today: dt.date) -> dict:
             args = {k: v for k, v in args.items() if k != "months"}   # no date said: the model must not invent a deadline
     if n and "date_from" in props and "date_to" in props:   # «next 30 days» = today and the following 29 days
         return {**args, "date_from": today.isoformat(), "date_to": (today + dt.timedelta(days=int(n.group(1)) - 1)).isoformat()}
+    if "compare_last_year" in props and LAST_YEAR.search(text or ""):
+        args = {**args, "compare_last_year": True}
     if "date_from" not in props:
         return args
     p = resolve(text, today)

@@ -567,6 +567,15 @@ def renewal(text: str, led, q: str) -> dict:
     if cheapest:
         verdict = (f"Today the cheapest option is {cheapest['option']} with CHF {cheapest['interest_per_year']:.2f} interest per year"
                    + (f" (today you pay CHF {f['current_interest_per_year']:.2f})" if f["current_interest_per_year"] else "") + ".")
+    risk_note = None
+    if verdict and re.search(r"risk|risiko|risiken|rischi|risque", q, re.I):
+        # «what are the risks?»: the neutral risk of each kind of option, from the offer (no recommendation)
+        risk_note = ("Risks: " + (f"the SARON option is cheapest today, but its rate (SARON + {mg:.2f} %) is set quarterly and rises when SARON rises, so the yearly cost is not fixed"
+                                  if mg is not None else "the SARON option's rate is set quarterly and rises when SARON rises, so the yearly cost is not fixed")
+                     + (f" (at SARON {f['saron_sensitivity'][-1]['saron_pct']:.1f} % it would be CHF {f['saron_sensitivity'][-1]['interest_per_year']:.2f} per year)" if f.get("saron_sensitivity") else "")
+                     + "; a fixed-rate option costs more today but keeps rate and cost certain for the whole term, and leaving it before maturity usually costs a prepayment penalty. "
+                       "This is a neutral comparison, not a recommendation; the bank's mortgage adviser can discuss it with you.")
+        verdict += " " + risk_note
     if re.search(r"answer|don.t|no reply|15|deadline|reagier|antwort|répond|rispond", q.lower()) and f["if_no_answer"]:
         verdict = (f"If you do not answer by {f['answer_deadline']}, the bank says: {f['if_no_answer']}")
     if re.search(r"pay back|repay|zurückzahl|rimbors|rembours|teilweise|partial", q.lower()):
@@ -574,7 +583,7 @@ def renewal(text: str, led, q: str) -> dict:
         if rp["verdict"]:
             rp["facts"] = {**rp["facts"], "answer_deadline": f["answer_deadline"], "if_no_answer": f["if_no_answer"]}
             return rp
-    return {"facts": f, "verdict": verdict,
+    return {"facts": f, "verdict": verdict, **({"must_mention_more": [("risk", risk_note)]} if risk_note and verdict and risk_note in verdict else {}),
             "note": "Neutral comparison of the offer only; TrustRoom gives no recommendation. The choice depends on how much interest-rate risk you can carry; the bank's mortgage adviser can discuss it.",
             "_table": ("Renewal options (cost per year today)", [{"item": v["option"], "amount": v["interest_per_year"], "rate": v["rate"]} for v in ranked], [])}
 
@@ -1279,7 +1288,57 @@ def mortgage(text: str, led, q: str) -> dict:
 CHECKS = {"payslip": payslip, "rental_contract": rental, "reminder": reminder, "instalment_contract": instalment,
           "renewal_offer": renewal, "interest_statement": interest, "pension_certificate": pension,
           "insurance_policy": policy, "travel_offer": travel, "mortgage_contract": mortgage}
-# when several documents are attached: which one answers the question (it reads the others itself)
+# when several documents are attached: which one answers the question (it reads the others itself).
+# Each document type has the words that name the document itself (weight 3) and the topics it answers (weight 1–2);
+# the attached document with the highest score is checked, ties keep the order of PREFER below, then the last upload.
+TOPICS = {
+    "payslip": [(3, r"pay ?slip|lohnabrechnung|lohnausweis|fiche de (salaire|paie)|busta paga|cedolino"),
+                (2, r"child(ren)?'?s? allowance|kinderzulage|familienzulage|allocations? familiale|assegn\w* (famil|per i figli)|net salary|gross salary|"
+                    r"nettolohn|bruttolohn|salaire (net|brut)|stipendio (netto|lordo)|deduction|abzug|retenue|trattenut"),
+                (1, r"salary|lohn|gehalt|salaire|stipendio|\bnet\b|\bgross\b|brutto|netto")],
+    "rental_contract": [(3, r"rental contract|lease|mietvertrag|contrat de bail|contratto d'affitto|tenancy"),
+                        (2, r"\bflat\b|apartment|wohnung|appartement|appartamento|notice period|kündigungsfrist|délai de (résiliation|congé)|"
+                            r"preavviso|deposit|kaution|landlord|vermieter|bailleur|locatore|\brent\b|miete|loyer|affitto")],
+    "pension_certificate": [(3, r"pension (fund )?certificate|vorsorgeausweis|certificat de prévoyance|certificato (di )?previdenza|"
+                                r"pension fund|pensionskasse|caisse de pension|cassa pensione"),
+                            (2, r"pension|pensionskasse|2nd pillar|second pillar|2\. säule|bvg|lpp|retirement|rente|caisse de pension|cassa pensione")],
+    "insurance_policy": [(3, r"insurance policy|\bpolicy\b|versicherungspolice|\bpolice\b|polizza"),
+                         (2, r"\bgym\b|fitness|sick|\bill\b|krank|malad|covered|versichert|coverage|deckung|couvert|copert|"
+                             r"cancell?ation|annullierung|annulation|annullamento|money back|refund|rückerstattung|rembours|rimbors|premium|prämie|prime|premio"),
+                         (1, r"insurance|versicherung|assurance|assicurazion|cancel|annul|storn")],
+    "reminder": [(3, r"reminder|mahnung|rappel|sollecito|richiamo"),
+                 (2, r"dentist|zahnarzt|dentiste|dentista|overdue|überfällig|unpaid|unbezahlt|debt collection|inkasso|\bbill\b|rechnung|facture|fattura")],
+    "instalment_contract": [(3, r"instal?ment (contract|plan|agreement)|ratenvertrag|contrat de crédit|contratto rateale|consumer credit|konsumkredit"),
+                            (2, r"washing machine|waschmaschine|machine à laver|lavatrice|pay (it )?off early|vorzeitig|anticipé|anticipat|instal?ments? (left|remain)"),
+                            (1, r"instal?ment|\braten?\b|mensualit|\brate\b")],
+    "renewal_offer": [(3, r"renewal|verlängerung|renouvel|rinnovo|\boffer\b|offerte|angebot|\boffre\b|offerta"),
+                      (2, r"cheapest|günstigst|moins cher|più conveniente|which option|welche variante|quelle option|quale opzione|"
+                          r"15 dec|15\.? dez|15 déc|15 dic|don.t answer|no reply|pay back|repay|zurückzahl|rimbors|rembours|matur|fällig|"
+                          r"fixed or saron|fest oder saron")],
+    "mortgage_contract": [(3, r"mortgage contract|hypothekarvertrag|contrat hypothécaire|contratto ipotecario|loan agreement"),
+                          (2, r"bank'?s rules|regeln der bank|règles de la banque|regole della banca|afford the house|tragbar|affordab|amorti[sz]ation|amortisation")],
+    "interest_statement": [(3, r"interest statement|zinsausweis|statement|attestation d'intérêts|attestato (degli )?interessi|certificate of interest"),
+                           (2, r"debits?\b|belastung|débit|addebit|interest .{0,30}(match|stimm|correspond)")],
+    "travel_offer": [(3, r"travel offer|trip offer|reiseofferte|reiseangebot|offre de voyage|offerta di viaggio|package"),
+                     (2, r"\btrip\b|travel|reise|voyage|viaggio|japan|holiday|ferien|vacances|vacanz|afford|leisten|half|hälfte|metà|moitié")],
+}
+
+
+def pick_document(docs: list[dict], q: str) -> dict:
+    """The attached document the question is about (several attached: payslip + contract + certificate …)."""
+    order = [t for _, t in PREFER]
+    best, best_key = docs[-1], (0, -1, len(docs) - 1)
+    for i, d in enumerate(docs):
+        score = sum(w for w, rx in TOPICS.get(d["doc_type"], []) if re.search(rx, q or "", re.I))
+        if not score:
+            continue
+        rank = -order.index(d["doc_type"]) if d["doc_type"] in order else -len(order)
+        key = (score, rank, i)
+        if key > best_key:
+            best, best_key = d, key
+    return best
+
+
 PREFER = [(r"sick|\bill\b|krank|malad|covered|versichert|cancel|annul|storn", "insurance_policy"),
           (r"afford|savings|erspar|leisten|half|hälfte|metà|moitié", "travel_offer"),
           (r"\brent\b|miete|loyer|affitto", "rental_contract"),
@@ -1325,7 +1384,7 @@ def read_document(led, doc_id: str | None, question: str = "", doc_ids: list | N
     q = question or _last_question(cid)
     doc = docs[-1]
     if len(docs) > 1:   # several attachments: the document whose check answers the question; it reads the others
-        doc = next((d for rx, t in PREFER if re.search(rx, q, re.I) for d in docs if d["doc_type"] == t), doc)
+        doc = pick_document(docs, q)
     res = {"doc_id": doc["doc_id"], "document": doc["filename"], "type": D.LABEL.get(doc["doc_type"], "Document")}
     blocks = []
     fn = CHECKS.get(doc["doc_type"])

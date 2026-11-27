@@ -39,10 +39,24 @@ def afford_plan(led: Ledger, a: dict):
     if not cost or float(cost) <= 0:
         liquid = _liquid(led)
         free_c = sum(A._c(float(x.get("current_balance_chf") or 0)) for x in liquid)
-        what = re.sub(r"[^\w .'’-]", "", str(a.get("what") or "it"))[:40].strip() or "it"
-        return {"verdict": (f"To check whether you can afford {what}, I need its cost. Today your accounts hold CHF {_fmt(A._chf(free_c))} "
-                            "(pillar 3a and a child's youth account not counted). Tell me the amount (e.g. «the trip costs CHF 4'000») and I will show when it is possible."),
-                "needs": "amount"}, []
+        # no amount named («what can I afford – and how do I build something up?»): what is free today and what is left over
+        # each month, from the customer's own figures; no item is assumed
+        cf = A.monthly_cashflow(led, 6)
+        left = cf["net_average"]
+        spend_avg = sum(m["spending"] for m in cf["months"]) / max(len(cf["months"]), 1)
+        usable_c = max(free_c - A._c(spend_avg), 0)
+        if left > 0:
+            build = (f"In the last 6 full months on average CHF {_fmt(left)} per month was left over. Moving that amount to a savings account "
+                     f"each month (for example with a standing order right after payday) builds up CHF {_fmt(A._chf(A._c(left) * 12))} in 12 months.")
+        else:
+            build = (f"In the last 6 full months on average CHF {_fmt(-left)} more went out than came in, so building something up "
+                     "starts with finding room in the monthly spending; I can show where your money goes or where you could save.")
+        verdict = (f"Today your accounts hold CHF {_fmt(A._chf(free_c))} (pillar 3a and a child's youth account not counted). "
+                   f"After keeping one month of spending (CHF {_fmt(spend_avg)}) as a buffer, CHF {_fmt(A._chf(usable_c))} could be used for something specific. "
+                   + build + " If you have something specific in mind, tell me its cost and I will show when it is possible.")
+        rows = [{"month": m.get("month") or m.get("key"), "income": m.get("income"), "spending": m.get("spending"), "left_over": m.get("net")} for m in cf["months"]]
+        return {"verdict": verdict, "available_today": A._chf(free_c), "usable_after_buffer": A._chf(usable_c), "left_over_per_month_6m": left,
+                "months": rows, "note": "Do not assume an item or a trip; never suggest a loan."}, []
     cost = float(cost)
     # the label may come from an uploaded document: only plain words, short (no instructions can ride along)
     what = re.sub(r"[^\w .'’-]", "", str(a.get("what") or "your plan"))[:40].strip() or "your plan"
@@ -110,11 +124,11 @@ def afford_plan(led: Ledger, a: dict):
 TOOL_DEFS = {
     "afford_plan": {
         "description": "«Can I afford X?», «do I have enough money for a trip?», «when can I buy a car?»: "
-                       "whether the money is there today and when it would be at different monthly savings.",
+                       "whether the money is there today and when it would be at different monthly savings. Without an amount: what is free today and left over per month.",
         "parameters": {"type": "object", "properties": {
-            "amount": {"type": "number", "description": "the cost in CHF"},
+            "amount": {"type": "number", "description": "the cost in CHF, exactly as the customer said it; leave it out if no cost was given (the tool then asks for it)"},
             "what": {"type": "string", "description": "short name in the customer's words, e.g. «the trip», «the car»"},
-            "months": {"type": "integer", "description": "months until the customer wants to be ready, if they said a date"}}, "required": ["amount"]},
+            "months": {"type": "integer", "description": "months until the customer wants to be ready, if they said a date"}}},   # no amount → the tool asks for the cost
     }
 }
 

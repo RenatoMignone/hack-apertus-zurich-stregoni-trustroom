@@ -140,10 +140,22 @@ def next_salary(led: Ledger, a: dict):
     import datetime as _dt
     nm = A._month_add(led.today.replace(day=1), 0 if led.today.day < typical and last.date[:7] != led.today.strftime("%Y-%m") else 1)
     nxt = nm.replace(day=min(typical, 28))
+    try:   # one shared computation with «will my money last until payday» (same month last year, e.g. 24.12 before Christmas)
+        from trustroom.tools.household_budget import _next_salary
+        shared, _ = _next_salary(led)
+    except Exception:
+        shared = None
+    same_month_note = ""
+    if shared:
+        if shared.day != typical:
+            same_month_note = f" (in {shared:%B} last year it came on day {shared.day})"
+        nxt = shared
     amounts = [e.amount for e in sal[-6:]]
     verdict = (f"Your last salary was CHF {_fmt(last.amount)} on {last.date} ({last.counterparty}). It usually arrives around day {typical} of the month, "
-               f"so the next one is expected around {nxt.isoformat()} (expected, not yet booked). Last 6 salaries: " + ", ".join(f"CHF {_fmt(x)}" for x in amounts) + ".")
-    return {"verdict": verdict, "last": {"date": last.date, "amount": last.amount}, "typical_day": typical, "next_expected": nxt.isoformat()}, [
+               f"so the next one is expected around {nxt.isoformat()}{same_month_note} (expected, not yet booked). Last 6 salaries: " + ", ".join(f"CHF {_fmt(x)}" for x in amounts) + ".")
+    this_month = last.date[:7] == led.today.strftime("%Y-%m")   # «has my salary arrived?» → yes/no computed here, not by the model
+    return {"verdict": verdict, "last": {"date": last.date, "amount": last.amount}, "typical_day": typical, "next_expected": nxt.isoformat(),
+            "arrived_this_month": this_month, "yes_no": "yes" if this_month else "no"}, [
         {"kind": "table", "title": "Salary credits", "pinnable": False, "booking_ids": [i for e in sal[-6:] for i in e.link_ids],
          "spec": {"type": "table", "title": "Salary credits (last 6)", "currency": "CHF",
                   "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "from", "label": "From"}, {"key": "amount", "label": "Amount", "format": "currency"}],

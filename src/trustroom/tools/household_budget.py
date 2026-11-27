@@ -241,6 +241,24 @@ def eating_out_per_month(led: Ledger, a: dict):
     tbl = _table("Eating out by type (average per month)", [{"key": "kind", "label": "Type"}, {"key": "per_month", "label": "Per month", "format": "currency"},
                                                             {"key": "count", "label": "Payments"}],
                  [{"kind": r["kind"], "per_month": r["per_month"], "count": r["count"], "_booking_ids": r["ids"][:100]} for r in krows], pinnable=False)
+    if a.get("compare_last_year"):
+        # «compared to last year»: the same calendar period one year earlier (this year so far vs. the same months last year)
+        y = led.today.year
+        start_now, end_now = f"{y}-01-01", led.today.isoformat()
+        start_ly, end_ly = f"{y - 1}-01-01", led.today.replace(year=y - 1).isoformat() if not (led.today.month == 2 and led.today.day == 29) else f"{y - 1}-02-28"
+        eat = [e for e in _past(led) if e.amount < 0 and _eat_kind(e)]
+        now_es = [e for e in eat if start_now <= e.date <= end_now]
+        ly_es = [e for e in eat if start_ly <= e.date <= end_ly]
+        if ly_es:
+            t_now, t_ly = tot(now_es), tot(ly_es)
+            diff = t_now - t_ly
+            pct_ = round(diff / t_ly * 100) if t_ly else None
+            verdict = (f"From 1 January to {dmy(led.today)} you spent CHF {fmt(_chf(t_now))} on eating out and going out ({len(now_es)} payments); "
+                       f"in the same period last year (1 January to {dmy(end_ly)}) CHF {fmt(_chf(t_ly))} ({len(ly_es)} payments): "
+                       f"CHF {fmt(_chf(abs(diff)))} {'more' if diff >= 0 else 'less'}" + (f" ({'+' if diff >= 0 else '−'}{abs(pct_)} %)" if pct_ is not None else "")
+                       + ". " + verdict)
+        else:
+            verdict = f"There are no eating-out payments from the same period last year in your bookings, so no comparison is possible. " + verdict
     res = {"verdict": verdict, "average_per_month": _chf(avg), "total": _chf(total), "months": n,
            "per_month": [{"month": k, "amount": _chf(tot(per[k])), "count": len(per[k])} for k in keys],
            "by_type_per_month": [{k: r[k] for k in ("kind", "per_month", "count")} for r in krows],
@@ -776,6 +794,13 @@ def child_support_status(led: Ledger, a: dict):
     res = {"verdict": verdict, "payer": payer, "usual_amount": usual, "usual_day": usual_day, "arrived_this_month": bool(this),
            "last_payment": {"date": last.date, "amount": last.amount},
            "months": [{k: r[k] for k in ("month", "dates", "amount", "status")} for r in rows],
+           **({"must_mention": ("What you can do: first a short, friendly message to the payer often helps. If payments keep coming late or not at all, "
+                                "your municipality helps free of charge: the social services offer help with collecting child support (Inkassohilfe) and, "
+                                "if the conditions are met, advance payments of child support (Alimentenbevorschussung). Ask your municipality's social "
+                                "services which office handles this. This is general information, not legal advice."),
+               "must_mention_when": r"what can i do|what should i do|what are my options|help|was kann ich|was soll ich|hilfe|cosa posso|che cosa posso|aiuto|"
+                                    r"que (puis|peux)-je|quoi faire|aide",
+               "must_mention_key": "Alimentenbevorschussung"} if not this or any(r["status"] == "late" for r in rows[-3:]) else {}),
            "note": ("Say it calmly. Suggest a short friendly message to the payer. If payments keep missing, the municipality's child-support collection "
                     "service (Alimentenhilfe / Inkassohilfe) helps free of charge. Never suggest a loan.")}
     return res, blocks
@@ -988,7 +1013,8 @@ TOOL_DEFS = {
     "spending_since_job_start": _p("«How has my spending changed since I started working / since my first job?» Finds the first job salary itself; monthly spending before vs. since, by category, chart.",
                                    {"since": {"type": "string", "description": "optional YYYY-MM-DD, leave empty"}}),
     "eating_out_per_month": _p("«What do I spend on eating out and going out per month?» Restaurants, bars, delivery, TWINT shares; average and bars per month.",
-                               {"months": {"type": "integer"}}),
+                               {"months": {"type": "integer"},
+                                "compare_last_year": {"type": "boolean", "description": "true for «compared to last year»: same period this year vs. last year"}}),
     "instalments_owed": _p("«How much do I still owe on instalments, when are they paid off?» Instalment plans (Rate x/y), leasing, repayment standing orders.", {}),
     "monthly_budget": _p("«Build me a simple monthly budget» from the last 3 months: income, fixed costs, taxes, variable, saving, left over.",
                          {"months": {"type": "integer"}}),

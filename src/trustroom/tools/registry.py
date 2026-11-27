@@ -50,6 +50,7 @@ PLUGIN_MODULES = (
     "trustroom.tools.payments",
     "trustroom.tools.affordability",
     "trustroom.tools.standing_orders",
+    "trustroom.tools.everyday",
     "trustroom.tools.widget_cards",
 )
 PLUGINS = {}

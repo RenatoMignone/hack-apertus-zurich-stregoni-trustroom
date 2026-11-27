@@ -163,14 +163,24 @@ def run_tool(P, today, name, a):
 def dumps(x): return json.dumps(x, ensure_ascii=False, separators=(",", ":"))
 
 # ---------------------------------------------------------------- faithfulness
-DATE_RE = re.compile(r"\b\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{4}\b|(?<![\d'’.,])\b\d{1,2}\.\s?(?=[A-ZÄÖÜa-zäöüéû])")
-NUM_RE = re.compile(r"(?<![\w.])-?\d{1,3}(?:['’ ,]\d{3})+(?:[.,]\d{1,2})?|(?<![\w.])-?\d+(?:[.,]\d{1,2})?")
+# dates are not amounts: «31.10.2026», «2026-10-31», «10/2026», «1. Oktober», and also a German/Swiss day.month. without a
+# year («vom 1.10. bis 31.10.»: never after «CHF»/«Fr.») and the first day of a range («1.–31. Oktober»)
+DATE_RE = re.compile(r"\b\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{4}\b|(?<![\d'’.,])\b\d{1,2}\.\s?(?=[A-ZÄÖÜa-zäöüéû])|"
+                     r"(?<!CHF )(?<!Fr\. )(?<![\d'’.,])\b(?:0?[1-9]|[12]\d|3[01])\.\s?(?:0?[1-9]|1[0-2])\.(?!\d)|"
+                     r"(?<![\d'’.,])\b\d{1,2}\.\s?(?=[–-]\s?\d{1,2}\.)")
+# thousands separators in every Swiss/European spelling: 1'234.50 · 1’234.50 · 1ʼ234.50 · 1 234,50 (also narrow/no-break
+# spaces) · 1,234.50 · 1.234,50 (de/it/fr «decimal comma») · 1.234.567
+_SEP = "'’ʼ‘´`    "
+NUM_RE = re.compile(r"(?<![\w.])-?\d{1,3}(?:\.\d{3})+,\d{1,2}(?!\d)|(?<![\w.])-?\d{1,3}(?:\.\d{3}){2,}(?![\d,])|"
+                    r"(?<![\w.])-?\d{1,3}(?:[" + _SEP + r",]\d{3})+(?:[.,]\d{1,2})?|(?<![\w.])-?\d+(?:[.,]\d{1,2})?")
 
 def numbers(s):
     s = DATE_RE.sub(" ", s or "")
     out = []
     for m in NUM_RE.findall(s):
-        x = m.replace("'", "").replace("’", "").replace(" ", "")
+        x = re.sub("[" + _SEP + "]", "", m)
+        if re.fullmatch(r"-?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?", x) and ("," in x or x.count(".") >= 2):
+            x = x.replace(".", "")   # 1.234,50 / 1.234.567: the dots group thousands
         if re.search(r",\d{1,2}$", x): x = x.replace(",", ".")
         x = x.replace(",", "")
         try: out.append(float(x))

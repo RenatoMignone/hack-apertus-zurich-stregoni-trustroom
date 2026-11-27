@@ -134,8 +134,10 @@ def test_scope_stops_rejected_or_unverified_requests_before_retrieval(api, monke
     assert requests == ["session", "scope"]
 
 
-@pytest.mark.parametrize("decision", ["clarify", "off_topic", None])
-def test_banking_hint_resolves_clarification_without_overriding_scope(api, monkeypatch, decision):
+@pytest.mark.parametrize("decision", ["clarify", "off_topic", "private", "advisor", None])
+def test_banking_hint_overrules_the_router_scope_label(api, monkeypatch, decision):
+    """G.check allowed the message and a ROUTE_HINT names a banking tool: the 8B router's clarify / off_topic /
+    private / advisor label (or no label at all) does not win, the hinted tool runs."""
     client, requests = api
 
     async def complete(**kwargs):
@@ -145,17 +147,13 @@ def test_banking_hint_resolves_clarification_without_overriding_scope(api, monke
             return completion(json.dumps({"action": decision}))
         if kwargs["messages"][0]["content"].startswith("Review"):
             return completion("SAFE")
-        assert [tool["function"]["name"] for tool in kwargs["tools"]] == ["afford_plan"]
+        assert [tool["function"]["name"] for tool in kwargs["tools"]][0] == "afford_plan"
         return completion("How much will the trip cost?")
 
     monkeypatch.setattr(model.llm.chat.completions, "create", complete)
     result = send(client, "Do I have enough money for the trip?").json()
-    if decision == "clarify":
-        assert result["guardrail"]["action"] == "allow"
-        assert requests == ["session", "ledger"]
-    else:
-        assert result["guardrail"]["rule"] == f"semantic:{decision or 'unverified'}"
-        assert requests == ["session"]
+    assert result["guardrail"]["action"] == "allow"
+    assert requests == ["session", "ledger"]
 
 
 @pytest.mark.parametrize("decision", ["off_topic", "advisor"])
