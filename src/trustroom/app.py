@@ -118,6 +118,28 @@ for _m in pkgutil.iter_modules([str(Path(__file__).parent)]):
             print(f"plugin {_m.name} not loaded: {_e}")
 
 
+def replay_args(name: str, arguments: str | None) -> str:
+    """Arguments of a tool call as sent BACK to Apertus. The CSCS gateway rejects a history with a tool call
+    whose arguments are empty («400 Invalid tool call», see ti&m's example replayable()), although the model
+    produces such calls itself. Empty arguments become {first_param: null}; the tool itself ran with the real ones."""
+    try:
+        args = json.loads(arguments or "{}")
+    except ValueError:
+        args = {}
+    if args:
+        return json.dumps(args, ensure_ascii=False)
+    props = (TOOL_DEFS.get(name, {}).get("parameters") or {}).get("properties") or {}
+    return json.dumps({next(iter(props)): None}) if props else json.dumps({"note": None})
+
+
+def _ensure_params():
+    """Every tool needs at least one parameter for Apertus (ti&m example note); add an optional one where missing."""
+    for n, d in TOOL_DEFS.items():
+        par = d.setdefault("parameters", {"type": "object", "properties": {}})
+        if not par.get("properties"):
+            par["properties"] = {"note": {"type": "string", "description": "optional, leave empty"}}
+
+
 def _brief_ids(r):
     """Copy of a tool result for the model: booking-ID lists are dropped (they are for the UI, not for the model)."""
     if isinstance(r, dict):
@@ -419,6 +441,7 @@ def system_prompt(led: Ledger, ctx: dict) -> str:
         f"You are the TrustRoom, the customer's own assistant inside the e-banking of ti&m Demo Bank. Today is {led.today:%A, %d.%m.%Y} ({led.today.isoformat()}). "
         f"Customer: {c.get('first_name')} {c.get('last_name')}, {c.get('city', '')}. Accounts: {accs}. The customer is on page '{page}'.\n"
         "Rules:\n"
+        "- Write amounts in full exactly as in the tool results (e.g. CHF 114'599.33), never abbreviated (no «k», «Mio»).\n"
         "- Get every fact from the tools. Only state numbers that appear exactly in a tool result. Never add, subtract or estimate amounts yourself; the tools compute everything.\n"
         "- Charts and tables are shown automatically under your answer, with links to the transactions. Do not repeat long lists; summarise the 2–3 most important points.\n"
         "- Answer briefly, warmly and without judgement, in the language of the customer's last message. Customers on a tight budget get encouragement and concrete, small steps.\n"
@@ -431,9 +454,32 @@ def system_prompt(led: Ledger, ctx: dict) -> str:
 
 
 # ------------------------------------------------------------------------------------------- guard
+ABBREV_RX = re.compile(r"(?<![\w.'’])(\d{1,3}(?:[.,]\d{1,2})?)\s?(k|K|Tsd\.?|mila|Mio\.?|mio|M)(?![a-zA-Z])")
+
+
+def expand_abbreviations(answer: str, sources: list[str]) -> str:
+    """Small models write «CHF 6.82k». Replace such an abbreviation by the exact figure from a tool result when one
+    rounds to it; otherwise leave it, and the guard below removes the sentence."""
+    exact = sorted({round(abs(n), 2) for s_ in sources for n in L.numbers(s_)})
+
+    def repl(m):
+        v = float(m.group(1).replace(",", "."))
+        mult = 1_000_000 if m.group(2).lower().startswith(("mio", "m")) and m.group(2) not in ("k", "K") else 1000
+        dec = len(m.group(1).replace(",", ".").split(".")[1]) if "." in m.group(1).replace(",", ".") else 0
+        tol = 0.5 * mult / (10 ** dec)
+        best = min(exact, key=lambda a: abs(a - v * mult), default=None)
+        if best is None or abs(best - v * mult) > tol:
+            return m.group(0)
+        return f"{best:,.2f}".replace(",", "'")
+    return ABBREV_RX.sub(repl, answer)
+
+
 def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
     """Block numbers that appear in no tool result and not in the customer's messages."""
+    answer = expand_abbreviations(answer, sources)
     bad = L.unfaithful_numbers(answer, sources)
+    if bad:
+        print(f"GUARD blocked {bad} in: {answer[:400]!r}", flush=True)
     if not bad:
         return answer, []
     keep = []
@@ -507,6 +553,8 @@ async def route_tools(question: str, history: list[dict], prevs: list[dict], is_
     return out
 
 
+_ensure_params()
+
 @app.post("/api/chat")
 async def chat(req: ChatRequest, request: Request) -> dict:
     token = req.context.get("access_token")
@@ -537,6 +585,13 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     is_refine = bool(req.refine_block_id) or bool(prevs and REFINE_RX.search(last_user))
     target_widget = next((p for p in prevs if p.get("widget_id")), None) if is_refine else None
     live_wanted = bool(MONTHLY_RX.search(last_user) and (DASHBOARD_RX.search(last_user) or re.search(r"\bwidget\b", last_user, re.I))) or bool(target_widget and target_widget.get("live_key"))
+    # «put that chart on my dashboard (and update it every month)» as a follow-up: pin the result just shown,
+    # recomputed from its stored tool call, without asking the model (it would build a new aggregate)
+    if DASHBOARD_RX.search(last_user) and PIN_REF_RX.search(last_user) and PIN_VERB_RX.match(last_user) and not NEW_DATA_RX.search(last_user) and not req.refine_block_id:
+        pinned = await pin_previous(req.context, led, cid, conv, last_user, live=bool(MONTHLY_RX.search(last_user)),
+                                    lang=decision["lang"], base=public_base(request), t0=t0)
+        if pinned:
+            return pinned
 
     chosen = await route_tools(last_user, req.messages, prevs, is_refine)
     tools = [{"type": "function", "function": {"name": n, **TOOL_DEFS[n]}} for n in chosen]
@@ -567,7 +622,7 @@ async def chat(req: ChatRequest, request: Request) -> dict:
             brief = L.dumps(_brief_ids(res))
             sources.append(brief)
             cid_ = f"call_pre{i}"
-            msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": cid_, "type": "function", "function": {"name": tname, "arguments": json.dumps(targs)}}]},
+            msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": cid_, "type": "function", "function": {"name": tname, "arguments": replay_args(tname, json.dumps(targs))}}]},
                      {"role": "tool", "tool_call_id": cid_, "content": brief[:6000]}]
         msgs[0]["content"] += "\nThe question has several parts: answer EVERY part, each with the exact figures and dates from the tool results."
     # attached document (paperclip): read it in code, as if the model had called read_document, and let the model
@@ -575,7 +630,7 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     doc_answered = False
     att = [a for a in (req.context.get("attachments") or []) if isinstance(a, str)]
     if att and "read_document" in PLUGINS:
-        res, bl = run_tool(led, "read_document", {"doc_id": att[-1], "question": last_user})
+        res, bl = run_tool(led, "read_document", {"doc_id": att[-1], "doc_ids": att, "question": last_user})   # all attachments
         for b in bl:
             b["id"] = uuid.uuid4().hex[:10]
         blocks += bl
@@ -605,7 +660,7 @@ async def chat(req: ChatRequest, request: Request) -> dict:
                 reply = ""   # the model wrote a tool call as text: ask for the wording below instead
             break
         msgs.append({"role": "assistant", "content": m.content or "", "tool_calls": [
-            {"id": c.id, "type": "function", "function": {"name": c.function.name, "arguments": c.function.arguments or "{}"}} for c in m.tool_calls]})
+            {"id": c.id, "type": "function", "function": {"name": c.function.name, "arguments": replay_args(c.function.name, c.function.arguments)}} for c in m.tool_calls]})
         for c in m.tool_calls:
             args = {}
             try:
@@ -687,10 +742,74 @@ async def chat(req: ChatRequest, request: Request) -> dict:
 REFINE_RX = re.compile(r"^\s*refine\b|\b(instead|as an? (bar|line|pie|donut)|bar chart|line chart|pie chart|donut|as a table|only (the )?\w+|compare|vergleich\w*|"
                        r"stattdessen|als (balken|linien|torten|tabelle)\w*|nur (die |den )?\w+|invece|solo (i |le )?\w+|come (grafico|tabella)|confronta\w*|"
                        r"plutôt|seulement|uniquement|compar\w*|en (barres|tableau)|last \d+ months|letzten \d+ monate|ultimi \d+ mesi|derniers \d+ mois)\b", re.I)
-DASHBOARD_RX = re.compile(r"\b(on|to|onto) (my |the )?dashboard|\bpin (it|this)|aufs? (mein )?dashboard|sulla (mia )?dashboard|sur (mon |le )?tableau de bord|add to dashboard", re.I)
+DASHBOARD_RX = re.compile(r"\b(on|to|onto) (my |the )?dashboard|\bpin (it|this|that)|aufs? (mein )?dashboard|sulla (mia )?dashboard|sul (mio )?dashboard|nella (mia )?dashboard|sur (mon |le )?tableau de bord|add to dashboard", re.I)
 MONTHLY_RX = re.compile(r"\b(update[sd]? (it |itself )?(every month|monthly)|(refresh|recompute)\w* (it )?(every month|monthly)|keep (it )?(up to date|updated)|"
+                        r"aktualisier\w* (sie |es |ihn |das )?(jeden monat|monatlich)|à jour (chaque mois|tous les mois|mensuellement)|"
                         r"monatlich (aktualis|erneuer)\w*|jeden monat (aktualis|erneuer)\w*|aktuell (halten|bleiben)|aggiorn\w* (ogni mese|mensilmente)|"
                         r"(mis|mettre|met) à jour (chaque mois|mensuellement)|update monthly|live widget)\b", re.I)
+
+
+PIN_VERB_RX = re.compile(r"\s*((please|bitte|per favore|s'il (te|vous) pla[iî]t|can you|could you|kannst du|können sie|puoi|pouvez-vous|peux-tu)[,\s]+)?"
+                         r"(put|pin|add|save|place|move|setz\w*|stell\w*|füg\w*|leg\w*|pinn\w*|speicher\w*|metti\w*|aggiung\w*|salva\w*|fissa\w*|mets|mettez|ajout\w*|épingl\w*|place\w*)\b", re.I)
+NEW_DATA_RX = re.compile(r"\b(create|show|list|listing|build|make|erstell\w*|zeig\w*|crea\w*|mostra\w*|montr\w*|crée\w*)\b", re.I)
+PIN_REF_RX = re.compile(r"\b(that|this|it|the (same )?(chart|graph|table|widget|result)|das|dies\w*|sie|es|ihn|den|quell\w*|quest\w*|lo|la|ça|cela|ce|le graphique)\b", re.I)
+PIN_DONE = {
+    "en": ("Done: «{t}» is now on your dashboard{live}.", " and is updated every month from your bookings"),
+    "de": ("Erledigt: «{t}» ist jetzt auf Ihrem Dashboard{live}.", " und wird jeden Monat aus Ihren Buchungen aktualisiert"),
+    "it": ("Fatto: «{t}» è ora sulla sua dashboard{live}.", " e viene aggiornato ogni mese dai suoi movimenti"),
+    "fr": ("C'est fait: «{t}» est maintenant sur votre tableau de bord{live}.", " et sera mis à jour chaque mois à partir de vos transactions"),
+}
+PIN_ALREADY = {"en": "«{t}» is already on your dashboard{live}.", "de": "«{t}» ist bereits auf Ihrem Dashboard{live}.",
+               "it": "«{t}» è già sulla sua dashboard{live}.", "fr": "«{t}» est déjà sur votre tableau de bord{live}."}
+
+
+async def pin_previous(context: dict, led: Ledger, cid: str, conv: int, question: str, live: bool, lang: str, base: str, t0: float) -> dict | None:
+    """Follow-up «put that chart on my dashboard (and update it monthly)»: pin the newest result block of this
+    conversation. The block is recomputed in code from its stored tool call (same path as the live refresh), keeps its
+    block id (so the monthly refresh URL points at that tool call) and is pinned; no model call. None → normal flow."""
+    rows = [r for r in calls.last_calls(cid, conv, 8) if r.get("block_id") and r.get("block_kind") in ("chart", "table", "kpi", "forecast")]
+    if not rows:
+        return None
+    want_chart = re.search(r"chart|graph|grafik|diagramm|grafico|graphique", question, re.I)
+    row = next((r for r in rows if want_chart and r["block_kind"] in ("chart", "forecast")), rows[0])
+    try:
+        _, bl = run_tool(led, row["tool"], row["args"])
+    except Exception:
+        return None
+    same = [b for b in bl if b.get("kind") == row.get("block_kind")]
+    b = bl[row["block_index"]] if row.get("block_index") is not None and row["block_index"] < len(bl) else (same[0] if same else None)
+    if not b or b.get("kind") not in ("chart", "table", "kpi", "forecast"):
+        return None
+    b = dict(b)
+    b.pop("_result", None)
+    b.pop("auto_pin", None)
+    b["id"] = row["block_id"]
+    title = b.get("title") or (b.get("spec") or {}).get("title") or "Chart"
+    live_txt = PIN_DONE[lang][1] if live else ""
+    try:
+        if row.get("widget_id"):
+            if live and not row.get("live_key"):
+                calls.make_live(cid, row["block_id"], context.get("access_token"))
+                row = calls.by_block(cid, row["block_id"]) or row
+                await update_widget(context, b, row, cid, base)
+                text = PIN_DONE[lang][0].format(t=title, live=live_txt)
+            else:
+                text = PIN_ALREADY[lang].format(t=title, live=PIN_DONE[lang][1] if row.get("live_key") else "")
+            b["pinned_widget_id"], b["live"] = row["widget_id"], bool(live or row.get("live_key"))
+        else:
+            pinned = await pin_block(context, b, live=live, base_url=base)
+            b["pinned_widget_id"], b["live"] = pinned.get("widget_id"), pinned.get("live", False)
+            text = PIN_DONE[lang][0].format(t=title, live=live_txt if b["live"] else "")
+    except Exception as e:
+        b["pin_error"] = str(e)[:120]
+        return None
+    b["pinnable"] = False
+    store.add_message(conv, "assistant", text, blocks=[b], guard={"ok": True, "blocked_numbers": []}, model="pin (no LLM)", cid=cid)
+    store.add_artifact(cid, "chart", title, b["id"], conversation_id=conv)
+    return {"reply": text, "conversation_id": conv, "blocks": [b], "guard": {"ok": True, "blocked_numbers": []},
+            "guardrail": {"action": "allow", "rule": "allow", "reason": "pin previous result", "lang": lang}, "refine": False,
+            "pinned_previous": {"tool": row["tool"], "block_id": row["block_id"], "live": b.get("live", False)},
+            "model": "pin (no LLM)", "seconds": round(time.time() - t0, 1)}
 
 
 CAT_WORDS = [  # multilingual words → the fixed category labels of the ledger (trustroom_lib.CATS)
@@ -795,9 +914,35 @@ def advisor_block(led: Ledger, lang: str, question: str) -> dict:
                      "text": txt, "subject": "Question from my TrustRoom", "question": (question or "")[:300], "deep_link": None}}
 
 
+def advice_facts(led: Ledger, rule: str) -> list[dict]:
+    """Neutral facts shown with a declined advice question: the mortgage tranches (rate forecast / SARON or fixed)
+    or the account balances (investment / which product). Straight from the banking API, nothing ranked."""
+    try:
+        mort = [x for x in (led.loans or []) if x.get("loan_type") == "mortgage"]
+        if re.search(r"mortgage|rate", rule) and mort:
+            rows_ = [{"tranche": f"{x.get('product')} {x.get('number')}", "balance": x.get("balance"),
+                      "rate": (f"{x['interest_rate']:.2f} %" if x.get("rate_type") == "fixed" and x.get("interest_rate") is not None
+                               else f"SARON + {x.get('margin')} %" if x.get("margin") is not None else str(x.get("interest_rate") or "")),
+                      "maturity": x.get("maturity_date"), "interest_per_year": x.get("annual_interest_chf")} for x in mort]
+            return [{"kind": "table", "title": "Your mortgage today", "pinnable": False, "booking_ids": [],
+                     "spec": {"type": "table", "title": "Your mortgage today", "currency": "CHF",
+                              "footnote": "Facts from your e-banking. No recommendation and no interest-rate forecast.",
+                              "columns": [{"key": "tranche", "label": "Tranche"}, {"key": "balance", "label": "Amount", "format": "currency"},
+                                          {"key": "rate", "label": "Rate"}, {"key": "maturity", "label": "Matures", "format": "date"},
+                                          {"key": "interest_per_year", "label": "Interest / year", "format": "currency"}], "rows": rows_}}]
+        _, bl = run_tool(led, "get_accounts", {})
+        for b in bl:
+            b["spec"] = {**b["spec"], "footnote": (b["spec"].get("footnote") or "") + " No product recommendation."}
+        return bl
+    except Exception:
+        return []
+
+
 def guardrail_answer(led: Ledger, cid: str, conv: int, d: dict, question: str, t0: float) -> dict:
     """Fixed answer for refuse / redirect / advisor: the LLM is not called."""
     blocks = [dict(b) for b in d.get("blocks", [])]
+    if d["action"] == "advisor" and str(d.get("rule", "")).startswith("advice:"):
+        blocks += advice_facts(led, d["rule"])   # neutral facts from the customer's own data, no recommendation
     if d["action"] == "advisor":
         blocks.append(advisor_block(led, d["lang"], question))
     for b in blocks:
