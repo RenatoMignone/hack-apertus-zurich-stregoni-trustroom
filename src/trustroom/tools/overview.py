@@ -36,7 +36,8 @@ def financial_overview(led: Ledger, a: dict):
     missing = A.missing_income(led)
     net_avg = cf["net_average"]
     trend = "more came in than went out" if net_avg > 0 else "more went out than came in"
-    verdict = (f"Over the last {months} full months ({keys[0]} to {keys[-1]}) on average CHF {_fmt(net_avg)} per month was left over "
+    span = f"In the last full month ({keys[0]})" if len(keys) == 1 else f"Over the last {months} full months ({keys[0]} to {keys[-1]}) on average"
+    verdict = (f"{span} CHF {_fmt(net_avg)} {'per month ' if len(keys) != 1 else ''}was left over "
                f"({trend}); in total CHF {_fmt(cf['net_total'])}. Into your own savings accounts you moved CHF {_fmt(A._chf(total_saved_c))} "
                f"(net) in that period. Months with a minus: {', '.join(cf['months_negative']) or 'none'}. All accounts today: CHF {_fmt(bal_total)}. "
                f"Regular monthly payments: about CHF {_fmt(A._chf(fixed_c))}. Due in the next 30 days: CHF {_fmt(A._chf(due_c))}."

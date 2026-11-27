@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from trustroom.banking import core as L
 from trustroom.banking.ledger import Ledger
-from trustroom.documents import analysis, uploads
+from trustroom.documents import analysis, ask, uploads
 from trustroom.persistence import calls, store
 from trustroom.tools.execution import run_tool
 from trustroom.tools.registry import TOOL_DEFS, tool_error
@@ -86,6 +86,23 @@ def scope_reply(action: str, lang: str) -> dict:
             "lang": lang, "reply_text": G.T[key][lang]}
 
 
+async def bill_payment(token, context: dict, cid: str, conv: int, decision: dict, question: str, t0: float) -> dict | None:
+    """A payment request with a bill attached: payee, IBAN, reference and amount from the bill as a proposal the
+    customer checks and confirms in the e-banking (documents/ask.py). Nothing is executed."""
+    att = context.get("attachments") or []
+    if not isinstance(att, list) or not att or not re.search(r"\b(this|the|that|diese\w*|die|den|das|questa|quest\w*|la|cette|ce)\b", question, re.I):
+        return None
+    docs = [d for a in att[:uploads.MAX_ATTACHMENTS] if isinstance(a, str) and (d := uploads.get(cid, a, exact=True))]
+    led = await authorized_ledger(token, context)
+    made = ask.payment_proposal(docs, led, decision.get("lang", "en"))
+    if not made:
+        return None
+    reply, block = made
+    return guardrail_answer(led, cid, conv, {**decision, "action": "redirect", "rule": "payment:bill-proposal",
+                                             "reason": "payment requested for an attached bill: proposal only, customer confirms",
+                                             "reply_text": reply, "blocks": [block]}, question, t0)
+
+
 def payment_followup(question: str, messages: list[dict]) -> str | None:
     amount = re.fullmatch(r"(?:CHF|EUR|€)?\s*\d[\d'’.,]*\s*(?:CHF|EUR|€)?", question.strip(), re.I)
     if len(messages) < 2 or not amount:
@@ -141,6 +158,8 @@ async def chat_turn(req: ChatRequest) -> dict:
             last_user = periods.expand_amounts(G.redact("? ".join(factual)[:2000] + "?"))
             decision = {**G.check(last_user, identity, semantic_scope=True), "lang": lang}
     if decision["action"] != "allow":
+        if str(decision.get("rule", "")).startswith("payment:") and (bill := await bill_payment(token, req.context, cid, conv, decision, last_user, t0)):
+            return bill   # «pay this bill for me» with the bill attached: a proposal from the bill, never executed
         advisor_context = await authorized_ledger(token, req.context) if decision["rule"].startswith("advice:mortgage") else identity
         return guardrail_answer(advisor_context, cid, conv, decision, last_user, t0)
 
@@ -185,6 +204,8 @@ async def chat_turn(req: ChatRequest) -> dict:
     if action == "allow" and not chosen:
         hinted = hinted_tools(last_user)
         chosen = list(dict.fromkeys((["read_document"] if att else []) + hinted + CORE_TOOLS))
+    if action == "payment" and att and (bill := await bill_payment(token, req.context, cid, conv, scope_reply(action, lang), last_user, t0)):
+        return bill
     if action != "allow":
         decision = scope_reply(action, lang)
         if action == "credit" and re.search(G.HARDSHIP, last_user, re.I):
@@ -295,10 +316,17 @@ async def chat_turn(req: ChatRequest) -> dict:
         msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": "call_doc0", "type": "function", "function": {
                      "name": "read_document", "arguments": replay_args("read_document", L.dumps(doc_args))}}]},
                  {"role": "tool", "tool_call_id": "call_doc0", "content": evidence}]
+        if document_result.get("ask"):
+            # «ask the document»: answered from the document's passages only; figures written in the customer's own
+            # attached documents count as verified for the number guard
+            if len(split_questions(last_user)) < 2 and not hinted_tools(last_user, strong_only=True):
+                tools = []   # a question only about the document: no banking tool (and no banking verdict) on top
+            sources += [d["text"] for a in att if (d := uploads.get(cid, a, exact=True))]
     for rnd in range(MAX_ROUNDS):
         try:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
-            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, tools=tools, temperature=0, max_tokens=700, **extra)
+            extra |= {"tools": tools} if tools else {}
+            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, temperature=0, max_tokens=700, **extra)
         except OpenAIError as exc:
             print(f"LLM error round {rnd}: {type(exc).__name__}: {str(exc)[:900]!r}", flush=True)
             raise HTTPException(502, "The banking assistant model is unavailable.") from exc
@@ -320,6 +348,9 @@ async def chat_turn(req: ChatRequest) -> dict:
                     args = enforce_refine(c.function.name, args, prevs[0] if (is_refine and prevs) else None, last_user, cat_hint)
                     if not is_refine:
                         args = periods.fill(TOOL_DEFS[c.function.name]["parameters"], args, last_user, led.today)
+                        per = periods.resolve(last_user, led.today) if c.function.name == "monthly_spending_chart" else None
+                        if per and per[0][:7] == per[1][:7]:   # «how much did I spend last month»: that one month (not in the schema)
+                            args = {**args, "date_from": per[0], "date_to": per[1]}
                         if c.function.name == "afford_plan" and not att and args.get("amount") is not None:
                             # an amount the customer never said (and no document) is invented: ask for it instead
                             said = {re.sub(r"[’', ]", "", x) for x in re.findall(r"\d[\d’', ]*(?:\.\d+)?", periods.expand_amounts(" ".join(m.get("content", "") for m in history if m.get("role") == "user")) + " " + last_user)}
@@ -341,7 +372,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             brief = analysis.model_evidence(res) if c.function.name == "read_document" else L.dumps(G.brief_ids(res))
             sources.append(brief)
             msgs.append({"role": "tool", "tool_call_id": c.id, "content": brief[:12000]})
-    if not reply.strip() and blocks:
+    if not reply.strip() and (blocks or document_result):
         # the model sometimes stops after the tool call: ask once more for the wording, without tools
         try:
             resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs + [{"role": "user", "content": "Please answer my question now, briefly, using the tool results above."}],
@@ -409,6 +440,9 @@ async def chat_turn(req: ChatRequest) -> dict:
         have = _keys(swiss_thousands(reply))   # «1.269,60» / «1 269,60» in a de/it/fr answer is the same figure
         if want and len(want & have) < max(1, len(want) // 2):
             reply = " ".join(list(dict.fromkeys(bank_verdicts))[:2]) + ("\n\n" + reply.strip() if reply.strip() else "")
+    if reply.strip() and document_result.get("ask") and document_result.get("source_section") and not document_result.get("owner_check") \
+            and document_result["source_section"].lower() not in reply.lower():
+        reply = reply.rstrip() + f"\n\nSource: «{document_result['document']}», section «{document_result['source_section']}»."
     asks = [json.loads(x).get("verdict") for x in sources if isinstance(x, str) and x.lstrip().startswith("{") and '"needs":"amount"' in x]
     if asks and isinstance(asks[0], str) and not document_result and set(bank_verdicts) <= set(asks):
         # «do I have enough money to go to Japan?» without a cost: the tool's own question for the amount, never a
@@ -439,6 +473,9 @@ async def chat_turn(req: ChatRequest) -> dict:
             # a document check's sentence is computed in code from the parsed figures (fixed wording, no OCR text);
             # it is shown only if every figure is traced and it makes no action claim, credit or advice
             fallback = dv
+        if fallback and NO_CREDIT.search(fallback):
+            # a code verdict names a payee such as «Interdiscount Finanzierung»: drop that sentence, keep the computed answer
+            fallback = " ".join(x for x in re.split(r"(?<=[.!?])\s+", fallback) if not NO_CREDIT.search(x))
         if fallback:
             fb_text, fb_bad = guard(apply_answer_conventions(G.redact(await enforce_language(fallback, lang)), last_user, lang, sources), sources)
             if not fb_bad and not DONE_CLAIM.search(fb_text) and not NO_CREDIT.search(fb_text):
