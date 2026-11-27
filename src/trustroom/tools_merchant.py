@@ -58,9 +58,11 @@ def purchases_at(led: Ledger, a: dict):
         per_year[e.date[:4]] += -A._c(e.amount)
     first, last = hits[0].date, hits[-1].date
     years = ", ".join(f"{y}: CHF {_fmt(A._chf(v))}" for y, v in sorted(per_year.items()))
-    verdict = (widened + f"«{q}»: {len(out)} payments, CHF {_fmt(A._chf(tot_c))} in total ({years}), from {first} to {last}"
-               + (f"; {len(back)} refunds/credits CHF {_fmt(A._chf(back_c))}" if back else "") + ". "
-               + "Latest: " + "; ".join(f"{e.date} CHF {_fmt(-e.amount if e.amount < 0 else e.amount)} {e.counterparty or e.text[:30]}" for e in hits[-3:][::-1]) + ".")
+    period = f"{f} to {t}" if f != "0000-01-01" else f"all your history ({first} to {last})"
+    verdict = (widened + f"TOTAL «{q}» for {period}: CHF {_fmt(A._chf(tot_c))} in {len(out)} payments"
+               + (f" (per year: {years})" if len(per_year) > 1 else "")
+               + (f"; {len(back)} credits back CHF {_fmt(A._chf(back_c))}" if back else "")
+               + ". Give the TOTAL; the single payments are in the table.")
     per_month = defaultdict(lambda: [0, []])
     for e in out:
         per_month[e.date[:7]][0] += -A._c(e.amount)
@@ -106,13 +108,16 @@ def card_spending(led: Ledger, a: dict):
     if not any(e.type in types for e in led.entries):
         return {"verdict": f"You have no {kind} card purchases in your data (no such card)."}, []
     out = [e for e in es if e.amount < 0]
+    back = [e for e in es if e.amount > 0]   # returns credited back to the card
     tot = -sum(A._c(e.amount) for e in out)
+    back_c = sum(A._c(e.amount) for e in back)
     by_cat = defaultdict(int)
     for e in out:
         by_cat[e.category] += -A._c(e.amount)
     top = sorted(by_cat.items(), key=lambda x: -x[1])[:4]
     verdict = (f"{kind.capitalize()} card purchases from {f} to {t}: {len(out)} purchases, CHF {_fmt(A._chf(tot))}"
-               + (" (" + ", ".join(f"{c} CHF {_fmt(A._chf(v))}" for c, v in top) + ")" if top else "") + ".")
+               + (" (" + ", ".join(f"{c} CHF {_fmt(A._chf(v))}" for c, v in top) + ")" if top else "")
+               + (f"; returns credited back CHF {_fmt(A._chf(back_c))}, so net CHF {_fmt(A._chf(tot - back_c))}" if back else "") + ".")
     rows = [{"date": e.date, "text": e.counterparty or e.text[:50], "category": e.category, "amount": e.amount, "_booking_ids": e.link_ids} for e in es[::-1][:60]]
     return {"verdict": verdict, "count": len(out), "total": A._chf(tot)}, [
         {"kind": "table", "title": f"{kind.capitalize()} card {f} – {t}", "pinnable": True, "booking_ids": [i for e in es for i in e.link_ids][:400],

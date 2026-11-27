@@ -31,7 +31,8 @@ from openai import AsyncOpenAI, OpenAIError
 from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from trustroom import core as L  # noqa: E402  (categories, base tools, number guard)
+from trustroom import core as L
+from trustroom import period as P  # noqa: E402  (categories, base tools, number guard)
 from trustroom import analytics as A  # noqa: E402
 from trustroom import store  # noqa: E402
 from trustroom import guardrails as G  # noqa: E402
@@ -334,6 +335,11 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                             {"key": "last_date", "label": "Last"}],
                                 "rows": [{"counterparty": x["counterparty"], "monthly_average": x["monthly_average"], "last_date": x["last_date"],
                                           "_booking_ids": x["ids"][:50]} for x in r["recurring"]]}})
+        rec = r["recurring"]
+        tot_c = sum(round(x["monthly_average"] * 100) for x in rec)
+        top = ", ".join(f"{x['counterparty']} CHF {x['monthly_average']:,.2f}".replace(",", "'") for x in rec[:6])
+        r = {**r, "verdict": (f"{len(rec)} recurring payments over the last {r['period_months']} months, together about CHF "
+                              f"{tot_c / 100:,.2f} per month".replace(",", "'") + (f". Biggest: {top}." if rec else "."))}
         return r, blocks
     if name == "liquidity_forecast":
         r = A.liquidity_forecast(led, max(7, min(int(a.get("days") or 60), 120)))  # forecast horizon capped: only scheduled payments + regular income are known
@@ -368,7 +374,10 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                    "average_daily_spending_90d": r["daily_spending_average_90d"],
                    "regular_income_not_arrived_this_month": [{k: m[k] for k in ("source", "usual_amount", "usually_by_day", "last_received")} for m in r["missing_income"]],
                    "next_scheduled_payments": [{k: p[k] for k in ("date", "label", "amount")} for p in pts if p["layer"] == "certain"][:8],
-                   "note": "Income that has not arrived is NOT counted. Do not recommend moving money to savings when the balance goes below zero."}
+                   "forecast_ends": r["to"],
+                   "note": "Income that has not arrived is NOT counted. Do not recommend moving money to savings when the balance goes below zero. "
+                           f"The forecast ends on {r['to']}: for any later date or year say clearly that it cannot be predicted "
+                           "(only scheduled payments and regular income are known) and never guess a balance after that date."}
         return summary, blocks
     if name == "savings_goal_plan":
         r = A.savings_goal_plan(led, float(a["target_chf"]), int(a["months"]), a.get("name") or "Goal")
@@ -489,6 +498,19 @@ def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
         if L.unfaithful_numbers(sent, sources):
             continue
         keep.append(sent)
+    sents = [x for x in re.split(r"(?<=[.!?])\s+", answer) if x.strip()]
+    if not keep or len(keep) < len(sents) / 2:
+        # most of the answer was invented: show the verdicts the tools computed (exact, traceable) instead
+        vs = []
+        for src in sources:
+            try:
+                v = json.loads(src).get("verdict") if src.lstrip().startswith("{") else None
+            except ValueError:
+                v = None
+            if isinstance(v, str) and v not in vs:
+                vs.append(v)
+        if vs:
+            return " ".join(vs[:3]), bad
     text = " ".join(keep).strip() or "I could not verify the figures for this answer against your transactions, so I am not showing them. The charts below are computed directly from your bookings."
     return text, bad
 
@@ -512,7 +534,7 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any l
     (re.compile(r"(answer|antwort|rispond|répond).*(offer|angebot|offerta|offre)|(offer|angebot|offerta|offre).*(15\.? ?dec|15\.? ?dez|15 dic)", re.I), ["mortgage_maturities"]),
     (re.compile(r"credit ?card|kreditkarte|carta di credito|carte de crédit|debit ?card", re.I), ["card_spending"]),
     (re.compile(r"salary|paycheck|payday|get paid|lohn\b|gehalt|stipendio|salaire", re.I), ["next_salary"]),
-    (re.compile(r"(balance|saldo|kontostand|solde).{0,40}(future|next|coming|end of|in \d+|forecast|will)|(forecast|predict|prognos|prevision|prévision|vorhersage|will i have|werde ich|avrò|aurai)", re.I), ["liquidity_forecast"]),
+    (re.compile(r"(balance|saldo|kontostand|solde).{0,40}(future|next|coming|end of|in \d+|forecast|will)|(forecast|predict|prognos|prevision|prévision|vorhersage)", re.I), ["liquidity_forecast"]),
     (re.compile(r"am i saving|saving (something|anything|money)? ?over time|do i (save|put aside)|how am i doing|analysis of my finances|financial (situation|health|overview)|overview of my|spare ich|überblick|wie stehe ich|risparmio qualcosa|come sto|panoramica|est-ce que j'?épargne|aperçu", re.I), ["financial_overview"]),
     (re.compile(r"(make|do|send)\b.{0,15}\bpayments?|pay (my |the )?bills|zahlung(en)? (machen|erfassen|ausführen)|rechnungen (zahlen|bezahlen)|fare (dei |i )?pagament|pagare (le )?fatture|faire (des )?paiements|payer (mes )?factures", re.I), ["payments_overview"]),
     (re.compile(r"\b(targets?|goals?|ziele?|sparziel|obiettiv\w*|objectifs?)\b", re.I), ["savings_goals_status"]),
@@ -720,6 +742,8 @@ async def chat(req: ChatRequest, request: Request) -> dict:
             try:
                 args = json.loads(c.function.arguments or "{}")
                 args = enforce_refine(c.function.name, args, prevs[0] if (is_refine and prevs) else None, last_user, cat_hint)
+                if not is_refine and c.function.name in TOOL_DEFS:   # periods named by the customer are resolved in code
+                    args = P.fill(TOOL_DEFS[c.function.name].get("parameters"), args, last_user, led.today)
                 # policy & tooling guardrail: arguments may only name this customer's own accounts/loans/cards
                 err = G.check_tool_args(led, c.function.name, args) if c.function.name in TOOL_DEFS else f"unknown tool {c.function.name}"
                 if err:

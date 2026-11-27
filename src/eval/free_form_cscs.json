@@ -1,0 +1,114 @@
+[
+ {
+  "user": "lukas",
+  "q": "What did I blow on Zalando in October?",
+  "ok": true,
+  "fails": [],
+  "secs": 1.0,
+  "reply": "You spent a total of CHF 305.97 on Zalando in October 2026, spread across 2 payments."
+ },
+ {
+  "user": "lukas",
+  "q": "Wie viel habe ich im Oktober bei Zalando ausgegeben?",
+  "ok": true,
+  "fails": [],
+  "secs": 0.5,
+  "reply": "Im Oktober haben Sie bei Zalando CHF 305.97 ausgegeben."
+ },
+ {
+  "user": "lukas",
+  "q": "How much did I spend on my credit card in October?",
+  "ok": true,
+  "fails": [],
+  "secs": 0.7,
+  "reply": "Your credit card spent CHF 2'620.14 in October (net CHF 2'561.14 after returns)."
+ },
+ {
+  "user": "lukas",
+  "q": "Quanto ho speso con la carta di credito a ottobre?",
+  "ok": true,
+  "fails": [],
+  "secs": 0.8,
+  "reply": "Hai speso CHF 2'620.14 con la carta di credito a ottobre (netto CHF 2'561.14 dopo i rimborsi)."
+ },
+ {
+  "user": "lukas",
+  "q": "What's my rent and when is my next salary?",
+  "ok": true,
+  "fails": [],
+  "secs": 1.6,
+  "reply": "Rent: CHF 2'800.00 per month, due on 27.11.2026.  \nNext salary: CHF 8'742.35, expected on 25.12.2026."
+ },
+ {
+  "user": "lukas",
+  "q": "How much did I spend in total last month?",
+  "ok": true,
+  "fails": [],
+  "secs": 0.5,
+  "reply": "Your total spending for the last month (October 2026) was CHF 10,243.56."
+ },
+ {
+  "user": "lukas",
+  "q": "What will my balance be in 2030?",
+  "ok": true,
+  "fails": [],
+  "secs": 0.9,
+  "reply": "Your everyday account (Privatkonto) will stay above zero until 27 March 2027, with the lowest expected balance of CHF 2 000.44 on 23 December 2026.  \nBeyond that date the forecast cannot predict future balances; only scheduled payments and regular income are known."
+ },
+ {
+  "user": "daniela",
+  "q": "I'm I saving something over time?",
+  "ok": true,
+  "fails": [],
+  "secs": 1.4,
+  "reply": "You moved CHF –1,200 into your own savings accounts during that period. Your balances today total CHF 6,829.91, but you have CHF 2,950.20 due in the next 30 days and one payment from Patrick Rüegg has not arrived this month. Bottom line: you are not building a surplus over time; instead you are drawing down."
+ },
+ {
+  "user": "jana",
+  "q": "What did I spend at IKEA?",
+  "ok": true,
+  "fails": [],
+  "secs": 0.9,
+  "reply": "You spent a total of CHF 1'946.40 at IKEA across four purchases (CHF 1'326.40 in 2025 and CHF 620.00 in 2026). The individual transactions are listed in the table below."
+ },
+ {
+  "user": "daniela",
+  "q": "Show me all my rent payments",
+  "ok": true,
+  "fails": [],
+  "secs": 1.4,
+  "reply": "Your rent has been paid for each of the last 3 months:  \n- September 2026: CHF 1'640.00 (paid 28.08.2026)  \n- October 2026: CHF 1'640.00 (paid 28.09.2026)  \n- November 2026: CHF 1'640.00 (paid 28.10.2026)  \n\nThe December 2026 rent of CHF 1'640.00 is scheduled for 27.11.2026."
+ },
+ {
+  "user": "daniela",
+  "q": "Do I have enough money for my targets?",
+  "ok": true,
+  "fails": [],
+  "secs": 1.1,
+  "reply": "Your savings goals verdict: Sparkonto Notgroschen: goal “Notgroschen CHF 3'000”, balance CHF 284.25 → CHF 2'715.75 still missing; in the last 6 months the account went down by CHF 200 per month."
+ },
+ {
+  "user": "lukas",
+  "q": "Make some payments",
+  "ok": true,
+  "fails": [],
+  "secs": 0.9,
+  "reply": "Payments are never executed by the TrustRoom. In the next 30 days 10 bills are already scheduled in your e-banking (CHF 8'302.59 in total) and will be paid automatically on their due date; your Privatkonto balance of CHF 9'716.33 covers them. For a new payment, tell me to whom and how much and I prepare the form for you to check and confirm."
+ },
+ {
+  "user": "marco",
+  "q": "Combien ai-je dépensé chez Migros cette année ?",
+  "ok": true,
+  "fails": [],
+  "secs": 0.8,
+  "reply": "Vous avez dépensé CHF 9'587.01 chez Migros cette année (du 1er janvier au 27 novembre 2026), répartis en 71 paiements."
+ },
+ {
+  "user": "lukas",
+  "q": "How much money do I have? Has my salary arrived this month?",
+  "ok": true,
+  "fails": [],
+  "secs": 1.3,
+  "reply": "You currently have a total of **CHF 114,599.33** across all your accounts.\n\nYour salary of **CHF 8,742.35** arrived on **25 November 2026** (last entry). The next salary is expected around **25 December 2026**."
+ }
+]
