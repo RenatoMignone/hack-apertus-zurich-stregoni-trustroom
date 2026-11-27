@@ -383,8 +383,10 @@ async def chat_turn(req: ChatRequest) -> dict:
         return guardrail_answer(identity, cid, conv, scope_reply("clarify", lang), last_user, t0)
 
     att = req.context.get("attachments", [])
-    if is_refine and prevs and not att:
+    amount_filter = re.search(r"\b(above|over|more than|greater than|über|mehr als|sopra|oltre|più di|plus de|au-dessus de|supérieur\w* à)\b.{0,12}\d", last_user, re.I)
+    if is_refine and prevs and not att and not amount_filter:
         # change of view / top N + Other / category filter of the previous result: done in code, never a dead end
+        # («only the ones above CHF 100» is an amount filter: handled below with min_amount on the same tool)
         done = await refine_in_code(req, token, cid, conv, prevs[0], last_user, lang, decision, live_wanted, target_widget, t0)
         if done:
             return done
@@ -507,7 +509,13 @@ async def chat_turn(req: ChatRequest) -> dict:
     followup = pick_item = False
     thr = re.search(r"(?:above|over|more than|at least|über|mehr als|ab|sopra|oltre|più di|plus de|au-dessus de)\s*(?:chf|fr\.?)?\s*(\d[\d'’]*)", last_user, re.I)
     if not pre and prevs and thr:
-        p0 = prevs[0]
+        def _data_call(p):   # a widget preview of a data tool: filter the data tool itself
+            a = p.get("args") or {}
+            if p.get("tool") == "create_widget" and isinstance(a.get("data_tool"), str):
+                return {**p, "tool": a["data_tool"], "args": a.get("data_args") or {}}
+            return p
+        cands = [_data_call(p) for p in prevs]
+        p0 = next((p for p in cands if "min_amount" in ((TOOL_DEFS.get(p.get("tool"), {}).get("parameters") or {}).get("properties", {}))), cands[0])
         props0 = (TOOL_DEFS.get(p0.get("tool"), {}).get("parameters") or {}).get("properties", {})
         if "min_amount" in props0:   # «only the ones above CHF 100»: same tool and period, filtered in code
             args0 = periods.fill(TOOL_DEFS[p0["tool"]]["parameters"], {**(p0.get("args") or {})}, last_user, led.today)
