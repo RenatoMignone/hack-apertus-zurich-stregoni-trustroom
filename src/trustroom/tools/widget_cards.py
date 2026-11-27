@@ -125,7 +125,44 @@ def subscription_tracker(led: Ledger, a: dict):
     return out, [block]
 
 
+# ------------------------------------------------------------------------------------------- savings goal rings
+MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def savings_goal_rings(led: Ledger, a: dict):
+    """The savings goals of `savings_goals_status` (goals.py, unchanged) as progress rings: share of the target saved,
+    and when it is reached at the pace of the last 6 months."""
+    from .goals import savings_goals_status
+    res, blocks = savings_goals_status(led, {})
+    rows = []
+    for r in (blocks[0]["spec"]["rows"] if blocks else []):
+        target, bal, pace = float(r["target"]), float(r["balance"]), float(r["per_month_6m"])
+        pct = 0 if target <= 0 else min(100, int(bal / target * 100))
+        if bal >= target:
+            when, state = "goal amount covered", "done"
+        elif pace > 0:
+            n = -(-_c(target - bal) // max(_c(pace), 1))
+            m = led.today.month - 1 + n
+            when, state = f"on track by {MONTHS_EN[m % 12]} {led.today.year + m // 12}", "on_track"
+        else:
+            when, state = "not growing in the last 6 months", "stalled"
+        rows.append({"goal": r["goal"], "account": r["account"], "target": target, "balance": bal, "pct": pct,
+                     "per_month_6m": pace, "when": when, "state": state, "_booking_ids": r.get("_booking_ids") or []})
+    title = "Savings goals"
+    spec = {"type": "table", "title": title, "currency": "CHF",
+            "columns": [{"key": "goal", "label": "Goal"}, {"key": "pct", "label": "Saved", "format": "percent"},
+                        {"key": "balance", "label": "Now", "format": "currency"}, {"key": "when", "label": ""}],
+            "rows": rows, "footnote": "Goals as set on your accounts. Pace: net change of the account over the last 6 full months."}
+    block = {"kind": "table", "view": "goals", "title": title, "pinnable": True,
+             "booking_ids": (blocks[0].get("booking_ids") if blocks else []) or [], "spec": spec}
+    verdict = ("; ".join(f"{r['goal']}: {r['pct']} % saved (CHF {fmt(r['balance'])} of {fmt(r['target'])}), {r['when']}" for r in rows) + "."
+               if rows else res.get("verdict"))
+    return {"verdict": verdict, "goals": [{k: r[k] for k in ("goal", "pct", "balance", "target", "when")} for r in rows]}, [block]
+
+
 TOOL_DEFS = {
+    "savings_goal_rings": _p("«Savings goal progress» / «goal ring»: how much of each savings goal is saved (in %) and when it is reached "
+                             "at the current pace.", {}),
     "bills_calendar": _p("«Show my bills as a calendar» / «bills calendar widget»: month grid with a dot on each day a bill is due "
                          "(rent, taxes, subscriptions, insurance), with totals. Default next 30 days.",
                          {"days": {"type": "integer", "description": "default 30"}}),
@@ -133,7 +170,7 @@ TOOL_DEFS = {
                                "flags price increases and several phone/internet contracts.", {}),
 }
 
-_FUN = {"bills_calendar": bills_calendar, "subscription_tracker": subscription_tracker}
+_FUN = {"bills_calendar": bills_calendar, "subscription_tracker": subscription_tracker, "savings_goal_rings": savings_goal_rings}
 
 
 def run(led: Ledger, name: str, args: dict):

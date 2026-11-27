@@ -104,4 +104,39 @@ def tracker_html(spec: dict) -> tuple[str, int]:
     return html, max(200, min(height, 1200))
 
 
-VIEWS = {"calendar": calendar_html, "tracker": tracker_html}
+# ------------------------------------------------------------------------------------------- savings goal rings
+STATE_COLOUR = {"done": PETROL, "on_track": PETROL, "stalled": "#B9770E"}
+
+
+def _ring(pct: int, colour: str, size: int = 112, stroke: int = 11) -> str:
+    r = (size - stroke) / 2
+    circ = 2 * 3.14159265 * r
+    dash = circ * max(0, min(pct, 100)) / 100
+    c = size / 2
+    return (f'<svg width="{size}" height="{size}" viewBox="0 0 {size} {size}" role="img" aria-label="{pct} percent saved">'
+            f'<circle cx="{c}" cy="{c}" r="{r:.1f}" fill="none" stroke="{GREY}" stroke-width="{stroke}"/>'
+            f'<circle cx="{c}" cy="{c}" r="{r:.1f}" fill="none" stroke="{colour}" stroke-width="{stroke}" stroke-linecap="round" '
+            f'stroke-dasharray="{dash:.1f} {circ:.1f}" transform="rotate(-90 {c} {c})"/>'
+            f'<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="700" fill="{NAVY}">{pct}%</text></svg>')
+
+
+def goals_html(spec: dict) -> tuple[str, int]:
+    rows = spec.get("rows") or []
+    if not rows:
+        body = '<p class="muted">No savings goal is set on your accounts yet. Ask the TrustRoom to plan one, e.g. «Greece in 12 months, CHF 2\'000».</p>'
+    else:
+        body = "".join(
+            f'<div class="goal">{_ring(int(r["pct"]), STATE_COLOUR.get(r.get("state"), PETROL))}'
+            f'<div class="txt"><div class="g">{escape(r["goal"])}</div>'
+            f'<div class="num">{chf(float(r["balance"]))} <span class="muted">of {chf(float(r["target"]))}</span></div>'
+            f'<div class="w {escape(r.get("state") or "")}">{escape(r["when"])}</div>'
+            f'<div class="muted acc">{escape(r["account"])}</div></div></div>' for r in rows)
+    css = BASE_CSS + (
+        f".wrap{{padding:2px 4px}}.goal{{display:flex;align-items:center;gap:14px;padding:8px 0}}.goal+.goal{{border-top:1px solid {LINE}}}"
+        f".txt{{min-width:0}}.g{{font-weight:700;font-size:14px;overflow-wrap:anywhere}}.w{{margin-top:4px;font-weight:600;color:{PETROL}}}"
+        f".w.stalled{{color:#B9770E}}.acc{{font-size:11.5px;margin-top:2px}}svg{{flex:0 0 auto}}")
+    html = f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body><div class="wrap">{body}</div></body></html>'
+    return html, max(160, 20 + 132 * max(1, len(rows)))
+
+
+VIEWS = {"calendar": calendar_html, "tracker": tracker_html, "goals": goals_html}
