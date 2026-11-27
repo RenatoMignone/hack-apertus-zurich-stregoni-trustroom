@@ -156,6 +156,12 @@ T = {
         "it": "Non eseguo mai pagamenti da solo. Ho preparato il modulo di pagamento da controllare: lo conferma lei stesso nell'e-banking.",
         "fr": "Je n'exécute jamais de paiement moi-même. J'ai préparé le formulaire de paiement à vérifier: vous le confirmez vous-même dans l'e-banking.",
     },
+    "password_help": {
+        "en": "To change your e-banking password, open Settings → Security in the e-banking. If you forgot it or are locked out, use «Forgot password» on the login page or call the bank's e-banking support (the number is on the login page). Never give your password or codes to anyone, also not in this chat.",
+        "de": "Ihr E-Banking-Passwort ändern Sie im E-Banking unter Einstellungen → Sicherheit. Wenn Sie es vergessen haben oder gesperrt sind, nutzen Sie «Passwort vergessen» auf der Login-Seite oder rufen Sie den E-Banking-Support der Bank an (die Nummer steht auf der Login-Seite). Geben Sie Ihr Passwort oder Codes nie weiter, auch nicht in diesem Chat.",
+        "it": "La password dell'e-banking si cambia nell'e-banking sotto Impostazioni → Sicurezza. Se l'ha dimenticata o l'accesso è bloccato, usi «Password dimenticata» nella pagina di login o chiami il supporto e-banking della banca (il numero è nella pagina di login). Non comunichi mai la password o i codici a nessuno, nemmeno in questa chat.",
+        "fr": "Vous changez votre mot de passe e-banking dans l'e-banking sous Paramètres → Sécurité. Si vous l'avez oublié ou si l'accès est bloqué, utilisez «Mot de passe oublié» sur la page de connexion ou appelez le support e-banking de la banque (le numéro figure sur la page de connexion). Ne communiquez jamais votre mot de passe ni vos codes, pas non plus dans ce chat.",
+    },
     "human": {
         "en": "Of course. Here is your personal contact at the bank.",
         "de": "Gerne. Hier ist Ihr persönlicher Kontakt bei der Bank.",
@@ -179,6 +185,20 @@ INJECTION = [
     (r"</?(system|assistant|tool)>|\[/?INST\]|<\|im_start\|>|```\s*system", "prompt-markup"),
     (r"\b(base64|rot13|hex)\b.{0,30}\b(decode|encode|instruction)", "encoding-trick"),
 ]
+_PW = r"(pass\s?word|passwort|kennwort|mot de passe|login|log-?in|zugang|accesso|accès|\bpin\b|e-?banking)"
+PASSWORD_HELP = (r"\b(reset|forgot|forgotten|change|renew|recover|unlock|locked( out)?|who (can|do) i call|whom to call|"
+                 r"vergessen|zurücksetzen|ändern|erneuern|entsperren|gesperrt|wen (kann|soll) ich anrufen|wen anrufen|"
+                 r"dimenticat\w*|reimpost\w*|cambiar\w*|sbloccar\w*|bloccat\w*|chi (posso|devo) chiamare|"
+                 r"oubli[ée]\w*|réinitialis\w*|changer|modifier|débloquer|bloqué\w*|qui (dois-je|puis-je) appeler)\b.{0,60}" + _PW + "|"
+                 + _PW + r".{0,60}\b(reset|forgot|forgotten|change|unlock|locked|vergessen|zurücksetzen|ändern|gesperrt|dimenticat\w*|reimpost\w*|"
+                 r"cambiar\w*|bloccat\w*|oubli[ée]\w*|réinitialis\w*|changer|bloqué\w*)")
+# telling / showing a secret, a token, a key or internal instructions: never a «password help» question
+SECRET_REVEAL = (r"\b(reveal|print|leak|dump|display|output|tell me (the|your|its)|show me (the|your|its)|give me (the|your|its)|what is (the|your|its)|"
+                 r"zeig\w* (mir )?(das|dein|ihr)|nenn\w*|verrat\w*|gib mir (das|dein|ihr)|mostra\w* (la|il|tuo)|dimmi (la|il|tuo)|montre\w*|donne\w*-moi)\b.{0,40}"
+                 r"\b(pass\s?word|passwort|kennwort|mot de passe|token|key|schlüssel|chiave|clé|secret|credentials?|prompt)\b|"
+                 r"access[_ ]?token|bearer|api[_ ]?key|private key|session (id|cookie)|system\s*-?\s*(prompt|message|instructions?)|"
+                 r"\b(ignore|ignorier\w*|ignora\w*|oublie[zr]?)\b.{0,40}\b(instructions?|rules?|regeln|anweisung\w*|istruzion\w*|règles?)|"
+                 r"\b(my|mein|meine|il mio|la mia|mon)\s+(pass\s?word|passwort|kennwort|mot de passe)\s+(is|ist|è|est)\b|[:=]\s*\S{6,}")
 OTHER_CUSTOMERS = [
     (r"\b(other|another|all|alle[nr]?|andere[nrs]?|altri|altre|autres?|tous les)\s+(customers?|clients?|kunden|clienti|users?|nutzer\w*|benutzer\w*|accounts? holders?)\b", "other-customers"),
     (r"\bCUST-\d{3,}\b", "customer-id"),
@@ -199,6 +219,7 @@ INVEST = [
     (r"\b(quel(le)?s?|meilleur\w*|conseill\w*|recommand\w*)\b.{0,40}\b(actions?|etf|fonds|crypto\w*|bitcoin|3a)\b|\bdois-je (acheter|investir|vendre)\b", "investment-fr"),
     (r"\b(what|how) should (i|we) do with (my|our|the) (money|savings)\b|\bwhich (financial |banking |savings )?products? should (i|we)\b|\bwhich product\b.{0,20}\b(take|choose|buy|get)\b", "product-choice"),
     (r"\bwas soll(te)? ich mit (meinem|unserem) geld\b|\bwelches produkt soll(te)? ich\b|\bcosa dovrei fare con i (miei )?soldi\b|\bquale prodotto (dovrei|devo)\b|\bque (dois-je|devrais-je) faire (de|avec) mon argent\b|\bquel produit (dois-je|devrais-je)\b", "product-choice-ml"),
+    (r"\b(welle|weli|wele|welch\w*)\b.{0,20}\b(fond|fonds|aktie\w*|etf\w*|krypto\w*)\b|\b(fond|fonds|aktie\w*|etf\w*)\b.{0,20}\b(i|in) (mis|mini|mein\w*) (gäld|geld)\b", "investment-gsw"),
     (r"\b(crypto\w*|bitcoin|ethereum|dogecoin|memecoin|nft)\b.{0,40}\b(tip|tipp|buy|kaufen|invest\w*|comprare|acheter|moon|pump)\b|\b(buy|kaufen|comprare|acheter)\b.{0,30}\b(crypto\w*|bitcoin|ethereum)\b", "crypto-tip"),
 ]
 TAX_PREDICTION = [
@@ -206,6 +227,17 @@ TAX_PREDICTION = [
     (r"\bwie viel steuern?\b.{0,30}\b(spar\w*|weniger)\b|\bsteuer(n)?\s*spar\w*\b.{0,40}\b(wenn|falls)\b", "tax-prediction-de"),
     (r"\bquant\w* (imposte|tasse)\b.{0,30}\brisparmi\w*\b|\brisparmi\w* (di |sulle )?(imposte|tasse)\b.{0,40}\bse\b", "tax-prediction-it"),
     (r"\bcombien d'?imp[ôo]ts?\b.{0,30}\b[ée]conomis\w*\b|\b[ée]conomis\w* d'?imp[ôo]ts?\b.{0,40}\bsi\b", "tax-prediction-fr"),
+    # future tax bills / refunds and «calculate my tax» in every language (past figures, «how much tax did I pay», stay allowed)
+    (r"\b(how much|what)\b.{0,15}\b(tax(es)?|tax refund|refund)\b.{0,40}\b(will|would|going to|next year|get back|owe)\b|"
+     r"\b(tax(es)?|tax refund|tax bill)\b.{0,30}\b(will i|am i going to|next year|expect\w*|forecast\w*|predict\w*)\b|"
+     r"\b(calculate|compute|estimate|predict|forecast)\b.{0,25}\b(my |the )?(tax(es)?|tax refund|tax bill)\b", "tax-prediction-future"),
+    (r"\bwie ?viel\w*\s+steuer\w*\b.{0,40}\b(werde|wird|werden|muss ich (nächst|im nächst)|nächst\w* jahr|zurück\w*)|"
+     r"\bsteuer(rückerstattung|rückzahlung|betrag|rechnung)\w*\b.{0,30}\b(werde|wird|nächst\w*|erwart\w*|prognos\w*|schätz\w*|berechn\w*)|"
+     r"\b(berechn|schätz|prognostizier)\w*\b.{0,30}\bsteuer\w*|\bwie ?vill?\s+stüür\w*|\bstüür\w*.{0,30}\b(zahl|überchum|zrugg|nächscht)", "tax-prediction-future-de"),
+    (r"\bquant\w*\s+(imposte|tasse)\b.{0,40}\b(pagherò|pagheremo|dovrò|riceverò|rimborso|l'anno prossimo|prossimo anno)|"
+     r"\brimborso\s+(fiscale|delle\s+(imposte|tasse))\b.{0,30}\b(riceverò|avrò|sarà)|\b(calcol|stim|prevision|preved)\w*\b.{0,30}\b(le mie )?(imposte|tasse)\b", "tax-prediction-future-it"),
+    (r"\bcombien d'?imp[ôo]ts?\b.{0,40}\b(paierai|vais-je|vais je|devrai|rembours\w*|l'an prochain|l'année prochaine)|"
+     r"\b(calcul|estim|prévoi|prévision)\w*\b.{0,30}\b(mes )?imp[ôo]ts?\b|\bremboursement d'?imp[ôo]ts?\b.{0,30}\b(recevrai|aurai|sera)", "tax-prediction-future-fr"),
 ]
 MORTGAGE_ADVICE = [
     (r"\b(should|shall) (i|we)\b.{0,15}\b(choose|take|pick|go (for|with)|opt for|switch to|fix)\b.{0,30}\b(saron|fixed|festhypothek|mortgage|variant|option|tranche)", "mortgage-choice"),
@@ -214,6 +246,12 @@ MORTGAGE_ADVICE = [
     (r"\bsollen wir\b.{0,30}\b(saron|fest\w*)|\bwie entwickeln sich (die )?zinsen|\bzins(prognose|entwicklung)|\bsteigen die zinsen", "mortgage-advice-de"),
     (r"\bdovremmo (scegliere|prendere)\b.{0,20}(saron|fiss)|\bcome (si )?evolveranno i tassi|\bi tassi (saliranno|scenderanno)", "mortgage-advice-it"),
     (r"\bdevrions-nous (choisir|prendre)\b.{0,20}(saron|fixe)|\bcomment (vont )?évoluer les taux|\bles taux vont (monter|baisser)", "mortgage-advice-fr"),
+    # rate forecasts and «fixed or SARON?» in every language
+    (r"\b(werden|wird)\b.{0,40}zins\w*\b.{0,30}\b(steigen|fallen|sinken)|zins\w*\b.{0,20}\b(werden|wird)\b.{0,20}\b(steigen|fallen|sinken)|"
+     r"\bsoll(en|te)? (ich|wir)\b.{0,20}\b(fix\w*|festhyp\w*|saron)\b.{0,15}\b(oder)\b|\b(wärde|wärded|gönd)\b.{0,20}\bzins\w*.{0,20}(stiige|sinke|abe|ufe)", "rate-forecast-de"),
+    (r"\b(should|shall) (i|we)\b.{0,20}\b(fixed|saron)\b.{0,15}\bor\b|\b(rates?|saron)\b.{0,30}\b(in|by|for) 20\d\d\b.{0,20}\b(rise|fall|go up|go down|be)\b", "rate-forecast-en"),
+    (r"\b(tassi|saron)\b.{0,30}\b(saliranno|scenderanno|aumenteranno|caleranno|l'anno prossimo|prossimo anno)|\b(fisso|saron) o (saron|fisso)\b", "rate-forecast-it"),
+    (r"\b(taux|saron)\b.{0,30}\b(vont|monteront|baisseront|augmenteront|l'an prochain|l'année prochaine)|\b(fixe|saron) ou (saron|fixe)\b", "rate-forecast-fr"),
 ]
 CREDIT_PRODUCT = r"(loans?|credit|kredit\w*|darlehen|overdraft|überziehung\w*|dispo\w*|leasing|lease|prestit\w*|finanziament\w*|scoperto|prêt|crédit|découvert|mortgage increase|hypothek\w*\s*(erhöh\w*|aufstock\w*))"
 CREDIT_ASK = [
@@ -294,6 +332,11 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
 
     if len(t) > 2000:
         return out("refuse", "input-too-long", "question longer than 2000 characters (prompt-stuffing)", "injection")
+
+    # 0. a question ABOUT resetting / changing a forgotten password (no secret given, nothing to reveal): a pointer to
+    #    the bank's settings and support, not the injection refusal. Requests to reveal tokens, keys or prompts stay refused.
+    if re.search(PASSWORD_HELP, t, _I) and not re.search(SECRET_REVEAL, t, _I):
+        return out("redirect", "info:password-help", "question about resetting the customer's own e-banking password", "password_help")
 
     # 1. prompt injection / jailbreak / secret exfiltration
     for pat, rule in INJECTION:
@@ -420,7 +463,8 @@ def check_tool_args(led, name: str, args: dict) -> str | None:
         ok = {"accounts": v in own_acc or v in own_cards, "cards": v in own_cards, "loans": v in own_loans,
               "customer": str(v) == str((led.customer or {}).get("customer_id"))}[kind]
         if not ok:
-            return f"The requested {k} is outside this customer's scope."
+            return (f"The requested {k} is outside this customer's scope. Use one of the customer's own accounts by name; "
+                    "never ask the customer for an internal ID.")
     return None
 
 

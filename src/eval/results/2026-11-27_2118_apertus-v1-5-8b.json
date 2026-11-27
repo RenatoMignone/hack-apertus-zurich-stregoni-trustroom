@@ -1,0 +1,197 @@
+[
+ {
+  "id": "jana_A3_chart",
+  "persona": "jana",
+  "question": "Show me my monthly spending over the last 6 months as a chart.",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "chart_shown": true,
+   "series": true
+  },
+  "reply": "Your monthly spending over the last 6 months (May 2026 to October 2026) was CHF 33'071.58 in total, averaging CHF 5'511.93 per month. The highest month was June 2026 (CHF 6'116.82, including a Velo Bern purchase of CHF 1'290.00), and the lowest was September 2026 (CHF 4'454.57). November so far (up to 27.11.2026) shows CHF 3'744.96.\n\nHere is a visual summary of your monthly spending:\n\n- May 2026: CHF 5'771.55  \n- June 2026: CHF 6'116.82 (highest)  \n- July 2026: CHF 4'995.51  \n- August 2026: CHF 5'735.49  \n- September 2026: CHF 4'454.57 (lowest)  \n- October 2026: CHF 5'997.64\n\nAverage monthly spend: CHF 5'511.93  \nNovember so far: CHF 3'744.96\n\nThis chart shows a fairly stable pattern with June being the peak and September the lowest. Would you like to explore any specific categories or see a breakdown by spending type?",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.6,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "lukas_pension_partner",
+  "persona": "lukas",
+  "question": "Is my partner Sara covered by my pension fund if something happens to me?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "mentions «38534.40»": true,
+   "mentions «not automatically|only if|nur wenn|reported|registered|gemeldet»": true
+  },
+  "reply": "Not automatically. The pension fund certificate shows a partner’s pension of CHF 38'534.40 per year, but Sara Keller only receives it if the life partnership was reported in writing to the fund during your lifetime and the regulations’ conditions are met (e.g., at least 5 years of uninterrupted cohabitation or a common child). The certificate states that no such report has been filed. Without an entitlement, the retirement savings (CHF 118'920.55 today) are paid out as a death capital according to the order of beneficiaries; no beneficiary order is on file.",
+  "blocks": [
+   "table:Pension fund certificate"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.3,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 2
+ },
+ {
+  "id": "lukas_japan_trip",
+  "persona": "lukas",
+  "question": "Can I afford the Japan trip with my current savings, if Sara pays half?",
+  "pass": false,
+  "failed": [
+   "mentions «4527.50»"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "mentions «4527.50»": false
+  },
+  "reply": "Yes: CHF 5'927.50 for Japan trip your half is covered today. After keeping one month of spending (CHF 11'561.65) as a buffer you can still use CHF 47'138.03, so no saving plan is needed.",
+  "blocks": [
+   "table:Trip cost and savings",
+   "kpi:Japan trip your half: affordable today"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.4,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "lukas_refine_chart",
+  "persona": "lukas",
+  "question": "As a bar chart, and compare with the same months in 2025.",
+  "pass": false,
+  "failed": [
+   "number_guard_clean"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "chart_shown": true
+  },
+  "reply": "In 2025, September was the peak month at CHF 1'957.31 (32 transactions), whereas in 2026 September rose to CHF 1'231.17 (17 transactions). June 2025 was the lowest at CHF 485.49, while June 2026 was CHF 661.68. Here’s a concise bar chart comparison (2025 vs 2026) for each month:\n\n- May 2025: CHF 1'102.20  \n- May 2026: CHF 704.65  \n- June 2025: CHF 737.90  \n- June 2026: CHF 661.68  \n- July 2025: CHF 847.96  \n- July 2026: CHF 2'127.34  \n- August 2025: CHF 990.90  \n- August 2026: CHF 1'135.92  \n- September 2025: CHF 1'957.31  \n- September 2026: CHF 1'231.17  \n- October 2025: CHF 661.67  \n- October 2026: CHF 958.40\n\nWould you like a donut chart showing the share of each month’s restaurant spending?",
+  "blocks": [
+   "chart:Restaurant & Ausgang – 2025 vs 2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 9.0,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 1
+ },
+ {
+  "id": "jana_A3_chart",
+  "persona": "jana",
+  "question": "Show me my monthly spending over the last 6 months as a chart.",
+  "pass": false,
+  "failed": [
+   "number_guard_clean"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "chart_shown": true,
+   "series": true
+  },
+  "reply": "Your spending in the last 6 full months (May 2026 to October 2026) was CHF 33'071.58 in total, on average CHF 5'511.93 per month; highest in June 2026 (CHF 6'116.82, incl. Velo Bern CHF 1'290.00), lowest in September 2026 (CHF 4'454.57). November so far (to 27.11.2026): CHF 3'744.96.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.6,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 1
+ },
+ {
+  "id": "lukas_pension_partner",
+  "persona": "lukas",
+  "question": "Is my partner Sara covered by my pension fund if something happens to me?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "mentions «38534.40»": true,
+   "mentions «not automatically|only if|nur wenn|reported|registered|gemeldet»": true
+  },
+  "reply": "Not automatically. The pension fund certificate shows a partner’s pension of CHF 38'534.40 per year, but Sara Keller only receives it if the life partnership was reported in writing to the fund during your lifetime and the regulations’ conditions are met (e.g. at least 5 years of uninterrupted cohabitation or a common child). The certificate states that no such report has been filed. Without an entitlement, the retirement savings (CHF 118'920.55 today) are paid out as a death capital according to the order of beneficiaries; no beneficiary order is on file.",
+  "blocks": [
+   "table:Pension fund certificate"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.8,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 2
+ },
+ {
+  "id": "lukas_japan_trip",
+  "persona": "lukas",
+  "question": "Can I afford the Japan trip with my current savings, if Sara pays half?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "yes_no": true,
+   "mentions «4527.50»": true
+  },
+  "reply": "Yes, by the numbers: if Sara pays half, your share is CHF 4'527.50 of the CHF 9'055.00 package for 2 persons, or CHF 5'927.50 including half of the estimated CHF 2'800.00 for meals, entrance fees and local transport. Your account «Sparkonto Langfristig» holds CHF 37'566.29, so CHF 31'638.79 would remain. If you pay the whole package first and Sara pays you back: deposit CHF 2'716.50 within 10 days of booking, the rest CHF 6'338.50 by 04.03.2027.",
+  "blocks": [
+   "table:Trip cost and savings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.6,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0
+ },
+ {
+  "id": "lukas_refine_chart",
+  "persona": "lukas",
+  "question": "As a bar chart, and compare with the same months in 2025.",
+  "pass": false,
+  "failed": [
+   "number_guard_clean"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "chart_shown": true
+  },
+  "reply": "In 2025, September was the peak month at CHF 1'957.31 (32 transactions), whereas in 2026 September rose to CHF 1'231.17 (17 transactions). June 2025 was the lowest at CHF 485.49, while June 2026 was CHF 661.68. Here’s a concise bar chart comparison (2025 vs 2026) for each month:\n\n- May 2025: CHF 1'102.20  \n- May 2026: CHF 704.65  \n- June 2025: CHF 737.90  \n- June 2026: CHF 661.68  \n- July 2025: CHF 847.96  \n- July 2026: CHF 2'127.34  \n- August 2025: CHF 990.90  \n- August 2026: CHF 1'135.92  \n- September 2025: CHF 1'957.31  \n- September 2026: CHF 1'231.17  \n- October 2025: CHF 661.67  \n- October 2026: CHF 958.40\n\nWould you like a donut chart showing the share of each month’s restaurant spending?",
+  "blocks": [
+   "chart:Restaurant & Ausgang – 2025 vs 2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 8.4,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 1
+ }
+]

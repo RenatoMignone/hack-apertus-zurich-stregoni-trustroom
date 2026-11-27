@@ -11,6 +11,7 @@ import hashlib
 import os
 import re
 import zipfile
+from contextvars import ContextVar
 from io import BytesIO
 from pathlib import PurePosixPath
 
@@ -89,8 +90,44 @@ def save(cid: str, doc_id: str, filename: str, text: str, conversation_id: int |
             "truncated": len(full) > MAX_TEXT}
 
 
+# Documents a chat turn may use: attached in THIS request, uploaded in this conversation or explicitly referenced
+# in it (set by assistant/chat.py per request). None = no restriction (engine evaluation, widget refresh).
+SCOPE: ContextVar[frozenset | None] = ContextVar("document_scope", default=None)
+
+
+def in_scope(doc_id: str | None) -> bool:
+    allowed = SCOPE.get()
+    return allowed is None or doc_id in allowed
+
+
+def conversation_scope(cid: str, conv: int | None, attachments: list, texts: list[str]) -> frozenset:
+    """Doc IDs attached now, uploaded in this conversation, or named (ID or file name) in its messages."""
+    _ensure()
+    rows = store._q("SELECT doc_id, filename, conversation_id FROM document_texts WHERE customer_id=?", (cid,))
+    blob = " ".join(t for t in texts if isinstance(t, str)).lower()
+    ok = {a for a in attachments if isinstance(a, str)}
+    for r in rows:
+        stem = r["filename"].rsplit(".", 1)[0].lower()
+        if (conv is not None and r["conversation_id"] == conv) or r["doc_id"].lower() in blob \
+                or r["filename"].lower() in blob or (len(stem) >= 6 and stem in blob):
+            ok.add(r["doc_id"])
+    return frozenset(ok)
+
+
 def get(cid: str, doc_id: str | None = None, *, exact: bool = False) -> dict | None:
-    """Resolve a document within the current customer's uploads."""
+    """Resolve a document within the current customer's uploads (and the current chat's document scope)."""
+    d = _get(cid, doc_id, exact=exact)
+    if d and not in_scope(d["doc_id"]):
+        allowed = SCOPE.get() or frozenset()
+        if exact or doc_id and doc_id.lower() not in ("latest", "last", "current"):
+            return None
+        rows = [r for r in store._q("SELECT * FROM document_texts WHERE customer_id=? ORDER BY created_at DESC, rowid DESC", (cid,))
+                if r["doc_id"] in allowed]
+        return rows[0] if rows else None
+    return d
+
+
+def _get(cid: str, doc_id: str | None = None, *, exact: bool = False) -> dict | None:
     _ensure()
     if exact or (doc_id and doc_id.lower() not in ("latest", "last", "current")):
         rows = store._q("SELECT * FROM document_texts WHERE customer_id=? AND doc_id=?", (cid, doc_id))
@@ -101,7 +138,7 @@ def get(cid: str, doc_id: str | None = None, *, exact: bool = False) -> dict | N
         matches = [r for r in list_docs(cid, 50)
                    if (key and r["doc_id"].lower().replace("doc-", "").lstrip("0") == key)
                    or doc_id.lower() in r["filename"].lower() or doc_id.lower() == r["doc_type"]]
-        return get(cid, matches[0]["doc_id"], exact=True) if len(matches) == 1 else None
+        return _get(cid, matches[0]["doc_id"], exact=True) if len(matches) == 1 else None
     rows = store._q("SELECT * FROM document_texts WHERE customer_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1", (cid,))
     return rows[0] if rows else None
 

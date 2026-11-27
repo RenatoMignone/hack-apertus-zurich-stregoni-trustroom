@@ -654,7 +654,7 @@ def _doc_text(led, dtype: str) -> str | None:
             D._ensure()
             r = store._q("SELECT * FROM document_texts WHERE customer_id=? AND doc_type=? ORDER BY created_at DESC, rowid DESC LIMIT 1",
                          (store._cid(led), dtype))
-            d = r[0] if r else None
+            d = r[0] if r and D.in_scope(r[0]["doc_id"]) else None   # an earlier chat's upload never leaks in
         except Exception:
             d = None
     if d and selection and d["filename"] not in selection.used:

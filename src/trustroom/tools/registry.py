@@ -52,6 +52,7 @@ PLUGIN_MODULES = (
     "trustroom.tools.standing_orders",
     "trustroom.tools.everyday",
     "trustroom.tools.widget_cards",
+    "trustroom.tools.search",
     "trustroom.tools.widget_builder",   # free «build me a widget that shows X» (last: specific tools first)
 )
 PLUGINS = {}
