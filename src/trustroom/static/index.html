@@ -1406,7 +1406,11 @@ async function startRec() {
   const mime = pickMime();
   if (mime === null || !navigator.mediaDevices?.getUserMedia) { holding = false; return hint("Voice input is not supported in this browser. Please type your question."); }
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // keep the microphone open between recordings: opening it on every press takes ~0.5 s and clipped
+    // the first words («How much money do I have?» arrived as «Money, do I have?»)
+    if (!stream || !stream.getTracks().some((t) => t.readyState === "live"))
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    clearTimeout(micIdle);
   } catch (err) {
     holding = false;
     return hint("Microphone not available. Allow microphone access, or type your question.");
@@ -1426,9 +1430,15 @@ async function startRec() {
 function stopRec() {
   if (!holding) return;
   holding = false;
-  if (rec && rec.state !== "inactive") rec.stop(); else stopStream();
+  mic.classList.remove("rec");
+  // record 0.35 s more after release, so the last word is not cut off
+  setTimeout(() => { if (rec && rec.state !== "inactive") rec.stop(); }, 350);
+  clearTimeout(micIdle);
+  micIdle = setTimeout(releaseMic, 60000);   // close the microphone after a minute without use
 }
-function stopStream() { stream?.getTracks().forEach((t) => t.stop()); stream = null; }
+let micIdle = null;
+function releaseMic() { stream?.getTracks().forEach((t) => t.stop()); stream = null; }
+function stopStream() { /* the stream stays open for the next recording; releaseMic() closes it */ }
 
 async function onRecStop() {
   mic.classList.remove("rec"); mic.setAttribute("aria-label", "Hold to talk");
@@ -1448,7 +1458,11 @@ async function onRecStop() {
     const body = await res.json();
     const text = String(body.text || "").trim();
     if (!text) { hint("I did not catch that. Please try again."); return; }
-    q.value = text; autosize(); hint(DEFAULT_HINT);
+    q.value = text; autosize();
+    if (text.split(/\s+/).length < 3) {   // one or two words is usually a mis-hearing: let the customer check before sending
+      q.focus(); return hint(`I only heard «${text}». Check the text and press send, or hold the microphone again.`);
+    }
+    hint(DEFAULT_HINT);
     ask(text);
   } catch (err) {
     hint(err.status === 501 || err.status === 404 ? "Voice not available yet. Please type your question." : "Voice could not be processed. Please type your question.");

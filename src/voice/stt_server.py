@@ -32,8 +32,7 @@ SR = 16000
 app = FastAPI(title="trustroom-stt")
 model = WhisperModel(MODEL, device=DEVICE, compute_type=COMPUTE, download_root=CACHE,
                      cpu_threads=int(os.environ.get("STT_THREADS") or os.cpu_count() or 4))
-# greedy decoding (beam 1) is about twice as fast on a CPU with almost the same accuracy for short questions
-BEAM = int(os.environ.get("STT_BEAM", "1" if DEVICE == "cpu" else "5"))
+BEAM = int(os.environ.get("STT_BEAM", "5"))   # beam 5: ~0.3 s slower on a CPU than greedy, but fewer mis-hearings
 # words a banking customer says that Whisper otherwise mishears («Solando»)
 HOTWORDS = os.environ.get("STT_HOTWORDS", "TrustRoom, Zalando, Galaxus, Digitec, Migros, Coop, Denner, TWINT, SBB, Swisscom, Salt, "
                                           "Helsana, CSS, Mythen, IKEA, Klarna, SARON, Hypothek, Säule 3a, Lohn, Miete, Steuern, CHF")
