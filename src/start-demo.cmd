@@ -9,6 +9,8 @@ if not exist "src\trustroom\.env" (
   pause
   exit /b 1
 )
+findstr /r "^LLM_API_KEY=.." "src\trustroom\.env" >nul || (echo src\trustroom\.env has no LLM_API_KEY - paste the team's Keera key and double-click again & notepad "src\trustroom\.env" & pause & exit /b 1)
+docker info >nul 2>&1 || (echo Docker is not running - start Docker Desktop and double-click again & pause & exit /b 1)
 cd starter
 docker compose --profile example stop example-trustroom >nul 2>&1
 docker compose -f docker-compose.yml -f ..\src\compose.trustroom.yml up -d --build banking-api banking-frontend mcp-server ocr trustroom

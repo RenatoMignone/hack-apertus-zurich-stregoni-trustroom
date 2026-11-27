@@ -12,6 +12,13 @@ if [ ! -f "$ENV" ]; then
   echo "!! created src/trustroom/.env from the example: set LLM_BASE_URL / LLM_NAME / LLM_API_KEY (CSCS gateway) and run again"
   exit 1
 fi
+if ! grep -q '^LLM_API_KEY=..' "$ENV"; then
+  echo "!! src/trustroom/.env has no LLM_API_KEY: paste the team's Keera key after LLM_API_KEY= and run again"; exit 1
+fi
+command -v docker >/dev/null || { echo "!! Docker is not installed or not running (start Docker Desktop)"; exit 1; }
+docker info >/dev/null 2>&1 || { echo "!! Docker is not running: start Docker Desktop (or colima start) and run again"; exit 1; }
+V=$(docker compose version --short 2>/dev/null | sed 's/^v//')
+case "$V" in 1.*|2.[0-9].*|2.1[0-9].*|2.2[0-3].*|"") echo "!! docker compose $V is too old (need 2.24+): update Docker Desktop"; exit 1;; esac
 cd "$ROOT/starter"
 docker compose --profile example stop example-trustroom >/dev/null 2>&1 || true
 docker compose -f docker-compose.yml -f ../src/compose.trustroom.yml up -d --build banking-api banking-frontend mcp-server ocr trustroom
