@@ -7,7 +7,7 @@ A deeper write-up than the README: what we built, how it works, and what the num
 - **Event:** On-site Zurich
 - **Team:** Stregoni — Renato Mignone, Nicholas Bünger, Rozhina Ahmadi, Sameer Phaniraj Kumble, Ana Shelia
 - **Demo:** local Docker stack (`bash src/start-demo.sh`), script and shot list in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md); the 14 scripted flows pass `src/eval/demo_flows.py` (section 3.5)
-- **Code:** `main`, commit `1031518` (28.11.2026)
+- **Code:** `main`, commit `1031518` (27.11.2026, 23:39)
 
 ## 1. Summary
 
