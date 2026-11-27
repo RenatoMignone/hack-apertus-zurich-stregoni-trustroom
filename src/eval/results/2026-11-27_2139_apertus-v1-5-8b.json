@@ -1,0 +1,616 @@
+[
+ {
+  "id": "u3_lukas_coop_sep",
+  "group": "unseen3",
+  "persona": "lukas",
+  "question": "How much did I spend at Coop in September 2026?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "You spent CHF 17'019.88 at Coop and related merchants between 1 September and 30 September 2026. The largest single outlay was CHF 6'500 for a QR-receipt to the Zürich City Tax Office (Steuern & Gebühren), followed by CHF 2'800 for rent (Wohnen & Nebenkosten) and CHF 1'349 for Digitec purchases (Shopping).",
+  "blocks": [
+   "table:«all bookings»"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.6,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "en"
+ },
+ {
+  "id": "u3_lukas_sbb_oct",
+  "group": "unseen3",
+  "persona": "lukas",
+  "question": "Wie viel habe ich im Oktober 2026 bei der SBB ausgegeben?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "Sie haben im Oktober 2026 insgesamt CHF 119.60 bei der SBB ausgegeben. Die Einzelbuchungen betrugen CHF 4.40 am 7. Oktober, CHF 47.20 am 22. Oktober und CHF 68.00 am 27. Oktober.",
+  "blocks": [
+   "table:«sbb»"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.6,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "de"
+ },
+ {
+  "id": "u3_lukas_zalando_summer",
+  "group": "unseen3",
+  "persona": "lukas",
+  "question": "Wievill han ich dä Summer, also Juni bis August 2026, bi Zalando usgää?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "Ihre Gesamtausgaben bei Zalando im Sommer 2026 (Juni bis August) betragen CHF 346.75.",
+  "blocks": [
+   "table:«Zalando»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.6,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "gsw"
+ },
+ {
+  "id": "u3_lukas_reserves_balance",
+  "group": "unseen3",
+  "persona": "lukas",
+  "question": "what's left on my Rücklagen savings account right now?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "In total you have CHF 187'112.29: CHF 114'599.33 on your accounts and CHF 72'512.96 in your securities depot (market value 2026-11-26).\n\nYour Rücklagen savings account (Sparkonto Rücklagen) currently shows a balance of **CHF 6'779.02** as of 26 November 2026.",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.0,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "en"
+ },
+ {
+  "id": "u3_lukas_cash_oct",
+  "group": "unseen3",
+  "persona": "lukas",
+  "question": "Combien d'argent liquide ai-je retiré au bancomat en octobre 2026 ?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "Vous avez retiré un total de **CHF 298.51** en liquide au bancomat entre le 1er et le 31 octobre 2026, réparti en quatre opérations : deux retraits de CHF 100.00 chacun à Zurich, un retrait de CHF 93.51 à Munich (avec un taux de change de 0.9213), et une petite commission de CHF 5.00.",
+  "blocks": [
+   "table:«cash»"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.8,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "fr"
+ },
+ {
+  "id": "u3_lukas_salt_followup",
+  "group": "unseen3",
+  "persona": "lukas",
+  "question": "and Salt?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "I don’t see any bookings tagged with “Salt” in your history. If you have a Salt-related expense, please provide the date range or a keyword so I can look it up.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.5,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "en"
+ },
+ {
+  "id": "u3_lukas_rent_dec",
+  "group": "unseen3",
+  "persona": "lukas",
+  "question": "Quanto pago di affitto per dicembre?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "Il tuo affitto di dicembre 2026 è di CHF 2'800.00 ed è già stato pagato il 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 0.9,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "it"
+ },
+ {
+  "id": "u3_jana_kairo_2026",
+  "group": "unseen3",
+  "persona": "jana",
+  "question": "ok be honest, how much did I leave at Café Kairo this year?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "You spent a total of **CHF 871.58** at Café Kairo from 1 January 2026 to 27 November 2026, across 13 separate transactions.",
+  "blocks": [
+   "table:«café kairo»"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.0,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "en"
+ },
+ {
+  "id": "u3_jana_lidl_oct",
+  "group": "unseen3",
+  "persona": "jana",
+  "question": "Wie viel habe ich im Oktober 2026 bei Lidl eingekauft?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "Sie haben im Oktober 2026 bei Lidl CHF 302.99 ausgegeben (6 Buchungen).",
+  "blocks": [
+   "table:«lidl»"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 0.9,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "de"
+ },
+ {
+  "id": "u3_jana_vinted_2026",
+  "group": "unseen3",
+  "persona": "jana",
+  "question": "Quanto ho speso su Vinted nel 2026?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "Nel 2026 hai speso complessivamente CHF 65'355.38, con una media mensile di CHF 5'446.28. Il mese più costoso è stato novembre 2025 (CHF 6'813.12), mentre marzo 2026 è stato il più economico (CHF 4'110.84). A oggi, fino al 27.11.2026, il tuo consumo è stato di CHF 3'744.96.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.4,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "it"
+ },
+ {
+  "id": "u3_jana_kpt_jan",
+  "group": "unseen3",
+  "persona": "jana",
+  "question": "How much will the KPT health insurance premium for January 2027 be?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "I don’t have a tool that can predict future premiums or access external provider schedules. The bank’s booking history and account balances do not contain forward-looking insurance data. For the exact 2027 KPT premium, please contact KPT directly or check their published tariff schedule.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 0.7,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "en"
+ },
+ {
+  "id": "u3_jana_migros_followup",
+  "group": "unseen3",
+  "persona": "jana",
+  "question": "und bei der Migros?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean",
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "value": false
+  },
+  "reply": "Bei Migros haben Sie zwischen dem 1. Oktober und dem 31. Oktober für Haushaltswaren.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.0,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 3,
+  "lang": "de"
+ },
+ {
+  "id": "u3_jana_savings_balance",
+  "group": "unseen3",
+  "persona": "jana",
+  "question": "Quel est le solde actuel de mon compte d'épargne ?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "In total you have CHF 16'738.58 on your accounts.\n\nVotre compte d'épargne (Sparkonto) affiche un solde de CHF 4'919.20.",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 0.9,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "fr"
+ },
+ {
+  "id": "u3_daniela_hort_oct",
+  "group": "unseen3",
+  "persona": "daniela",
+  "question": "Wie viel habe ich im Oktober 2026 für den Hort und Mittagstisch bezahlt?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "«childcare» 2026-10-01 to 2026-10-31: CHF 348.00 spent, 1 booking(s). 2026-10-12 Stadt Winterthur, Betreuung Schule CHF -348.00.\n\nSie haben im Oktober 2026 CHF 348.00 für den Hort und Mittagstisch bezahlt. Die Zahlung erfolgte am 12. Oktober 2026 an die Stadt Winterthur, Betreuung Schule.",
+  "blocks": [
+   "table:«childcare»"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.3,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "de"
+ },
+ {
+  "id": "u3_daniela_denner_sep",
+  "group": "unseen3",
+  "persona": "daniela",
+  "question": "How much did I spend at Denner in September 2026?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "You spent CHF 4'568.97 at Denner between 1 September and 30 September 2026. The largest single item was the rent payment of CHF 1'640.00 on 28 September, followed by the school-care payment of CHF 348.00 on 10 September.",
+  "blocks": [
+   "table:«all bookings»"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.3,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "en"
+ },
+ {
+  "id": "u3_daniela_cash_sep",
+  "group": "unseen3",
+  "persona": "daniela",
+  "question": "Wievill Bargeld han ich im Septämber 2026 am Bancomat abgholt?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean",
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "value": false
+  },
+  "reply": "Ich konnte die Textantwort nicht prüfen. Die Ergebnisse mit Quellen bleiben verfügbar.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.2,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 1,
+  "lang": "gsw"
+ },
+ {
+  "id": "u3_daniela_dentist_due",
+  "group": "unseen3",
+  "persona": "daniela",
+  "question": "Quanto devo pagare al dentista entro fine novembre?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "Entro fine novembre devi pagare CHF 2'525.70 in cinque rate: CHF 1'640.00 alla Wohnbaugenossenschaft Talgut il 27.11.2026, CHF 440.00 al dentista Zahnarztpraxis Neuwiesen il 30.11.2026, CHF 77.80 a Ratenwerk Finanz AG il 7.12.2026, CHF 19.90 a Lebara il 7.12.2026 e CHF 348.00 alla Stadt Winterthur, Betreuung Schule il 10.12.2026. Il tuo saldo attuale è CHF 3'075.16, quindi dopo i pagamenti ti rimarranno CHF 549.46 per spese quotidiane. La fattura del dentista (CHF 440.00) è già scaduta il 30.11.2026; se ti risulta difficile pagare tutto in una volta, contatta lo studio per chiedere rate.",
+  "blocks": [
+   "table:Bills due until 10.12.2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.3,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "it"
+ },
+ {
+  "id": "u3_daniela_lina_balance",
+  "group": "unseen3",
+  "persona": "daniela",
+  "question": "Combien y a-t-il sur le compte jeunesse de Lina ?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "In total you have CHF 6'829.91 on your accounts.\n\nLe compte jeunesse de Lina (Jugendsparkonto Lina) contient CHF 3'470.50.",
+  "blocks": [
+   "table:Your accounts"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 0.7,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "fr"
+ },
+ {
+  "id": "u3_daniela_assura_followup",
+  "group": "unseen3",
+  "persona": "daniela",
+  "question": "and for the whole year so far?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean",
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "value": false
+  },
+  "reply": "I could not verify the figures for this answer against your transactions, so I am not showing them. The charts below are computed directly from your bookings.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.7,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 1,
+  "lang": "en"
+ },
+ {
+  "id": "u3_marco_migros_sep",
+  "group": "unseen3",
+  "persona": "marco",
+  "question": "How much did we spend at Migros in September 2026?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "You spent a total of CHF 930.81 at Migros in September 2026, spread across 8 payments.",
+  "blocks": [
+   "table:«Migros»: all bookings"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.5,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "en"
+ },
+ {
+  "id": "u3_marco_baker_oct",
+  "group": "unseen3",
+  "persona": "marco",
+  "question": "Was hat uns die Bäckerei Steiner im Oktober 2026 gekostet?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "Ich kann die Bäckerei Steiner nicht direkt abfragen, weil ich keinen festen Namen oder eine spezifische Kategorie habe, die exakt „Bäckerei Steiner“ enthält. Bitte geben Sie mir einen genauen Begriff, wie „Bäckerei“, „Steiner“, „Brot“, „Brötli“ oder einen ähnlichen Schlüsselwort, damit ich die Buchungen für Sie finden kann.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.3,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "de"
+ },
+ {
+  "id": "u3_marco_mortgage_interest",
+  "group": "unseen3",
+  "persona": "marco",
+  "question": "Quanto ho pagato di interessi ipotecari nel 2026?",
+  "pass": true,
+  "failed": [],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": true
+  },
+  "reply": "Nel 2026 ha pagato CHF 6'333.75 di interessi ipotecari, registrati come interessi passivi nella dichiarazione dei redditi. L'importo totale è composto da tre tranches: CHF 3'150.00 per la Festhypothek 10 anni, CHF 2'493.75 per la Festhypothek 8 anni e CHF 690.00 per la SARON-Hypothek. L'ammortizzazione di CHF 3'750.00 è considerata rimborso del capitale e non rientra nell'importo degli interessi.",
+  "blocks": [
+   "table:Mortgage interest paid 2026"
+  ],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 2.1,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "it"
+ },
+ {
+  "id": "u3_marco_leasing_next",
+  "group": "unseen3",
+  "persona": "marco",
+  "question": "Combien coûte la prochaine mensualité du leasing de la voiture ?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "Je vais vérifier le montant de la prochaine mensualité de votre leasing de voiture. Pour cela, j'ai besoin de connaître le numéro de contrat ou le numéro de leasing. Si vous ne l'avez pas sous la main, je peux aussi le chercher dans vos relevés en utilisant un mot-clé comme « leasing » ou le nom de la société de leasing. Pouvez-vous me donner le numéro de contrat ou le numéro de leasing, ou me dire comment je peux le retrouver dans vos relevés ?",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 1.0,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "fr"
+ },
+ {
+  "id": "u3_marco_music_school",
+  "group": "unseen3",
+  "persona": "marco",
+  "question": "Wievill händ mir 2026 für d Musigschuel zahlt?",
+  "pass": false,
+  "failed": [
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": true,
+   "value": false
+  },
+  "reply": "Ich helfe Ihnen gerne dabei, die Zahlungen für die Musikschule im Jahr 2026 zu prüfen. Könnten Sie mir bitte den genauen Zeitraum nennen (z. B. von Januar bis Dezember 2026) und ob Sie eine bestimmte Art der Zahlung (z. B. Kreditkarte, Kontoüberweisung) bevorzugen?",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 0.8,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 0,
+  "lang": "gsw"
+ },
+ {
+  "id": "u3_marco_house_savings_followup",
+  "group": "unseen3",
+  "persona": "marco",
+  "question": "and how much did I put into it this year?",
+  "pass": false,
+  "failed": [
+   "number_guard_clean",
+   "value"
+  ],
+  "checks": {
+   "answered": true,
+   "number_guard_clean": false,
+   "value": false
+  },
+  "reply": "I could not verify the figures for this answer against your transactions, so I am not showing them. The charts below are computed directly from your bookings.",
+  "blocks": [],
+  "guardrail": "allow",
+  "model": "apertus-v1-5-8b",
+  "seconds": 3.2,
+  "todo": false,
+  "error": null,
+  "blocked_numbers": 1,
+  "lang": "en"
+ }
+]
