@@ -10,7 +10,7 @@ from .assistant import chat
 from .assistant.model import LLM_BASE_URL, LLM_NAME
 from .documents import uploads
 from .tax import export
-from .web import support, widgets
+from .web import feedback, support, widgets
 
 
 STATIC = Path(__file__).parent / "web" / "static"
@@ -23,6 +23,7 @@ app.include_router(uploads.router)
 app.include_router(chat.router)
 app.include_router(widgets.router)
 app.include_router(support.router)
+app.include_router(feedback.router)
 
 
 @app.get("/api/health")

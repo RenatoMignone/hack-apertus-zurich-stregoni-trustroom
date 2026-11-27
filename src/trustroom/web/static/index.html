@@ -128,6 +128,17 @@
     border-radius: 8px; padding: 6px 10px; display: flex; gap: 6px; align-items: flex-start;
   }
   .see-results { margin-top: 6px; font-size: 12px; }
+  .fb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+  .fb button {
+    font: inherit; font-size: 11.5px; line-height: 1.2; padding: 3px 9px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent; color: var(--muted);
+  }
+  .fb button:hover:not(:disabled) { border-color: var(--teal-line); color: var(--teal); background: var(--teal-soft); }
+  .fb button:focus-visible { outline: 2px solid var(--teal-line); outline-offset: 1px; }
+  .fb button[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); font-weight: 600; cursor: default; }
+  .fb button[aria-pressed="true"].neg { border-color: var(--red); color: var(--red); background: var(--red-soft); }
+  .fb .thanks { color: var(--teal); }
+  .fb .err { color: var(--red); }
   .link {
     background: none; border: 0; padding: 0; color: var(--teal); cursor: pointer; font-weight: 600;
     text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--teal-line);
@@ -1300,6 +1311,7 @@ function renderTurn(t, i) {
   if (t.error) el.append(h("div", { class: "msg error", text: t.error }));
   if (t.note) el.append(h("div", { class: "msg note", text: t.note }));
   if (t.reply != null) el.append(barryWrap(h("div", { class: "msg assistant", text: plain(t.reply) }), t));
+  if (t.reply != null && (t.messageId != null || DEMO)) el.append(feedbackRow(t));
   if (t.guard && t.guard.ok === false) {
     el.append(h("div", { class: "guard-note" }, "ⓘ", h("span", { text: "Some figures were removed because they could not be traced to your transactions." })));
   }
@@ -1321,6 +1333,41 @@ function renderTurn(t, i) {
     el.append(inline);
     blocks.forEach((b) => renderBlock(b, inline));
   }
+}
+
+// «Good / Bad / Terribly bad answer» under every answer: one click sends the rating; the server logs it with the
+// stored conversation, tool calls, timing and guardrail info (POST /api/feedback). The choice can be changed.
+const FEEDBACK = [["good", "Good answer"], ["bad", "Bad answer"], ["terrible", "Terribly bad answer"]];
+function feedbackRow(t) {
+  const row = h("div", { class: "fb", role: "group", "aria-label": "Rate this answer" });
+  for (const [value, label] of FEEDBACK) {
+    const on = t.rating === value;
+    row.append(h("button", { type: "button", class: value === "good" ? "" : "neg", "aria-pressed": on ? "true" : "false",
+      disabled: on || t.fbSending, text: label, onclick: () => rateAnswer(t, value, row) }));
+  }
+  if (t.fbStatus) row.append(h("span", { class: t.fbStatus === "error" ? "err" : "thanks", role: "status",
+    text: t.fbStatus === "error" ? "Could not send. Please try again." : "Thanks" }));
+  return row;
+}
+async function rateAnswer(t, value, row) {
+  if (t.fbSending || t.rating === value) return;
+  const prev = t.rating, hadFocus = row.contains(document.activeElement);
+  t.rating = value; t.fbSending = true; t.fbStatus = null;
+  const redraw = () => { const nr = feedbackRow(t); row.replaceWith(nr); row = nr; return nr; };
+  redraw();
+  let ok = true;
+  if (!DEMO) {
+    try {
+      const res = await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (currentContext().access_token || "") },
+        body: JSON.stringify({ conversation_id: t.convId, message_id: t.messageId, rating: value }) });
+      ok = res.ok;
+    } catch (_) { ok = false; }
+  }
+  t.fbSending = false;
+  if (ok) t.fbStatus = "thanks"; else { t.rating = prev; t.fbStatus = "error"; }
+  const nr = redraw();
+  const focus = [...nr.querySelectorAll("button")].find((b) => !b.disabled);
+  if (hadFocus && focus && nr.isConnected) focus.focus({ preventScroll: true });   // keyboard users stay in the row
 }
 
 function typingBubble() {
@@ -1355,6 +1402,8 @@ async function ask(question) {
     turn.blocks = Array.isArray(body.blocks) ? body.blocks : [];
     turn.guard = body.guard || null;
     turn.guardrail = body.guardrail || null;
+    turn.messageId = body.message_id ?? null;
+    turn.convId = body.conversation_id ?? window.__trConv ?? null;
     messages.push({ role: "assistant", content: turn.reply });
   } catch (err) {
     messages.pop(); // keep the history consistent for the next question
@@ -1994,6 +2043,8 @@ async function loadConversation(id, trigger) {
         cur.reply = typeof m.content === "string" ? m.content : "";
         cur.blocks = Array.isArray(m.blocks) ? m.blocks : [];
         cur.guard = m.guard || null;
+        cur.messageId = m.id ?? null;
+        cur.convId = conv.id ?? id;
         nextMessages.push({ role: "assistant", content: cur.reply });
       }
     }

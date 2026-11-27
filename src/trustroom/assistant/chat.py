@@ -18,6 +18,7 @@ from trustroom.documents import analysis, uploads
 from trustroom.persistence import calls, store
 from trustroom.tools.execution import run_tool
 from trustroom.tools.registry import TOOL_DEFS, tool_error
+from trustroom.web import feedback
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
 from . import guardrails as G, periods
@@ -70,6 +71,16 @@ def payment_followup(question: str, messages: list[dict]) -> str | None:
 
 @router.post("/api/chat")
 async def chat(req: ChatRequest) -> dict:
+    """One chat turn. Every answer is also written to the answer log (web/feedback.py, rating null) with the
+    response time measured here, from request start to reply; the response gets the answer's `message_id`
+    so the «Good / Bad / Terribly bad answer» buttons can refer to it."""
+    started = time.time()
+    res = await chat_turn(req)
+    feedback.log_answer(res, started, time.time())
+    return res
+
+
+async def chat_turn(req: ChatRequest) -> dict:
     raw = next((m.get("content") for m in reversed(req.messages) if m.get("role") == "user"), None)
     if not isinstance(raw, str) or not raw.strip():
         raise HTTPException(400, "A customer message is required.")
