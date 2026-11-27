@@ -1,0 +1,996 @@
+<!doctype html>
+<!--
+  TrustRoom browser page. Loaded by the e-banking in an iframe (panel or fullpage) and talks to it via the
+  postMessage protocol in starter/docs/trustroom-panel-context.md. Questions go to our backend (POST /api/chat);
+  every chart point, slice, bar and table row links back to the bookings it comes from (navigate → /movements?ids=…).
+  Plain HTML/CSS/JS, no build step, no CDN. ?demo=1 renders clearly fake blocks without a backend.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrustRoom</title>
+<style>
+  :root {
+    --navy: #10202b; --navy-2: #2b3c48; --teal: #2f6f62; --teal-soft: #e6f0ed; --teal-line: #b9d3cc;
+    --bg: #f4f6f7; --card: #ffffff; --line: #e1e6e9; --muted: #63727c; --text: #10202b;
+    --red: #b3261e; --red-soft: #fbeceb; --amber-soft: #fdf6e3; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; }
+  .app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+  /* header */
+  header.top {
+    display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+    background: var(--navy); color: #fff; flex: none;
+  }
+  .logo { width: 28px; height: 28px; border-radius: 8px; background: var(--teal); display: grid; place-items: center; flex: none; }
+  .brand { font-weight: 600; font-size: 15px; letter-spacing: .01em; }
+  .where { font-size: 12px; color: #b7c4cc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top .titles { min-width: 0; flex: 1; }
+  .icon-btn { background: transparent; border: 0; color: #cfd9df; cursor: pointer; padding: 6px; border-radius: 8px; line-height: 0; }
+  .icon-btn:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .demo-banner { background: #fff4d6; color: #6b4e00; font-size: 12px; padding: 6px 16px; border-bottom: 1px solid #f0dfa8; flex: none; }
+
+  /* layout */
+  .layout { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .chat-col { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .results-col { display: none; }
+  body.wide .layout { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; }
+  body.wide .chat-col { border-right: 1px solid var(--line); background: #fbfcfc; }
+  body.wide .results-col { display: block; overflow-y: auto; padding: 20px 24px 32px; }
+  .results-empty { color: var(--muted); max-width: 520px; margin: 48px auto; text-align: center; }
+  .results-empty .big { font-size: 16px; color: var(--navy); font-weight: 600; margin-bottom: 6px; }
+  .result-group { margin-bottom: 28px; scroll-margin-top: 12px; }
+  .result-group > .q { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 0 0 10px; }
+  .result-group.flash .card { box-shadow: 0 0 0 2px var(--teal-line); }
+  .result-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+
+  /* conversation */
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
+  .welcome { padding: 4px 2px 8px; }
+  .welcome h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
+  .welcome p { margin: 0 0 14px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    border: 1px solid var(--teal-line); background: #fff; color: var(--teal); border-radius: 999px;
+    padding: 7px 12px; cursor: pointer; text-align: left; line-height: 1.3;
+  }
+  .chip:hover { background: var(--teal-soft); }
+  .turn { margin-bottom: 18px; }
+  .msg { padding: 10px 13px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 92%; }
+  .msg.user { margin-left: auto; width: fit-content; background: var(--teal); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.assistant { background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 4px; margin-top: 10px; }
+  .msg.error { background: var(--red-soft); color: var(--red); margin-top: 10px; border: 1px solid #f2c9c6; }
+  .msg.note { background: transparent; color: var(--muted); font-size: 12px; padding: 4px 2px; }
+  .guard-note {
+    margin-top: 8px; font-size: 12px; color: #5d5130; background: var(--amber-soft); border: 1px solid #efe3bd;
+    border-radius: 8px; padding: 6px 10px; display: flex; gap: 6px; align-items: flex-start;
+  }
+  .see-results { margin-top: 6px; font-size: 12px; }
+  .link {
+    background: none; border: 0; padding: 0; color: var(--teal); cursor: pointer; font-weight: 600;
+    text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--teal-line);
+  }
+  .link:hover { text-decoration-color: var(--teal); }
+  .inline-blocks { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+  .typing { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
+  .dots { display: inline-flex; gap: 3px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); opacity: .3; animation: blink 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+  /* composer */
+  .composer { flex: none; border-top: 1px solid var(--line); background: #fff; padding: 10px 12px 6px; }
+  .composer form { display: flex; gap: 8px; align-items: flex-end; }
+  .composer textarea {
+    flex: 1; resize: none; min-height: 42px; max-height: 120px; padding: 10px 12px; font: inherit; color: var(--text);
+    border: 1px solid #cfd7dc; border-radius: 10px; outline: none; background: #fff;
+  }
+  .composer textarea:focus { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .round {
+    flex: none; width: 42px; height: 42px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+  }
+  .send { background: var(--navy); color: #fff; }
+  .send:disabled { opacity: .4; cursor: default; }
+  .mic { background: var(--teal-soft); color: var(--teal); touch-action: none; user-select: none; -webkit-user-select: none; }
+  .mic.rec { background: var(--red); color: #fff; animation: pulse 1.2s infinite; }
+  .mic.busy { opacity: .6; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(179,38,30,.45); } 100% { box-shadow: 0 0 0 12px rgba(179,38,30,0); } }
+  .composer .hint { font-size: 11px; color: var(--muted); margin: 6px 2px 0; min-height: 16px; }
+  footer.foot { font-size: 11px; color: var(--muted); text-align: center; padding: 4px 12px 8px; background: #fff; flex: none; }
+  body.wide footer.foot { border-top: 1px solid var(--line); }
+
+  /* block cards */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 14px 10px; min-width: 0; }
+  .card h3 { margin: 0; font-size: 14px; font-weight: 600; }
+  .card .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .card .body { margin-top: 10px; }
+  .card .footnote { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .card .click-hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .trace {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; font-size: 12px;
+  }
+  .trace .src { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+  .trace .src.none { color: #9aa5ad; }
+  .pin {
+    border: 1px solid var(--line); background: #fff; color: var(--navy-2); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 12px;
+    display: inline-flex; gap: 6px; align-items: center;
+  }
+  .pin:hover { border-color: var(--teal); color: var(--teal); }
+  .pin.done { border-color: var(--teal-line); color: var(--teal); background: var(--teal-soft); cursor: default; }
+  .pin:disabled { opacity: .7; }
+  svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+  svg.chart text { font-family: inherit; }
+  svg text.halo { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  svg .hit { cursor: pointer; }
+  svg .hit:hover, svg .hit:focus { opacity: .8; outline: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--navy-2); margin-top: 6px; }
+  .legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .legend .dash { width: 14px; height: 0; border-top: 2px dashed; border-radius: 0; vertical-align: 3px; }
+  .donut-wrap { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; }
+  .donut-wrap svg { width: 170px; flex: none; margin: 0 auto; }
+  .dlegend { flex: 1 1 200px; min-width: 0; list-style: none; margin: 0; padding: 0; }
+  .dlegend li { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 8px; align-items: center; padding: 5px 4px; border-radius: 6px; font-size: 12.5px; }
+  .dlegend li.clickable { cursor: pointer; }
+  .dlegend li.clickable:hover { background: var(--teal-soft); }
+  .dlegend .sw { width: 10px; height: 10px; border-radius: 3px; }
+  .dlegend .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dlegend .pct { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dlegend .amt { font-variant-numeric: tabular-nums; text-align: right; }
+  .fsum { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; margin-top: 8px; }
+  .fsum .bad { color: var(--red); font-weight: 600; }
+  .fsum .ok { color: var(--teal); font-weight: 600; }
+  .tbl-wrap { overflow-x: auto; margin: 0 -4px; }
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .tbl th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 6px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .tbl td { padding: 7px 6px; border-bottom: 1px solid #eef1f3; vertical-align: top; }
+  .tbl tr.clickable { cursor: pointer; }
+  .tbl tr.clickable:hover td { background: var(--teal-soft); }
+  .tbl tfoot td { font-weight: 600; border-top: 1px solid var(--line); border-bottom: 0; }
+  .tbl .r { text-align: right; white-space: nowrap; } .tbl .c { text-align: center; }
+  .kpi .val { font-size: 26px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .kpi .delta { font-size: 12.5px; margin-top: 2px; }
+  .kpi .up { color: var(--teal); } .kpi .down { color: var(--red); }
+  .proposal p { margin: 0 0 10px; white-space: pre-wrap; }
+  .primary {
+    background: var(--teal); color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; font-weight: 600;
+    display: inline-flex; gap: 8px; align-items: center;
+  }
+  .primary:hover { background: #275d52; }
+  .primary:disabled { background: #9db5af; cursor: default; }
+  .safe { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%) translateY(8px); opacity: 0; pointer-events: none;
+    background: var(--navy); color: #fff; padding: 8px 14px; border-radius: 10px; font-size: 12.5px; max-width: calc(100% - 32px);
+    transition: opacity .2s, transform .2s; z-index: 10; overflow-wrap: anywhere;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="logo" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+    </div>
+    <div class="titles">
+      <div class="brand">TrustRoom</div>
+      <div class="where" id="where">Connecting to your e-banking…</div>
+    </div>
+    <button class="icon-btn" id="closeBtn" title="Close" aria-label="Close panel" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div class="demo-banner" id="demoBanner" hidden>Demo mode: all figures and transactions below are fake sample data, not from any account.</div>
+
+  <div class="layout">
+    <section class="chat-col">
+      <div class="scroll" id="scroll" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <h1 id="hello">Hello</h1>
+          <p>Ask me about your money. Every figure I show links back to the transactions it comes from.</p>
+          <div class="chips" id="chips"></div>
+        </div>
+        <div id="conversation"></div>
+      </div>
+      <div class="composer">
+        <form id="ask">
+          <label class="sr" for="question">Your question</label>
+          <textarea id="question" rows="1" placeholder="Ask about your money…" autocomplete="off"></textarea>
+          <button type="button" class="round mic" id="mic" title="Hold to talk (or hold Space)" aria-label="Hold to talk">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+          <button type="submit" class="round send" id="sendBtn" aria-label="Send" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </form>
+        <div class="hint" id="hint">Hold the microphone (or Space) to speak.</div>
+      </div>
+    </section>
+    <section class="results-col" id="results" aria-label="Results"></section>
+  </div>
+  <footer class="foot">Apertus v1.5 · figures computed from your transactions</footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const DEMO = params.get("demo") === "1";
+const EMBEDDED = window.parent !== window;
+const MAX_IDS = 200;
+
+// ---------------------------------------------------------------- 1. e-banking protocol (postMessage)
+// Host origin = document.referrer's origin on first load, remembered for later reloads (§6).
+const host = (() => {
+  let stored = null;
+  try { stored = sessionStorage.getItem("trustroom-host"); } catch (_) {}
+  if (stored) return stored;
+  const origin = new URL(document.referrer || location.href).origin;
+  try { sessionStorage.setItem("trustroom-host", origin); } catch (_) {}
+  return origin;
+})();
+
+let context = null;
+let mode = params.get("mode") || (EMBEDDED ? "panel" : "fullpage");
+
+function send(type, payload = {}) {
+  if (!EMBEDDED) return false;
+  parent.postMessage({ protocol: "trustroom", version: 1, type, payload }, host);
+  return true;
+}
+
+window.addEventListener("message", (event) => {
+  if (event.origin !== host || event.source !== window.parent || event.data?.protocol !== "trustroom") return;
+  const { type, payload } = event.data;
+  if (type === "context" && payload) {
+    const firstNameBefore = context?.customer?.first_name;
+    context = payload;
+    if (payload.mode) setMode(payload.mode);
+    updateWhere();
+    if (context.customer?.first_name !== firstNameBefore) renderWelcome();
+  } else if (type === "visibility" && payload?.visible) {
+    if (window.matchMedia("(pointer: fine)").matches) $("question").focus();
+  }
+});
+
+send("ready");
+setTimeout(() => { if (!context) send("request-context"); }, 500);
+
+// Fallback context from the query parameters (before the first "context" message, or outside the e-banking).
+function currentContext() {
+  if (context) return context;
+  return {
+    mode, page: { id: params.get("page") || null, path: null, title: null, params: {}, query: {} },
+    account: params.get("account") ? { account_id: params.get("account") } : null,
+    dashboard_id: null, card_id: null, movements_filter: null, customer: null,
+    today: params.get("today") || null, api_base_url: params.get("api") || null,
+  };
+}
+
+function safePath(path) {
+  return typeof path === "string" && path.startsWith("/") && !path.startsWith("//") && !/[\s\\]/.test(path);
+}
+
+function navigate(path) {
+  if (!safePath(path)) return toast("This link is not a valid e-banking page.");
+  if (DEMO || !send("navigate", { path })) toast("In the e-banking this opens: " + path);
+}
+
+function showBookings(ids) {
+  const unique = [...new Set((ids || []).filter((x) => typeof x === "string" && x))];
+  if (!unique.length) return;
+  const list = unique.slice(0, MAX_IDS);
+  navigate("/movements?ids=" + list.map(encodeURIComponent).join(","));
+  if (unique.length > MAX_IDS) toast(`Showing the first ${MAX_IDS} of ${unique.length} transactions.`);
+}
+
+// ---------------------------------------------------------------- 2. formatting (Swiss style)
+function fmtNum(n, decimals = 2) {
+  if (typeof n !== "number" || !isFinite(n)) return "–";
+  const neg = n < 0;
+  const fixed = Math.abs(n).toFixed(decimals);
+  const [int, dec] = fixed.split(".");
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+  return (neg ? "−" : "") + grouped + (dec ? "." + dec : "");
+}
+function fmtMoney(n, currency) { return (currency ? currency + " " : "") + fmtNum(n, 2); }
+function fmtValue(n, spec) { return spec.currency ? fmtMoney(n, spec.currency) : fmtNum(n, Number.isInteger(n) ? 0 : 2) + (spec.unit ? " " + spec.unit : ""); }
+function fmtAxis(n) {
+  const a = Math.abs(n);
+  if (a >= 1e6) return fmtNum(n / 1e6, a % 1e6 ? 1 : 0) + "M";
+  if (a >= 1e5) return fmtNum(n / 1e3, 0) + "k";
+  return fmtNum(n, a < 10 && a % 1 ? 1 : 0);
+}
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function fmtDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s));
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : String(s);
+}
+function shortLabel(s) {
+  s = String(s ?? "");
+  let m = /^(\d{4})-(\d{2})$/.exec(s);
+  if (m) return MONTHS[+m[2] - 1] + " " + m[1].slice(2);
+  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (m) return `${m[3]}.${m[2]}.`;
+  return s.length > 14 ? s.slice(0, 13) + "…" : s;
+}
+function longLabel(s) {
+  s = String(s ?? "");
+  const m = /^(\d{4})-(\d{2})$/.exec(s);
+  if (m) return MONTHS[+m[2] - 1] + " " + m[1];
+  return fmtDate(s);
+}
+function plain(text) { return String(text ?? "").replace(/\*\*(.+?)\*\*/g, "$1"); }
+
+// ---------------------------------------------------------------- 3. DOM / SVG helpers (never innerHTML for data)
+function h(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c != null) node.append(c);
+  return node;
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+function s(tag, attrs = {}, ...children) {
+  const node = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null) continue;
+    if (k === "text") node.textContent = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) if (c != null) node.append(c);
+  return node;
+}
+function tip(text) { return s("title", { text }); }
+let uid = 0;
+const ICON_LIST = () => { const i = s("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round" }, s("path", { d: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" })); return i; };
+
+// Makes an SVG mark clickable (mouse + keyboard) if it carries booking IDs.
+function clickable(node, ids, label) {
+  if (!ids || !ids.length) return node;
+  node.classList.add("hit");
+  node.setAttribute("tabindex", "0");
+  node.setAttribute("role", "link");
+  node.setAttribute("aria-label", `${label}: show ${ids.length} transaction${ids.length === 1 ? "" : "s"}`);
+  node.addEventListener("click", () => showBookings(ids));
+  node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showBookings(ids); } });
+  return node;
+}
+
+// ---------------------------------------------------------------- 4. charts (inline SVG)
+const PALETTE = ["#2f6f62", "#10202b", "#7fb3a6", "#c9a227", "#8a6fb0", "#c7714f", "#5b8fc4", "#9aa5ad", "#4f9d8a", "#6b7a85"];
+function seriesColor(name, i) {
+  const n = String(name || "").toLowerCase();
+  if (/income|einnahm|entrate|revenu|ingress/.test(n)) return "#2f6f62";
+  if (/spend|expens|ausgab|spese|uscite|dépens/.test(n)) return "#c7714f";
+  if (/net|saldo|balance|netto/.test(n)) return "#10202b";
+  return PALETTE[i % PALETTE.length];
+}
+
+function niceTicks(min, max, count = 4) {
+  if (min === max) { max = min + 1; }
+  const span = max - min;
+  const raw = span / count;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((st) => span / st <= count) || 10 * mag;
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(+v.toFixed(10));
+  return { lo, hi, ticks };
+}
+
+function groupSeries(data) {
+  const labels = [], series = [];
+  for (const d of data) {
+    if (!labels.includes(d.label)) labels.push(d.label);
+    const sn = d.series ?? "";
+    if (!series.includes(sn)) series.push(sn);
+  }
+  return { labels, series };
+}
+
+function chartWidth(container) { return Math.max(300, Math.min(760, Math.round(container?.clientWidth || 320))); }
+
+function axes(g, { W, H, m, y, ticks, labels, xAt, everyN }) {
+  for (const t of ticks) {
+    const yy = y(t);
+    g.append(s("line", { x1: m.l, x2: W - m.r, y1: yy, y2: yy, stroke: t === 0 ? "#9aa5ad" : "#edf0f2", "stroke-width": 1 }));
+    g.append(s("text", { x: m.l - 6, y: yy + 4, "text-anchor": "end", "font-size": 10.5, fill: "#63727c", text: fmtAxis(t) }));
+  }
+  labels.forEach((lab, i) => {
+    if (i % everyN !== 0 && i !== labels.length - 1) return;
+    g.append(s("text", { x: xAt(i), y: H - m.b + 16, "text-anchor": "middle", "font-size": 10.5, fill: "#63727c", text: shortLabel(lab) }));
+  });
+}
+
+function drawBar(spec, width) {
+  const data = (spec.data || []).filter((d) => typeof d.value === "number");
+  const { labels, series } = groupSeries(data);
+  const W = width, H = 220, m = { l: 48, r: 8, t: 10, b: 28 };
+  const vals = data.map((d) => d.value);
+  const { lo, hi, ticks } = niceTicks(Math.min(0, ...vals), Math.max(0, ...vals));
+  const y = (v) => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  const gw = (W - m.l - m.r) / Math.max(1, labels.length);
+  const bw = Math.min(28, gw * 0.72 / Math.max(1, series.length));
+  const svg = s("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": spec.title || "Bar chart" });
+  axes(svg, { W, H, m, y, ticks, labels, xAt: (i) => m.l + gw * (i + .5), everyN: Math.ceil(labels.length / Math.max(3, Math.floor(W / 70))) });
+  data.forEach((d) => {
+    const i = labels.indexOf(d.label), si = series.indexOf(d.series ?? "");
+    const x = m.l + gw * i + (gw - bw * series.length) / 2 + bw * si;
+    const y0 = y(0), y1 = y(d.value);
+    const rect = s("rect", { x: x + 1, y: Math.min(y0, y1), width: Math.max(1, bw - 2), height: Math.max(1, Math.abs(y1 - y0)), rx: 3, fill: seriesColor(d.series, si) },
+      tip(`${d.series ? d.series + " · " : ""}${longLabel(d.label)}: ${fmtValue(d.value, spec)}${d.booking_ids?.length ? ` · ${d.booking_ids.length} transactions (click)` : ""}`));
+    svg.append(clickable(rect, d.booking_ids, `${d.series || ""} ${longLabel(d.label)}`));
+  });
+  return { svg, series };
+}
+
+function drawLine(spec, width, forecast = false) {
+  const data = (spec.data || []).filter((d) => typeof d.value === "number");
+  const { labels, series } = groupSeries(data);
+  const W = width, H = forecast ? 230 : 210, m = { l: 52, r: 12, t: 16, b: 28 };
+  const vals = data.map((d) => d.value);
+  const { lo, hi, ticks } = niceTicks(Math.min(forecast ? 0 : Math.min(...vals), ...vals), Math.max(...vals, forecast ? 0 : -Infinity));
+  const y = (v) => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  const x = (i) => m.l + (labels.length < 2 ? (W - m.l - m.r) / 2 : i * (W - m.l - m.r) / (labels.length - 1));
+  const svg = s("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": spec.title || "Line chart" });
+  const id = "c" + (++uid);
+  const y0 = Math.max(m.t, Math.min(H - m.b, y(0)));
+  if (forecast) {
+    svg.append(s("defs", {},
+      s("clipPath", { id: id + "a" }, s("rect", { x: 0, y: 0, width: W, height: y0 })),
+      s("clipPath", { id: id + "b" }, s("rect", { x: 0, y: y0, width: W, height: H }))));
+    if (y0 < H - m.b) svg.append(s("rect", { x: m.l, y: y0, width: W - m.l - m.r, height: H - m.b - y0, fill: "#fbeceb" }));
+  }
+  axes(svg, { W, H, m, y, ticks, labels, xAt: x, everyN: Math.ceil(labels.length / Math.max(3, Math.floor(W / 80))) });
+  if (forecast) {
+    svg.append(s("line", { x1: m.l, x2: W - m.r, y1: y0, y2: y0, stroke: "#b3261e", "stroke-width": 1, "stroke-dasharray": "3 3" }));
+    svg.append(s("text", { x: m.l + 4, y: y0 - 4, "text-anchor": "start", "font-size": 10, fill: "#b3261e", class: "halo", text: "CHF 0" }));
+  }
+  const styles = [];
+  series.forEach((sn, si) => {
+    const pts = data.filter((d) => (d.series ?? "") === sn).map((d) => [x(labels.indexOf(d.label)), y(d.value), d]);
+    const color = forecast ? (si === 0 ? "#2f6f62" : "#10202b") : seriesColor(sn, si);
+    const dash = forecast && si > 0 ? "6 4" : null;
+    styles.push({ name: sn, color, dash });
+    const dStr = pts.map((p, k) => (k ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+    if (forecast) {
+      svg.append(s("path", { d: dStr, fill: "none", stroke: color, "stroke-width": 2, "stroke-dasharray": dash, "clip-path": `url(#${id}a)`, "stroke-linejoin": "round" }));
+      svg.append(s("path", { d: dStr, fill: "none", stroke: "#b3261e", "stroke-width": 2, "stroke-dasharray": dash, "clip-path": `url(#${id}b)`, "stroke-linejoin": "round" }));
+    } else {
+      svg.append(s("path", { d: dStr, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round" }));
+    }
+    const showDots = pts.length <= 40;
+    pts.forEach(([px, py, d]) => {
+      const has = d.booking_ids?.length;
+      if (!showDots && !has) return;
+      const dot = s("circle", { cx: px, cy: py, r: has ? 3.5 : 2.5, fill: forecast && d.value < 0 ? "#b3261e" : color, stroke: "#fff", "stroke-width": 1 },
+        tip(`${sn ? sn + " · " : ""}${longLabel(d.label)}: ${fmtValue(d.value, spec)}${has ? ` · ${has} transactions (click)` : ""}`));
+      svg.append(clickable(dot, d.booking_ids, `${sn} ${longLabel(d.label)}`));
+    });
+  });
+  if (forecast) {
+    const mark = (pt, color, text, above) => {
+      if (!pt || typeof pt.value !== "number") return;
+      const i = labels.indexOf(pt.label);
+      if (i < 0) return;
+      const px = x(i), py = y(pt.value);
+      svg.append(s("circle", { cx: px, cy: py, r: 5.5, fill: "none", stroke: color, "stroke-width": 2 }));
+      const anchor = px > W * 0.7 ? "end" : px < W * 0.3 ? "start" : "middle";
+      svg.append(s("text", { x: px, y: above ? py - 10 : py + 18, "text-anchor": anchor, "font-size": 10.5, "font-weight": 600, fill: color, class: "halo", text }));
+    };
+    mark(spec.lowest, spec.lowest?.value < 0 ? "#b3261e" : "#10202b", "Lowest", spec.lowest && y(spec.lowest.value) > H / 2);
+    if (spec.first_negative && spec.first_negative.label !== spec.lowest?.label) mark(spec.first_negative, "#b3261e", "Below zero", true);
+  }
+  return { svg, series: styles };
+}
+
+function drawDonut(spec) {
+  const data = (spec.data || []).filter((d) => typeof d.value === "number" && d.value !== 0);
+  const total = data.reduce((a, d) => a + Math.abs(d.value), 0) || 1;
+  const R = 80, r = 52, C = 90;
+  const svg = s("svg", { class: "chart", viewBox: "0 0 180 180", role: "img", "aria-label": spec.title || "Donut chart" });
+  let a0 = -Math.PI / 2;
+  const items = data.map((d, i) => {
+    const frac = Math.abs(d.value) / total;
+    const a1 = a0 + frac * Math.PI * 2;
+    const color = PALETTE[i % PALETTE.length];
+    let path;
+    if (frac >= 0.9999) {
+      path = s("path", { d: `M${C} ${C - R}A${R} ${R} 0 1 1 ${C - .01} ${C - R}Z M${C} ${C - r}A${r} ${r} 0 1 0 ${C + .01} ${C - r}Z`, fill: color, "fill-rule": "evenodd" });
+    } else {
+      const large = a1 - a0 > Math.PI ? 1 : 0;
+      const p = (rad, a) => `${(C + rad * Math.cos(a)).toFixed(2)} ${(C + rad * Math.sin(a)).toFixed(2)}`;
+      path = s("path", { d: `M${p(R, a0)}A${R} ${R} 0 ${large} 1 ${p(R, a1)}L${p(r, a1)}A${r} ${r} 0 ${large} 0 ${p(r, a0)}Z`, fill: color, stroke: "#fff", "stroke-width": 1.5 });
+    }
+    path.append(tip(`${d.label}: ${fmtValue(d.value, spec)} (${(frac * 100).toFixed(1)}%)${d.booking_ids?.length ? ` · ${d.booking_ids.length} transactions (click)` : ""}`));
+    svg.append(clickable(path, d.booking_ids, d.label));
+    a0 = a1;
+    return { d, frac, color };
+  });
+  svg.append(s("text", { x: C, y: C - 4, "text-anchor": "middle", "font-size": 10, fill: "#63727c", text: "Total" }));
+  const totalText = spec.currency ? fmtNum(total, total >= 10000 ? 0 : 2) : fmtNum(total, 0);
+  svg.append(s("text", { x: C, y: C + 13, "text-anchor": "middle", "font-size": totalText.length > 9 ? 13 : 15, "font-weight": 600, fill: "#10202b", text: totalText }));
+  if (spec.currency) svg.append(s("text", { x: C, y: C + 27, "text-anchor": "middle", "font-size": 9.5, fill: "#63727c", text: spec.currency }));
+  const legend = h("ul", { class: "dlegend" }, items.map(({ d, frac, color }) => {
+    const has = d.booking_ids?.length;
+    const li = h("li", { class: has ? "clickable" : null, title: has ? `Show ${has} transactions` : null, tabindex: has ? 0 : null, role: has ? "link" : null },
+      h("span", { class: "sw", style: `background:${color}` }),
+      h("span", { class: "lbl", text: String(d.label) }),
+      h("span", { class: "pct", text: (frac * 100).toFixed(1) + "%" }),
+      h("span", { class: "amt", text: fmtValue(d.value, spec) }));
+    if (has) {
+      li.addEventListener("click", () => showBookings(d.booking_ids));
+      li.addEventListener("keydown", (e) => { if (e.key === "Enter") showBookings(d.booking_ids); });
+    }
+    return li;
+  }));
+  return h("div", { class: "donut-wrap" }, svg, legend);
+}
+
+function seriesLegend(series) {
+  const named = series.filter((x) => (typeof x === "string" ? x : x.name));
+  if (!named.length) return null;
+  return h("div", { class: "legend" }, named.map((x, i) => {
+    const name = typeof x === "string" ? x : x.name;
+    const color = typeof x === "string" ? seriesColor(x, i) : x.color;
+    const dashed = typeof x !== "string" && x.dash;
+    return h("span", {}, h("span", { class: "sw" + (dashed ? " dash" : ""), style: dashed ? `border-color:${color}` : `background:${color}` }), name);
+  }));
+}
+
+// ---------------------------------------------------------------- 5. tables, KPI, proposal
+function drawTable(spec) {
+  const cols = spec.columns || [];
+  const fmtCell = (v, col) => {
+    if (v == null || v === "") return "";
+    switch (col.format) {
+      case "currency": return typeof v === "number" ? fmtMoney(v, spec.currency || "") : String(v);
+      case "number": return typeof v === "number" ? fmtNum(v, Number.isInteger(v) ? 0 : 2) : String(v);
+      case "percent": return typeof v === "number" ? fmtNum(v, 2) + "%" : String(v);
+      case "date": return fmtDate(v);
+      default: return typeof v === "object" ? JSON.stringify(v) : String(v);
+    }
+  };
+  const align = (col) => ({ left: "", right: "r", center: "c" })[col.align] ?? (["number", "currency", "percent"].includes(col.format) ? "r" : "");
+  const rows = spec.rows || [];
+  const anyIds = rows.some((r) => r._booking_ids?.length);
+  const thead = h("thead", {}, h("tr", {}, cols.map((c) => h("th", { class: align(c), text: c.label ?? c.key })), anyIds ? h("th", { class: "r", text: "" }) : null));
+  const tbody = h("tbody", {}, rows.map((row) => {
+    const ids = row._booking_ids || [];
+    const tr = h("tr", { class: ids.length ? "clickable" : null, title: ids.length ? `Show ${ids.length} transaction${ids.length === 1 ? "" : "s"}` : null },
+      cols.map((c) => h("td", { class: align(c), text: fmtCell(row[c.key], c) })),
+      anyIds ? h("td", { class: "r" }, ids.length ? h("button", { class: "link", type: "button", text: "Show", onclick: (e) => { e.stopPropagation(); showBookings(ids); } }) : null) : null);
+    if (ids.length) tr.addEventListener("click", () => showBookings(ids));
+    return tr;
+  }));
+  const tfoot = spec.footer ? h("tfoot", {}, h("tr", {}, cols.map((c) => h("td", { class: align(c), text: fmtCell(spec.footer[c.key], c) })), anyIds ? h("td") : null)) : null;
+  return h("div", { class: "tbl-wrap" }, h("table", { class: "tbl" }, thead, tbody, tfoot));
+}
+
+function drawKpi(spec) {
+  const wrap = h("div", { class: "kpi" }, h("div", { class: "val", text: fmtValue(spec.value, spec) }));
+  if (typeof spec.delta === "number") {
+    const up = spec.delta >= 0;
+    wrap.append(h("div", { class: "delta " + (up ? "up" : "down"), text: `${up ? "▲" : "▼"} ${fmtValue(Math.abs(spec.delta), spec)}${spec.delta_label ? " " + spec.delta_label : ""}` }));
+  }
+  return wrap;
+}
+
+function drawProposal(spec) {
+  const ok = safePath(spec.deep_link);
+  return h("div", { class: "proposal" },
+    h("p", { text: plain(spec.text) }),
+    h("button", { class: "primary", type: "button", disabled: !ok, onclick: () => navigate(spec.deep_link) },
+      "Review in e-banking",
+      (() => { const i = s("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round" }, s("path", { d: "M7 17L17 7M9 7h8v8" })); return i; })()),
+    h("div", { class: "safe", text: "Nothing is executed here. The form opens prefilled in your e-banking; you check and confirm it yourself." }));
+}
+
+// ---------------------------------------------------------------- 6. block card (with traceability + pin)
+function blockIds(block) {
+  const spec = block.spec || {};
+  const all = [...(block.booking_ids || [])];
+  for (const d of spec.data || []) all.push(...(d.booking_ids || []));
+  for (const r of spec.rows || []) all.push(...(r._booking_ids || []));
+  return [...new Set(all.filter(Boolean))];
+}
+
+function renderBlock(block, container) {
+  const spec = block.spec || {};
+  const kind = block.kind;
+  const title = block.title || spec.title || (kind === "proposal" ? "Proposal" : "");
+  const card = h("article", { class: "card", "data-kind": kind });
+  if (title) card.append(h("h3", { text: plain(title) }));
+  if (spec.subtitle) card.append(h("div", { class: "sub", text: spec.subtitle }));
+  const body = h("div", { class: "body" });
+  card.append(body);
+  container.append(card); // in the DOM first so the chart can measure its width
+  const width = chartWidth(body) ;
+  let clickHint = null;
+  try {
+    if (kind === "chart" && spec.type === "donut") {
+      body.append(drawDonut(spec));
+      if ((spec.data || []).some((d) => d.booking_ids?.length)) clickHint = "Click a slice or a line of the legend to see its transactions.";
+    } else if (kind === "chart" && spec.type === "bar") {
+      const { svg, series } = drawBar(spec, width);
+      body.append(svg); const lg = seriesLegend(series); if (lg) body.append(lg);
+      if ((spec.data || []).some((d) => d.booking_ids?.length)) clickHint = "Click a bar to see its transactions.";
+    } else if (kind === "chart" && spec.type === "line") {
+      const { svg, series } = drawLine(spec, width);
+      body.append(svg); const lg = seriesLegend(series); if (lg) body.append(lg);
+      if ((spec.data || []).some((d) => d.booking_ids?.length)) clickHint = "Click a point to see its transactions.";
+    } else if (kind === "forecast") {
+      const { svg, series } = drawLine(spec, width, true);
+      body.append(svg); const lg = seriesLegend(series); if (lg) body.append(lg);
+      const sum = h("div", { class: "fsum" });
+      if (spec.lowest) sum.append(h("span", {}, "Lowest balance: ", h("b", { class: spec.lowest.value < 0 ? "bad" : null, text: fmtMoney(spec.lowest.value, spec.currency || "CHF") }), ` on ${longLabel(spec.lowest.label)}`));
+      sum.append(spec.first_negative
+        ? h("span", { class: "bad", text: `Below zero from ${longLabel(spec.first_negative.label)}` })
+        : h("span", { class: "ok", text: "Stays above zero" }));
+      body.append(sum);
+    } else if (kind === "table" || spec.type === "table") {
+      body.append(drawTable(spec));
+      if ((spec.rows || []).some((r) => r._booking_ids?.length)) clickHint = "Click a row to see its transactions.";
+    } else if (kind === "kpi" || spec.type === "kpi") {
+      body.append(drawKpi(spec));
+    } else if (kind === "proposal") {
+      body.append(drawProposal(spec));
+    } else {
+      body.append(h("div", { class: "sub", text: "This result type cannot be shown here." }));
+    }
+  } catch (err) {
+    console.error("block render failed", block, err);
+    body.replaceChildren(h("div", { class: "sub", text: "This result could not be drawn." }));
+  }
+  if (spec.footnote) card.append(h("div", { class: "footnote", text: spec.footnote }));
+  if (clickHint) card.append(h("div", { class: "click-hint", text: clickHint }));
+
+  const ids = blockIds(block);
+  const trace = h("div", { class: "trace" });
+  if (kind !== "proposal" || ids.length) {
+    trace.append(ids.length
+      ? h("span", { class: "src" }, ICON_LIST(), `Based on ${ids.length} transaction${ids.length === 1 ? "" : "s"} · `,
+          h("button", { class: "link", type: "button", text: "Show transactions", onclick: () => showBookings(ids) }))
+      : h("span", { class: "src none", text: "No transaction reference attached" }));
+  } else trace.append(h("span"));
+  if (block.pinnable && kind !== "proposal") trace.append(pinButton(block));
+  if (trace.childNodes.length) card.append(trace);
+  return card;
+}
+
+const pinned = new Set();
+function pinButton(block) {
+  const key = block.id || JSON.stringify(block.spec);
+  const btn = h("button", { class: "pin", type: "button" });
+  const setDone = () => { btn.className = "pin done"; btn.disabled = true; btn.textContent = "✓ Pinned to your dashboard"; };
+  if (pinned.has(key)) { setDone(); return btn; }
+  btn.append(s("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }, s("path", { d: "M12 17v5M5 17h14l-2-5V4H7v8l-2 5z" })), "Pin to dashboard");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true; btn.lastChild.textContent = "Pinning…";
+    try {
+      if (DEMO) { await new Promise((r) => setTimeout(r, 500)); }
+      else {
+        const res = await fetch("/api/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: currentContext(), block }) });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.detail || res.statusText);
+        // The protocol has no "reload-dashboard"; "widgets-changed" is its equivalent (§3).
+        send("widgets-changed", { dashboard_id: body.dashboard_id || context?.dashboard_id || null });
+      }
+      pinned.add(key); setDone(); toast("Pinned to your dashboard");
+    } catch (err) {
+      btn.disabled = false; btn.lastChild.textContent = "Pin to dashboard";
+      toast("Could not pin: " + (err.message || "unknown error"));
+    }
+  });
+  return btn;
+}
+
+// ---------------------------------------------------------------- 7. conversation state & rendering
+const messages = [];   // [{role, content}] sent in full with every question
+const turns = [];      // [{question, reply, blocks, guard, error}]
+let busy = false;
+
+function isWide() { return mode === "fullpage" && window.innerWidth >= 760; }
+let lastWide = null;
+function setMode(m) { mode = m === "fullpage" ? "fullpage" : "panel"; applyLayout(); }
+function applyLayout() {
+  const wide = isWide();
+  document.body.classList.toggle("wide", wide);
+  $("closeBtn").hidden = !(EMBEDDED && mode === "panel");
+  if (wide !== lastWide) { lastWide = wide; renderAll(); }
+}
+window.addEventListener("resize", () => { clearTimeout(applyLayout.t); applyLayout.t = setTimeout(applyLayout, 150); });
+
+function updateWhere() {
+  const c = currentContext();
+  const page = c.page?.title;
+  const acc = c.account?.name;
+  $("where").textContent = page ? `You are on ${page}${acc && acc !== page ? " · " + acc : ""}` : (DEMO ? "Demo, not connected" : (EMBEDDED ? "Connecting to your e-banking…" : "Not connected to the e-banking"));
+}
+
+const STARTERS = {
+  daniela: ["Will my money last until the next salary?", "Has Lina's child support arrived this month?", "Where did my money go in October?"],
+  jana: ["How much did I save in the last 6 months?", "Which subscriptions do I pay every month?", "I want to go to Greece in 12 months with a 2'000 CHF budget", "Split the Bar Versus bill from 4 November with Mara and Florian"],
+  default: ["Where did my money go last month?", "Show my income and spending for the last 6 months", "Prepare my tax dossier 2026"],
+};
+function renderWelcome() {
+  const first = currentContext().customer?.first_name || (DEMO ? "Daniela" : "");
+  $("hello").textContent = first ? `Hello ${first}` : "Hello";
+  const list = STARTERS[first.toLowerCase()] || STARTERS.default;
+  $("chips").replaceChildren(...list.map((q) => h("button", { class: "chip", type: "button", text: q, onclick: () => ask(q) })));
+}
+
+function renderAll() {
+  const conv = $("conversation");
+  conv.replaceChildren();
+  const results = $("results");
+  results.replaceChildren();
+  turns.forEach((t, i) => renderTurn(t, i));
+  if (busy) conv.append(typingBubble());
+  if (isWide() && !turns.some((t) => t.blocks?.length)) {
+    results.append(h("div", { class: "results-empty" },
+      h("div", { class: "big", text: "Your results appear here" }),
+      h("div", { text: "Charts and tables for each answer, every number linked to the transactions behind it." })));
+  }
+}
+
+function renderTurn(t, i) {
+  const conv = $("conversation");
+  const el = h("div", { class: "turn" });
+  el.append(h("div", { class: "msg user", text: t.question }));
+  if (t.error) el.append(h("div", { class: "msg error", text: t.error }));
+  if (t.note) el.append(h("div", { class: "msg note", text: t.note }));
+  if (t.reply != null) el.append(h("div", { class: "msg assistant", text: plain(t.reply) }));
+  if (t.guard && t.guard.ok === false) {
+    el.append(h("div", { class: "guard-note" }, "ⓘ", h("span", { text: "Some figures were removed because they could not be traced to your transactions." })));
+  }
+  conv.append(el);
+  const blocks = t.blocks || [];
+  if (!blocks.length) return;
+  if (isWide()) {
+    const group = h("div", { class: "result-group", id: "res-" + i }, h("div", { class: "q", text: t.question }));
+    const grid = h("div", { class: "result-grid" });
+    group.append(grid);
+    $("results").append(group);
+    blocks.forEach((b) => renderBlock(b, grid));
+    el.append(h("div", { class: "see-results" }, h("button", { class: "link", type: "button", text: `${blocks.length} result${blocks.length === 1 ? "" : "s"} on the right →`, onclick: () => {
+      group.scrollIntoView({ behavior: "smooth", block: "start" });
+      group.classList.add("flash"); setTimeout(() => group.classList.remove("flash"), 1200);
+    } })));
+  } else {
+    const inline = h("div", { class: "inline-blocks" });
+    el.append(inline);
+    blocks.forEach((b) => renderBlock(b, inline));
+  }
+}
+
+function typingBubble() {
+  return h("div", { class: "msg assistant", id: "typing" }, h("span", { class: "typing" }, h("span", { class: "dots" }, h("i"), h("i"), h("i")), "Looking at your transactions…"));
+}
+
+function scrollToEnd(targetResults) {
+  const sc = $("scroll");
+  sc.scrollTop = sc.scrollHeight;
+  if (targetResults && isWide()) { const r = $("results"); const last = r.lastElementChild; if (last) last.scrollIntoView({ behavior: "smooth", block: "start" }); }
+}
+
+async function ask(question) {
+  question = String(question || "").trim();
+  if (!question || busy) return;
+  busy = true;
+  $("welcome").hidden = true;
+  $("question").value = ""; autosize(); updateSend();
+  messages.push({ role: "user", content: question });
+  const turn = { question, reply: null, blocks: [], guard: null };
+  turns.push(turn);
+  renderTurn(turn, turns.length - 1);
+  $("conversation").append(typingBubble());
+  scrollToEnd();
+  try {
+    const body = DEMO ? await demoAnswer(question) : await postChat();
+    turn.reply = typeof body.reply === "string" ? body.reply : "";
+    turn.blocks = Array.isArray(body.blocks) ? body.blocks : [];
+    turn.guard = body.guard || null;
+    messages.push({ role: "assistant", content: turn.reply });
+  } catch (err) {
+    messages.pop(); // keep the history consistent for the next question
+    turn.error = err.message || "Something went wrong. Please try again.";
+  } finally {
+    busy = false;
+    renderAll();
+    scrollToEnd(true);
+    updateSend();
+  }
+}
+
+async function postChat() {
+  let res;
+  try {
+    res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, context: currentContext() }) });
+  } catch (_) { throw new Error("The TrustRoom service cannot be reached right now. Please try again in a moment."); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `The answer could not be prepared (${res.status}).`);
+  return body;
+}
+
+// ---------------------------------------------------------------- 8. composer + push-to-talk
+const q = $("question");
+function autosize() { if (!q.value) { q.style.height = ""; return; } q.style.height = "auto"; q.style.height = Math.min(120, q.scrollHeight) + "px"; }
+function updateSend() { $("sendBtn").disabled = busy || !q.value.trim(); }
+q.addEventListener("input", () => { autosize(); updateSend(); });
+q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(q.value); } });
+$("ask").addEventListener("submit", (e) => { e.preventDefault(); ask(q.value); });
+$("closeBtn").addEventListener("click", () => send("close"));
+
+const mic = $("mic");
+const hint = (t) => { $("hint").textContent = t; };
+const DEFAULT_HINT = "Hold the microphone (or Space) to speak.";
+let rec = null, stream = null, chunks = [], holding = false, recStart = 0, transcribing = false;
+
+function pickMime() {
+  if (typeof MediaRecorder === "undefined") return null;
+  return ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/ogg", "audio/mp4"].find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+}
+
+async function startRec() {
+  if (holding || transcribing || busy) return;
+  holding = true;
+  const mime = pickMime();
+  if (mime === null || !navigator.mediaDevices?.getUserMedia) { holding = false; return hint("Voice input is not supported in this browser. Please type your question."); }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    holding = false;
+    return hint("Microphone not available. Allow microphone access, or type your question.");
+  }
+  if (!holding) { stopStream(); return; } // released before permission came back
+  chunks = [];
+  try { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
+  catch (_) { rec = new MediaRecorder(stream); }
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = onRecStop;
+  rec.start();
+  recStart = Date.now();
+  mic.classList.add("rec"); mic.setAttribute("aria-label", "Recording, release to send");
+  hint("Listening… release to send.");
+}
+
+function stopRec() {
+  if (!holding) return;
+  holding = false;
+  if (rec && rec.state !== "inactive") rec.stop(); else stopStream();
+}
+function stopStream() { stream?.getTracks().forEach((t) => t.stop()); stream = null; }
+
+async function onRecStop() {
+  mic.classList.remove("rec"); mic.setAttribute("aria-label", "Hold to talk");
+  stopStream();
+  const type = rec?.mimeType || "audio/webm";
+  rec = null;
+  if (Date.now() - recStart < 400 || !chunks.length) return hint("Hold the button a little longer while you speak.");
+  const blob = new Blob(chunks, { type });
+  const ext = type.includes("ogg") ? "ogg" : type.includes("mp4") ? "m4a" : "webm";
+  transcribing = true; mic.classList.add("busy"); hint("Transcribing…");
+  try {
+    if (DEMO) { await new Promise((r) => setTimeout(r, 400)); throw Object.assign(new Error(), { status: 501 }); }
+    const fd = new FormData();
+    fd.append("audio", blob, "question." + ext);
+    const res = await fetch("/api/transcribe", { method: "POST", body: fd });
+    if (!res.ok) throw Object.assign(new Error(), { status: res.status });
+    const body = await res.json();
+    const text = String(body.text || "").trim();
+    if (!text) { hint("I did not catch that. Please try again."); return; }
+    q.value = text; autosize(); hint(DEFAULT_HINT);
+    ask(text);
+  } catch (err) {
+    hint(err.status === 501 || err.status === 404 ? "Voice not available yet. Please type your question." : "Voice could not be processed. Please type your question.");
+  } finally {
+    transcribing = false; mic.classList.remove("busy");
+  }
+}
+
+mic.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; e.preventDefault(); try { mic.setPointerCapture(e.pointerId); } catch (_) {} startRec(); });
+mic.addEventListener("pointerup", stopRec);
+mic.addEventListener("pointercancel", stopRec);
+mic.addEventListener("contextmenu", (e) => e.preventDefault());
+mic.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); e.stopPropagation(); startRec(); } });
+mic.addEventListener("keyup", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); stopRec(); } });
+function typingTarget(t) { return t && (t.closest?.("input, textarea, select, button, [contenteditable]") || t.isContentEditable); }
+document.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !typingTarget(e.target)) { e.preventDefault(); startRec(); } });
+document.addEventListener("keyup", (e) => { if (e.code === "Space" && !typingTarget(e.target)) { e.preventDefault(); stopRec(); } });
+window.addEventListener("blur", stopRec);
+
+// ---------------------------------------------------------------- 9. toast
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+// ---------------------------------------------------------------- 10. demo mode (?demo=1): FAKE data only
+function fakeIds(prefix, n) { return Array.from({ length: n }, (_, i) => `BK-DEMO-${prefix}${String(i + 1).padStart(3, "0")}`); }
+function demoBlocks() {
+  const donut = [["Rent", 1850], ["Groceries", 642.35], ["Children", 410.8], ["Transport", 236.4], ["Health insurance", 389.9], ["Eating out", 158.6], ["Other", 301.25]]
+    .map(([label, value], i) => ({ label, value, booking_ids: fakeIds("D" + i + "-", 2 + (i * 3) % 7) }));
+  const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
+  const inc = [5820, 5820, 6130, 5820, 5820, 5820], sp = [5410.4, 6120.75, 5690.1, 5302.2, 5989.3, 4210.55];
+  const bar = [];
+  months.forEach((m, i) => {
+    bar.push({ label: m, series: "Income", value: inc[i], booking_ids: fakeIds(`I${i}-`, 2) });
+    bar.push({ label: m, series: "Spending", value: sp[i], booking_ids: fakeIds(`S${i}-`, 14) });
+    bar.push({ label: m, series: "Net", value: +(inc[i] - sp[i]).toFixed(2) });
+  });
+  const fc = []; let bal = 1240.5; let bal2 = 1240.5;
+  const start = new Date("2026-11-27T00:00:00Z");
+  let lowest = null, firstNeg = null;
+  for (let d = 0; d <= 28; d++) {
+    const date = new Date(start.getTime() + d * 864e5).toISOString().slice(0, 10);
+    if (d === 3) { bal -= 389.9; bal2 -= 389.9; }
+    if (d === 4) { bal -= 1850; bal2 -= 1850; }
+    if (d === 8) { bal += 650; bal2 += 650; }
+    if (d === 27) { bal += 5820; bal2 += 5820; }
+    bal2 -= 38;
+    fc.push({ label: date, value: +bal.toFixed(2), series: "planned" });
+    fc.push({ label: date, value: +bal2.toFixed(2), series: "with daily spending" });
+    if (!lowest || bal2 < lowest.value) lowest = { label: date, value: +bal2.toFixed(2) };
+    if (!firstNeg && bal2 < 0) firstNeg = { label: date, value: +bal2.toFixed(2) };
+  }
+  return [
+    { id: "demo-donut", kind: "chart", title: "Where your money went in October (DEMO)", pinnable: true, booking_ids: [],
+      spec: { type: "donut", title: "Spending by category", subtitle: "01.10.2026 – 31.10.2026 · fake sample data", currency: "CHF", data: donut } },
+    { id: "demo-bar", kind: "chart", title: "Income and spending, last 6 months (DEMO)", pinnable: true, booking_ids: [],
+      spec: { type: "bar", title: "Monthly", currency: "CHF", data: bar, footnote: "Fake sample data" } },
+    { id: "demo-forecast", kind: "forecast", title: "Balance until next salary (DEMO)", pinnable: false, booking_ids: fakeIds("F", 6),
+      spec: { type: "line", title: "Forecast", currency: "CHF", data: fc, lowest, first_negative: firstNeg } },
+    { id: "demo-table", kind: "table", title: "Upcoming fixed payments (DEMO)", pinnable: true, booking_ids: [],
+      spec: { type: "table", currency: "CHF", columns: [{ key: "due_date", label: "Due", format: "date" }, { key: "payee", label: "Payee" }, { key: "amount", label: "Amount", format: "currency" }],
+        rows: [
+          { due_date: "2026-11-30", payee: "Example Health Insurance", amount: 389.9, _booking_ids: fakeIds("T1-", 3) },
+          { due_date: "2026-12-01", payee: "Example Housing Ltd", amount: 1850, _booking_ids: fakeIds("T2-", 3) },
+          { due_date: "2026-12-05", payee: "Example Mobile", amount: 49.9, _booking_ids: fakeIds("T3-", 3) },
+        ], footer: { payee: "Total", amount: 2289.8 } } },
+    { id: "demo-kpi", kind: "kpi", title: "Saved in the last 6 months (DEMO)", pinnable: true, booking_ids: fakeIds("K", 12),
+      spec: { type: "kpi", value: 2177.6, currency: "CHF", delta: 412.3, delta_label: "vs. previous 6 months" } },
+    { id: "demo-proposal", kind: "proposal", title: "Suggested transfer (DEMO)", pinnable: false, booking_ids: [],
+      spec: { text: "Move CHF 300 from your savings account to your private account before 01.12.2026, so the rent can be paid without going below zero.", deep_link: "/payments/transfer?from=ACC-SAV&to=ACC-PRIV&amount=300&date=2026-11-30" } },
+  ];
+}
+async function demoAnswer() {
+  await new Promise((r) => setTimeout(r, 900));
+  return {
+    reply: "DEMO ANSWER (fake data). Your balance stays positive until the rent on 01.12, then drops to its lowest point before the next salary. Below: where the money went, the last 6 months, and a transfer you could review.",
+    blocks: demoBlocks(),
+    guard: { ok: false, blocked_numbers: [123.45] },
+  };
+}
+
+// ---------------------------------------------------------------- start
+if (DEMO) $("demoBanner").hidden = false;
+updateWhere();
+renderWelcome();
+applyLayout();
+if (DEMO) ask("Will my money last until the next salary?");
+</script>
+</body>
+</html>

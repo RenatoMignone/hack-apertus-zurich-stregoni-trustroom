@@ -187,7 +187,20 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                     "columns": [{"key": "date", "label": "Date"}, {"key": "label", "label": ""}, {"key": "amount", "label": "Amount", "format": "chf"},
                                                 {"key": "layer", "label": "Certainty"}],
                                     "rows": [{"date": p["date"], "label": p["label"], "amount": p["amount"], "layer": p["layer"]} for p in pts[:25]]}})
-        return r, blocks
+        # The model sees a short summary with a verdict computed in code, not 40 forecast points it could misread.
+        nxt_salary = next((p for p in pts if p["layer"] == "expected" and p["amount"] >= 1500), None)
+        if neg:
+            verdict = (f"WARNING: with average daily spending the balance of {r['account_name']} is expected to go below zero on {neg['date']} "
+                       f"(CHF {neg['balance_with_daily_spending']:.2f})" + (f", before the next salary expected around {nxt_salary['date']}." if nxt_salary and nxt_salary['date'] > neg['date'] else "."))
+        else:
+            verdict = f"The balance of {r['account_name']} stays above zero until {r['to']}; lowest expected CHF {low['balance_with_daily_spending']:.2f} on {low['date']}." if low else "No scheduled payments."
+        summary = {"account": r["account_name"], "balance_today": r["start_balance"], "verdict": verdict,
+                   "first_below_zero": {"date": neg["date"], "balance": neg["balance_with_daily_spending"]} if neg else None,
+                   "average_daily_spending_90d": r["daily_spending_average_90d"],
+                   "regular_income_not_arrived_this_month": [{k: m[k] for k in ("source", "usual_amount", "usually_by_day", "last_received")} for m in r["missing_income"]],
+                   "next_scheduled_payments": [{k: p[k] for k in ("date", "label", "amount")} for p in pts if p["layer"] == "certain"][:8],
+                   "note": "Income that has not arrived is NOT counted. Do not recommend moving money to savings when the balance goes below zero."}
+        return summary, blocks
     if name == "savings_goal_plan":
         r = A.savings_goal_plan(led, float(a["target_chf"]), int(a["months"]), a.get("name") or "Goal")
         pr = r["proposal"]
@@ -245,7 +258,8 @@ def system_prompt(led: Ledger, ctx: dict) -> str:
         "- Answer briefly, warmly and without judgement, in the language of the customer's last message. Customers on a tight budget get encouragement and concrete, small steps.\n"
         "- Allowed: budget and saving tips, liquidity warnings, pointing out duplicate or expensive subscriptions, moving idle cash to the customer's own savings account, explaining documents and tax-relevant items.\n"
         "- Not allowed: investment advice, recommending a provider or product by name, promoting loans or overdrafts, calculating or predicting taxes, executing payments (only proposals the customer confirms).\n"
-        "- If a tool shows a regular income has not arrived (missing_income), say so calmly and suggest contacting the payer."
+        "- If a tool result contains a 'verdict', your first sentence must state that verdict with exactly its date and amount. Never contradict it.\n"
+        "- If a regular income has not arrived this month, say so calmly and suggest contacting the payer. When the balance is expected to go below zero, never suggest moving money to savings; suggest small concrete steps instead."
     )
 
 
