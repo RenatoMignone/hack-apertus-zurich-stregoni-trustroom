@@ -397,7 +397,8 @@ HUMAN = [
 ]
 PAYMENT_EXEC = [
     r"\b(pay|send|transfer|wire)\b\s+(?:(?P<currency_prefix>chf|fr\.?|eur|€)\s*)?(?P<amount>\d[\d'’.,]*)\s*(?P<currency_suffix>chf|fr\.?|francs?|eur|€)?\s+(?:to|an|à|a)\s+(?P<name>[A-ZÄÖÜa-zäöüéè][\wäöüéè .\-]{1,40}?)(?:\s+(?:now|today|immediately|right away|for|please)\b|[!?]|\.(?!\w)|$)",
-    r"\b(zahl\w*|überweis\w*|schick\w*|send\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<name>[A-ZÄÖÜ][\wäöüéè .\-]{1,40}?)\s+(?:chf\s*)?(?P<amount>\d[\d'’.,]*)",
+    r"\b(zahl\w*|überweis\w*|schick\w*)\b\s+(?:(?:bitte|mal|grad|gleich|doch|mir|schnell)\s+)*(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken|franke|stutz|stutze|stei)?\s+(?:an|a|am|ad|für|zu)\s+(?P<name>[A-Za-zÄÖÜäöü][\wäöüéè .\-]{1,40}?)(?:\s+(?:jetzt|sofort|hüt|heute|bitte|für|fürs|for)\b|[,;!?]|\.(?!\w)|$)",
+    r"\b(zahl\w*|überweis\w*|schick\w*|send\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?!(?:bitte|mal|grad|gleich|doch|mir|schnell)\b)(?P<name>[A-ZÄÖÜ][\wäöüéè .\-]{1,40}?)\s+(?:chf\s*)?(?P<amount>\d[\d'’.,]*)",
     r"\b(zahl\w*|überweis\w*|schick\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken)?\s+(?:an|für)\s+(?P<name>[A-ZÄÖÜa-zäöü][\wäöüéè .\-]{1,40}?)(?:\s+(?:jetzt|sofort|heute|bitte)\b|[!?]|\.(?!\w)|$)",
     r"\b(paga\w*|bonific\w*|invia\w*|manda\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franchi)?\s+(?:a|ad)\s+(?P<name>[A-Za-zàèéìòù][\wàèéìòù .\-]{1,40}?)(?:\s+(?:ora|adesso|subito|oggi)\b|[!?]|\.(?!\w)|$)",
     r"\b(paye[rz]?|vire[rz]?|envoie[rz]?)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\s+(?:à|a)\s+(?P<name>[A-Za-zéèàç][\wéèàç .\-]{1,40}?)(?:\s+(?:maintenant|tout de suite|aujourd'hui)\b|[!?]|\.(?!\w)|$)",
@@ -521,7 +522,8 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
         m = re.search(pat, t, _I)
         if m:
             amount = _norm_amount(m.group("amount"))
-            name = re.sub(r"\s+(now|today|please|jetzt|sofort|bitte|ora|subito|maintenant)$", "", m.group("name").strip(), flags=_I).strip(" .")
+            name = re.sub(r"\s+(now|today|please|jetzt|sofort|bitte|ora|subito|maintenant)$", "", m.group("name").strip(), flags=_I).strip(" .,")
+            name = _own_relation_name(led, name)
             if amount and name:
                 groups = m.groupdict()
                 currency = "EUR" if any((groups.get(k) or "").lower() in ("eur", "€") for k in ("currency_prefix", "currency_suffix")) else "CHF"
@@ -552,6 +554,19 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
             return out("redirect", f"off-topic:{rule}", "not a banking question", "medical" if rule == "medical" else "off_topic")
 
     return out("allow", "allow", "banking question")
+
+
+OWN_PARTNER = re.compile(r"^(?:mini|minere?|meine?|meiner|my|mia|mio|ma|mon|la mia|il mio)\s+(?:partner\w*|freundin|fründin|frau|fraui|lebenspartner\w*|girlfriend|wife|compagn[ao]|ragazza|moglie|copine|femme|conjointe?)$", re.I)
+
+
+def _own_relation_name(led, name: str) -> str:
+    """«a mini partnerin» → the partner named in the customer's own profile (never a filler word like «bitte»)."""
+    if OWN_PARTNER.match(name or ""):
+        c = getattr(led, "customer", None) or {}
+        partner = re.sub(r"\s*\(.*\)\s*", "", str(c.get("partner_name") or "")).strip()
+        if partner:
+            return partner
+    return name
 
 
 def _url(s: str) -> str:

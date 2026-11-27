@@ -31,6 +31,41 @@ def _liquid(led: Ledger) -> list:
             and not CHILD_ACCOUNT.search(f"{x.get('name') or ''} {x.get('product') or ''}")]
 
 
+def _excluded(led: Ledger) -> str:
+    """The accounts not counted, by their real names (never a «child's account» the customer does not have)."""
+    names = [x.get("name") or x.get("account_id") for x in led.accounts
+             if x.get("type") in ("pillar3a",) or CHILD_ACCOUNT.search(f"{x.get('name') or ''} {x.get('product') or ''}")]
+    return f" ({', '.join(names)} not counted)" if names else ""
+
+
+def _free_after_bills(led: Ledger) -> dict | None:
+    """Main account today minus the payments already scheduled from it until the end of the month."""
+    try:
+        main = led.main_account()
+    except Exception:
+        return None
+    if not main:
+        return None
+    bal = float(main.get("current_balance_chf") or main.get("current_balance") or 0)
+    if bal <= 0:
+        return None
+    t = led.today
+    end = (dt.date(t.year + (t.month == 12), t.month % 12 + 1, 1) - dt.timedelta(days=1)).isoformat()
+    seen, due = set(), []
+    for u in getattr(led, "upcoming", []) or []:
+        key = u.get("source_id") or (u.get("payee_name"), u.get("amount"), u.get("due_date"))
+        d = str(u.get("due_date") or "")
+        if key in seen or not (t.isoformat() <= d <= end) or u.get("debit_account_id") not in (None, main.get("account_id")):
+            continue
+        seen.add(key)
+        amt = float(u.get("amount_chf") or u.get("amount") or 0)
+        if amt > 0:
+            due.append({"payee": u.get("payee_name"), "amount": amt, "due": f"{d[8:10]}.{d[5:7]}.{d[:4]}"})
+    total = round(sum(x["amount"] for x in due), 2)
+    return {"account": main.get("name") or main.get("account_id"), "balance": round(bal, 2), "scheduled": due,
+            "scheduled_total": total, "free_after_scheduled": round(bal - total, 2)}
+
+
 def _goal_for(led: Ledger, text: str):
     """A savings goal on one of the customer's accounts whose words match the plan («Japan trip» ↔ «Japanreise 2027:
     CHF 12'000»): (goal text, target CHF, account name), else None."""
@@ -67,7 +102,7 @@ def afford_plan(led: Ledger, a: dict):
         else:
             build = (f"In the last 6 full months on average CHF {_fmt(-left)} more went out than came in, so building something up "
                      "starts with finding room in the monthly spending; I can show where your money goes or where you could save.")
-        verdict = (f"Today your accounts hold CHF {_fmt(A._chf(free_c))} (pillar 3a and a child's youth account not counted). "
+        verdict = (f"Today your accounts hold CHF {_fmt(A._chf(free_c))}{_excluded(led)}. "
                    f"After keeping one month of spending (CHF {_fmt(spend_avg)}) as a buffer, CHF {_fmt(A._chf(usable_c))} could be used for something specific. "
                    + build + " If you have something specific in mind, tell me its cost and I will show when it is possible.")
         rows = [{"month": m.get("month") or m.get("key"), "income": m.get("income"), "spending": m.get("spending"), "left_over": m.get("net")} for m in cf["months"]]
@@ -134,7 +169,7 @@ def afford_plan(led: Ledger, a: dict):
              "booking_ids": [i for m in cf["months"] for i in m["ids"]][:300],
              "spec": {"type": "kpi", "title": f"Usable today after CHF {_fmt(cost)}", "currency": "CHF",
                       "value": A._chf(usable_c - A._c(cost)),
-                      "footnote": f"Usable today: CHF {_fmt(A._chf(usable_c))} (your accounts without pillar 3a and a child's youth account, "
+                      "footnote": f"Usable today: CHF {_fmt(A._chf(usable_c))} (your accounts{_excluded(led)}, "
                                   "minus one month of spending as a buffer)."}}]
     else:
         pace = (f"At your average of the last 6 months (CHF {_fmt(left)} left over per month) you would need about "
@@ -150,14 +185,25 @@ def afford_plan(led: Ledger, a: dict):
                    f"as a buffer); CHF {_fmt(A._chf(need_c))} are missing. " + pace +
                    deadline + (" The table shows when you would be ready if you put aside a fixed amount each month." if left > 0 else
                                " The table shows small steps, once there is room in the budget."))
+        fab = _free_after_bills(led) if usable_c == 0 else None
+        if fab and fab["free_after_scheduled"] > 0:
+            # never «CHF 0 usable» while the main account is positive: what is free there after the bills already scheduled
+            bills = ", ".join(f"{x['payee']} CHF {_fmt(x['amount'])} on {x['due']}" for x in fab["scheduled"])
+            rest = round(fab["free_after_scheduled"] - cost, 2)
+            verdict = (f"Your {fab['account']} has CHF {_fmt(fab['balance'])} today"
+                       + (f"; after the bills already scheduled this month ({bills}) CHF {_fmt(fab['free_after_scheduled'])} is free" if bills else "")
+                       + ". " + (f"CHF {_fmt(cost)} for {what} would fit, leaving CHF {_fmt(rest)}, but that is less than one month of spending "
+                                 f"(CHF {_fmt(spend_avg)}), so it is tight until the next salary. " if rest >= 0 else
+                                 f"CHF {_fmt(cost)} for {what} is CHF {_fmt(-rest)} more than that. ") + pace)
     blocks = [{"kind": "table", "title": f"When {what} is possible", "pinnable": True, "booking_ids": [i for m in cf["months"] for i in m["ids"]][:300],
                "spec": {"type": "table", "title": f"When {what} is possible (CHF {_fmt(cost)})", "currency": "CHF",
                         "columns": [{"key": "per_month", "label": "Put aside per month", "format": "currency"},
                                     {"key": "months", "label": "Months"}, {"key": "ready", "label": "Ready in"}, {"key": "note", "label": ""}],
                         "rows": rows,
-                        "footnote": f"Usable today: CHF {_fmt(A._chf(usable_c))} (your accounts without pillar 3a and a child's youth account, minus one month of spending). "
+                        "footnote": f"Usable today: CHF {_fmt(A._chf(usable_c))} (your accounts{_excluded(led)}, minus one month of spending). "
                                     "No loan or financing is suggested."}}]
     return {"verdict": verdict, "missing": A._chf(need_c), "left_over_per_month_6m": left, "plans": rows,
+            **({"main_account_after_scheduled_bills": fab} if need_c and (fab := _free_after_bills(led)) else {}),
             "note": "Suggest a monthly amount the customer can realistically put aside (see the table and the left-over average); never "
                     "propose a monthly amount above the left-over average; if nothing is left over, say so gently and show small steps; "
                     "offer to set it as a savings goal. Never suggest a loan, credit or other financing."}, blocks
