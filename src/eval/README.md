@@ -16,6 +16,7 @@ src/eval/
 ├── ground_truth.py      computes the correct answers from the seed CSVs   → ground_truth.json
 ├── ground_truth.json    the correct answers, with the booking IDs behind each number
 ├── questions.yaml       ALL end-to-end test cases (question → expected answer)
+├── questions_extra.yaml todo answers, paraphrases, unseen questions (run_eval.py --extra)
 ├── test_engine.py       pytest: our calculation tools vs. ground truth (no model)
 ├── run_eval.py          sends questions.yaml to TrustRoom, scores the answers → results/
 ├── results/             one JSON per run + latest.md (summary table); older runs in dated folders
@@ -40,12 +41,16 @@ $py = ".\src\trustroom\.venv\Scripts\python.exe"
 & $py src/eval/run_eval.py                                            # all cases end to end, once
 & $py src/eval/run_eval.py --persona lukas --runs 3                   # one persona, 3 runs each
 & $py src/eval/run_eval.py --id lukas_credit_card_oct                 # one case
-& $py src/eval/run_eval.py --group paraphrase --group unseen --runs 2  # generalisation only
+& $py src/eval/run_eval.py --extra                                    # + questions_extra.yaml
+& $py src/eval/run_eval.py --extra --group paraphrase --group unseen --runs 2  # generalisation only
 ```
 
 ## Groups: does it generalise?
 
-Every case has a `group` (default `base`). The run prints, and `latest.md` starts with, one line per group.
+`questions.yaml` is unchanged and is all a plain run loads (same cases, scorer and report as before).
+`--extra` also loads **`questions_extra.yaml`**: expected values for the 21 `todo` cases (ids `<id>_x`, group `base`,
+the definition used as a comment), the paraphrases and the unseen questions. Every case has a `group` (default `base`);
+with `--extra` or `--group` the run prints, and `latest.md` starts with, one line per group.
 
 | Group | Section | What it measures |
 |---|---|---|
@@ -54,7 +59,8 @@ Every case has a `group` (default `base`). The run prints, and `latest.md` start
 | `unseen` | G | real customer questions from testing that went wrong. Team members add new ones **without looking at the engine code** |
 
 A pass rate that is only high on `base` is overfitting to the reference questions, not a working assistant.
-The scorer understands German, Italian and French month names in dates and «ja/nein/sì/oui/non» for yes/no checks.
+With `--extra` the scorer also understands decimal commas (305,97), German/Italian/French month names in dates and
+Swiss German yes/no («jo», «nei», «nöd»).
 
 No `.venv` yet? Create it once with `python -m venv src/trustroom/.venv`, then run the install line.
 

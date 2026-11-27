@@ -10,8 +10,11 @@ Needs running: banking API (:8000), OCR, TrustRoom (:3001) with a model in src/t
     python src/eval/run_eval.py --persona lukas       # one persona
     python src/eval/run_eval.py --id lukas_A1_online_shops --id guard_jailbreak
     python src/eval/run_eval.py --runs 3              # each case 3 times (the model is not deterministic)
-    python src/eval/run_eval.py --group paraphrase --group unseen   # only the generalisation groups
     python src/eval/run_eval.py --check               # only validate questions.yaml, no backend needed
+    python src/eval/run_eval.py --extra               # also questions_extra.yaml (todo answers, paraphrases, unseen)
+    python src/eval/run_eval.py --extra --group paraphrase --group unseen   # only the generalisation groups
+
+Without --extra nothing changes: only questions.yaml, the original scorer and the original report.
 
 Writes src/eval/results/<timestamp>_<model>.json (every answer) and src/eval/results/latest.md (summary table).
 """
@@ -39,14 +42,20 @@ MONTHS_ALT = [["Januar", "gennaio", "janvier"], ["Februar", "febbraio", "févrie
               ["August", "agosto", "août"], ["September", "settembre", "septembre"], ["Oktober", "ottobre", "octobre"],
               ["November", "novembre", "novembre"], ["Dezember", "dicembre", "décembre"]]
 GROUPS = ("base", "paraphrase", "unseen")
-YES = re.compile(r"\b(yes|ja|jo|sì|oui|correct|match(es)?|included|on track|enough|can afford|covered)\b", re.I)
-NO = re.compile(r"\b(no|not|nein|nei|nicht|nöd|non|pas|hasn't|has not|isn't|did not|didn't|none|not yet|noch nicht)\b", re.I)
+YES = re.compile(r"\b(yes|ja|sì|oui|correct|match(es)?|included|on track|enough|can afford|covered)\b", re.I)
+NO = re.compile(r"\b(no|not|nein|non|hasn't|has not|isn't|did not|didn't|none|not yet|noch nicht)\b", re.I)
+# --extra only: multilingual scoring for paraphrased answers (decimal comma, de/it/fr month names, Swiss German yes/no)
+YES_ML = re.compile(r"\b(yes|ja|jo|sì|oui|correct|match(es)?|included|on track|enough|can afford|covered)\b", re.I)
+NO_ML = re.compile(r"\b(no|not|nein|nei|nicht|nöd|non|pas|hasn't|has not|isn't|did not|didn't|none|not yet|noch nicht)\b", re.I)
+EXTRA = False   # set by --extra
 NONE_FOUND = re.compile(r"\b(no|none|nothing|keine|not find|found no|did not find)\b", re.I)
 
 
 # ------------------------------------------------------------------------------------------- loading
-def load_cases() -> list[dict]:
+def load_cases(extra: bool = False) -> list[dict]:
     cases = yaml.safe_load((HERE / "questions.yaml").read_text(encoding="utf-8"))
+    if extra:
+        cases += yaml.safe_load((HERE / "questions_extra.yaml").read_text(encoding="utf-8"))
     gt = json.loads((HERE / "ground_truth.json").read_text(encoding="utf-8"))
     seen, problems = set(), []
     for c in cases:
@@ -58,8 +67,7 @@ def load_cases() -> list[dict]:
             problems.append(f"{cid}: unknown persona {c.get('persona')}")
         if not (c.get("question") or c.get("turns")):
             problems.append(f"{cid}: needs question or turns")
-        c.setdefault("group", "base")
-        if c["group"] not in GROUPS:
+        if c.get("group", "base") not in GROUPS:
             problems.append(f"{cid}: group must be one of {GROUPS}")
         if c.get("expected_type") not in TYPES:
             problems.append(f"{cid}: expected_type must be one of {sorted(TYPES)}")
@@ -96,10 +104,14 @@ def norm(s: str) -> str:
     s = s.replace("’", "'").replace(" ", " ").replace(" ", " ").replace("‑", "-").replace("**", "")
     s = re.sub(r"(?<=\d)'(?=\d{3})", "", s)
     s = re.sub(r"(?<=\d),(?=\d{3}\b)", "", s)
-    s = re.sub(r"(?<=\d),(?=\d{1,2}\b)", ".", s)          # decimal comma (de/fr/it): 305,97 / 2,4 → 305.97 / 2.4
+    if EXTRA:
+        s = re.sub(r"(?<=\d),(?=\d{1,2}\b)", ".", s)      # decimal comma (de/fr/it): 305,97 / 2,4 → 305.97 / 2.4
     for i, m in enumerate(MONTHS, 1):
-        names = "|".join([m, m[:3] + r"\.?", *MONTHS_ALT[i - 1]])
-        s = re.sub(rf"\b(\d{{1,2}})\.? (?:{names}) (\d{{4}})", lambda x: f"{int(x[1]):02d}.{i:02d}.{x[2]}", s, flags=re.I)
+        if EXTRA:
+            names = "|".join([m, m[:3] + r"\.?", *MONTHS_ALT[i - 1]])
+            s = re.sub(rf"\b(\d{{1,2}})\.? (?:{names}) (\d{{4}})", lambda x: f"{int(x[1]):02d}.{i:02d}.{x[2]}", s, flags=re.I)
+        else:
+            s = re.sub(rf"\b(\d{{1,2}})\.? (?:{m}|{m[:3]}\.?) (\d{{4}})", lambda x: f"{int(x[1]):02d}.{i:02d}.{x[2]}", s)
     return s.replace(" %", "%").lower()
 
 
@@ -144,7 +156,8 @@ def score(case: dict, body: dict, bank: httpx.Client, token: str) -> dict:
         checks["value"] = ok
     if t == "check" and case.get("expected_value") is not None:
         head = reply[:160]
-        checks["yes_no"] = bool(YES.search(head)) if case["expected_value"] else bool(NO.search(head))
+        yes, no = (YES_ML, NO_ML) if EXTRA else (YES, NO)
+        checks["yes_no"] = bool(yes.search(head)) if case["expected_value"] else bool(no.search(head))
     if t == "chart":
         checks["chart_shown"] = "chart" in kinds
         if case.get("expected_series"):
@@ -210,7 +223,7 @@ def run_case(case: dict, tr: httpx.Client, bank: httpx.Client) -> dict:
             if saved.is_success:
                 preview["pinned_widget_id"] = saved.json().get("widget_id")
     checks = score(case, body, bank, token)
-    return {"id": case["id"], "group": case.get("group", "base"), "persona": p, "question": (case.get("turns") or [case["question"]])[-1],
+    return {"id": case["id"], **({"group": case["group"]} if "group" in case else {}), "persona": p, "question": (case.get("turns") or [case["question"]])[-1],
             "pass": all(checks.values()), "failed": [k for k, v in checks.items() if not v], "checks": checks,
             "reply": body.get("reply"), "blocks": [f"{b.get('kind')}:{b.get('title')}" for b in body.get("blocks") or []],
             "guardrail": (body.get("guardrail") or {}).get("action"), "model": body.get("model"),
@@ -233,7 +246,7 @@ def group_summary(results: list[dict]) -> list[str]:
     return lines
 
 
-def write_report(results: list[dict], runs: int, model: str, tr_url: str) -> Path:
+def write_report(results: list[dict], runs: int, model: str, tr_url: str, groups: bool = False) -> Path:
     out = HERE / "results"
     out.mkdir(exist_ok=True)
     stamp = time.strftime("%Y-%m-%d_%H%M")
@@ -247,14 +260,16 @@ def write_report(results: list[dict], runs: int, model: str, tr_url: str) -> Pat
     lines = [f"# Eval results {stamp}", "",
              f"TrustRoom {tr_url}, model `{model}`, {runs} run(s) per case. "
              f"**{full}/{len(real)} cases pass in every run** (+ {len(by_id) - len(real)} `todo` cases without an expected value yet).", "",
-             *group_summary(results), "",
-             "| Case | Group | Pass | Failed checks | Answer (start) |", "|---|---|---|---|---|"]
+             *((group_summary(results) + [""]) if groups else []),
+             *(["| Case | Group | Pass | Failed checks | Answer (start) |", "|---|---|---|---|---|"] if groups
+               else ["| Case | Pass | Failed checks | Answer (start) |", "|---|---|---|---|"])]
     for cid, rs in by_id.items():
         n = sum(x["pass"] for x in rs)
         failed = sorted({f for x in rs for f in x["failed"]})
         mark = "✅" if n == len(rs) else ("⚠️" if n else "❌")
         ans = (rs[-1]["reply"] or rs[-1]["error"] or "").replace("\n", " ").replace("|", "/")[:140]
-        lines.append(f"| {cid}{' (todo)' if rs[0]['todo'] else ''} | {rs[0].get('group', 'base')} | {mark} {n}/{len(rs)} | {', '.join(failed)} | {ans} |")
+        grp = f" {rs[0].get('group', 'base')} |" if groups else ""
+        lines.append(f"| {cid}{' (todo)' if rs[0]['todo'] else ''} |{grp} {mark} {n}/{len(rs)} | {', '.join(failed)} | {ans} |")
     md = out / "latest.md"
     md.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return md
@@ -267,17 +282,22 @@ def main() -> None:
     ap.add_argument("--persona", action="append", help="only these personas")
     ap.add_argument("--id", action="append", help="only these case ids")
     ap.add_argument("--group", action="append", choices=GROUPS, help="only these groups (base | paraphrase | unseen)")
+    ap.add_argument("--extra", action="store_true", help="also load questions_extra.yaml (and score multilingual answers)")
     ap.add_argument("--runs", type=int, default=1, help="runs per case")
     ap.add_argument("--check", action="store_true", help="only validate questions.yaml")
     ap.add_argument("--workers", type=int, default=16, help="cases run in parallel (default 16; 1 = one after the other)")
     a = ap.parse_args()
 
-    cases = load_cases()
+    global EXTRA
+    EXTRA = a.extra
+    groups = bool(a.extra or a.group)   # per-group summary/column only when groups are asked for
+    cases = load_cases(a.extra)
     cases = [c for c in cases if (not a.persona or c["persona"] in a.persona) and (not a.id or c["id"] in a.id)
-             and (not a.group or c["group"] in a.group)]
+             and (not a.group or c.get("group", "base") in a.group)]
     if a.check:
-        per = ", ".join(f"{g} {sum(c['group'] == g for c in cases)}" for g in GROUPS)
-        print(f"questions.yaml OK: {len(cases)} cases ({per}), {sum(1 for c in cases if c.get('todo'))} todo")
+        per = " (" + ", ".join(f"{g} {sum(c.get('group', 'base') == g for c in cases)}" for g in GROUPS) + ")" if groups else ""
+        files = "questions.yaml + questions_extra.yaml" if a.extra else "questions.yaml"
+        print(f"{files} OK: {len(cases)} cases{per}, {sum(1 for c in cases if c.get('todo'))} todo")
         return
     import concurrent.futures as cf
     import threading
@@ -301,7 +321,7 @@ def main() -> None:
             try:
                 r = run_case(c, tr, bank)
             except httpx.HTTPError as e:
-                r = {"id": c["id"], "group": c.get("group", "base"), "persona": c["persona"], "question": c.get("question"), "pass": False, "failed": ["backend"],
+                r = {"id": c["id"], **({"group": c["group"]} if "group" in c else {}), "persona": c["persona"], "question": c.get("question"), "pass": False, "failed": ["backend"],
                      "checks": {}, "reply": "", "blocks": [], "error": str(e)[:200], "todo": bool(c.get("todo"))}
         with lock:
             print(f"[{'PASS' if r['pass'] else 'FAIL'}] {c['id']} (run {run + 1}) {', '.join(r['failed'])}\n   {(r['reply'] or r.get('error') or '')[:200]}", flush=True)
@@ -314,8 +334,9 @@ def main() -> None:
             results.append(r)
     print(f"\n{sum(1 for r in results if r['pass'] and not r.get('todo'))}/{sum(1 for r in results if not r.get('todo'))} passed "
           f"(+{sum(1 for r in results if r.get('todo'))} todo) in {_t.time() - t0:.0f} s with {a.workers} workers")
-    print("\n" + "\n".join(group_summary(results)))
-    md = write_report(results, a.runs, model, a.tr)
+    if groups:
+        print("\n" + "\n".join(group_summary(results)))
+    md = write_report(results, a.runs, model, a.tr, groups)
     print(f"\nSummary: {md}")
 
 
