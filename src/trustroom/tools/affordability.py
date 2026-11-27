@@ -100,7 +100,21 @@ def spendable(led: Ledger, question: str = "") -> dict:
                    fixed_cost_items=fc.get("fixed_costs") or [], daily=daily,
                    left_after_fixed=fc.get("left_after_fixed_costs"), below_zero_around=fc.get("below_zero_around"),
                    not_counted_income=fc.get("income_not_arrived_this_month") or [])
-        out["main_before_salary"] = round(float(fc.get("left_after_fixed_costs") or 0) - daily * days, 2)
+        # transfers to the customer's OWN savings, 3a or depot are scheduled but voluntary: not bills (the money stays his)
+        own = {(a.get("name") or "").lower() for a in led.accounts} | {"depot", "wertschriften", "säule 3a", "vorsorgekonto"}
+        end = str(fc["next_salary_expected"])[:10]
+        voluntary = round(sum(float(u.get("amount_chf") or u.get("amount") or 0) for u in (led.upcoming or [])
+                              if led.today.isoformat() <= str(u.get("due_date")) < end
+                              and (u.get("type") in ("account_transfer", "securities_savings_plan", "own_transfer")
+                                   or any(o and o in (u.get("payee_name") or "").lower() for o in own))), 2)
+        if voluntary:
+            out["fixed_costs"] = round(float(out["fixed_costs"]) - voluntary, 2)
+            out["fixed_cost_items"] = [i for i in out["fixed_cost_items"] if not any(o and o in (i.get("payee") or "").lower() for o in own)]
+            out["left_after_fixed"] = round(float(fc.get("left_after_fixed_costs") or 0) + voluntary, 2)
+            out["own_transfers_not_counted"] = voluntary
+        out["main_before_salary"] = round(float(out.get("left_after_fixed") or 0) - daily * days, 2)
+        if out["main_before_salary"] > 0 and voluntary:
+            out["below_zero_around"] = None
     else:
         out["main_before_salary"] = out["main_balance"]
         out.update(below_zero_around=None, not_counted_income=[], fixed_costs=0.0, fixed_cost_items=[], daily=0.0, days=0)

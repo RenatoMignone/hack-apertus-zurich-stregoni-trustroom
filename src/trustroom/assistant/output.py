@@ -100,6 +100,10 @@ def scrub_tools(reply: str) -> str:
 def apply_answer_conventions(reply: str, question: str, lang: str, sources: list[str]) -> str:
     """Put the computed yes/no first and add the relevant tax or exchange-rate note."""
     reply = swiss_thousands(reply)
+    # raw tool fields echoed by the model («Affordable: false», «Usable savings: CHF 0.00») are not customer wording
+    reply = re.sub(r"(?im)^\s*[A-Z][a-z]+(?: [a-z]+)?:\s*(?:true|false|none|null)\s*$\n?", "", reply)
+    reply = re.sub(r"\s*\b[A-Z][a-z]+(?: [a-z]+)?:\s*(?:true|false)\b\.?", "", reply)
+    reply = re.sub(r"(?im)^\s*usable savings:\s*CHF\s*0\.00\s*$\n?", "", reply).strip()
     # internal tool names (left_until_next_salary, get_upcoming_payments …) never reach the customer
     reply = scrub_tools(reply)
     if YN_QUESTION.search(question or "") and reply.strip() and not YN_START.search(reply[:40]):
