@@ -6,6 +6,7 @@ import httpx
 from fastapi import HTTPException
 
 from trustroom.banking.ledger import Ledger, customer_for, ledger_for
+from trustroom.assistant.timing import stage
 from trustroom.persistence import store
 
 
@@ -27,7 +28,8 @@ async def authenticated_customer(token) -> dict:
 
 async def authorized_ledger(token: str, context: dict) -> Ledger:
     try:
-        led = await ledger_for(token, context.get("today"))
+        with stage("ledger"):
+            led = await ledger_for(token, context.get("today"))
     except ValueError as exc:
         raise HTTPException(400, "Invalid banking date.") from exc
     except httpx.HTTPError as exc:

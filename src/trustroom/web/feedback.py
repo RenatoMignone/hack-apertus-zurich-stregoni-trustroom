@@ -197,7 +197,7 @@ def log_answer(res: dict, started: float, now: float) -> None:
         res["message_id"] = mid
         res["response_seconds"] = round(now - started, 2)
         info = {"response_seconds": res["response_seconds"], "engine_seconds": res.get("seconds"),
-                "guardrail": res.get("guardrail"), "refine": res.get("refine")}
+                "guardrail": res.get("guardrail"), "refine": res.get("refine"), "timings": res.get("timings")}
         with _lock:
             _turns[mid] = info
             while len(_turns) > 2000:

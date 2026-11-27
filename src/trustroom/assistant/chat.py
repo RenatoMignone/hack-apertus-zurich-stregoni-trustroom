@@ -22,6 +22,8 @@ from trustroom.web import feedback
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
 from . import guardrails as G, periods
+from .timing import stage
+from .timing import begin as begin_timings
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
 from .output import apply_answer_conventions, checked_blocks, guard, output_allowed, swiss_thousands
 from .refinement import (
@@ -192,8 +194,12 @@ async def chat(req: ChatRequest) -> dict:
     response time measured here, from request start to reply; the response gets the answer's `message_id`
     so the «Good / Bad / Terribly bad answer» buttons can refer to it."""
     started = time.time()
+    timings = begin_timings()
     res = await chat_turn(req)
+    timings["total"] = round((time.time() - started) * 1000)
+    res["timings"] = timings
     feedback.log_answer(res, started, time.time())
+    print("timings " + json.dumps({"rule": (res.get("guardrail") or {}).get("rule"), **timings}), flush=True)
     return res
 
 
@@ -226,7 +232,8 @@ async def chat_turn(req: ChatRequest) -> dict:
               "reply_text": ask_txt or f"How much should go to {name}?", "blocks": []}
         G.log(d0)
         return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
-    decision = G.check(pending or raw, identity, semantic_scope=True)
+    with stage("guard"):
+        decision = G.check(pending or raw, identity, semantic_scope=True)
     G.log(decision)
     lang = decision["lang"]
     advice_part = None
@@ -262,7 +269,8 @@ async def chat_turn(req: ChatRequest) -> dict:
     if any(not (uploads.get(cid, doc_id, exact=True) or {}).get("text") for doc_id in att):
         return guardrail_answer(identity, cid, conv, scope_reply("document", lang), last_user, t0)
 
-    action, chosen, forced = await route_tools(last_user, prevs, is_refine, history, has_attachment=bool(att))
+    with stage("router"):
+        action, chosen, forced = await route_tools(last_user, prevs, is_refine, history, has_attachment=bool(att))
     if FAMILY_ACCOUNT.search(last_user) and not OWN_SAVINGS_FOR_CHILD.search(last_user) and not att:
         action = "private"   # «what is my daughter's account balance»: her own account, banking secrecy (not off-topic)
     elif action in ("private", "advisor", "off_topic", "clarify", "unverified") and not att and hinted_tools(last_user, strong_only=True):
@@ -323,7 +331,8 @@ async def chat_turn(req: ChatRequest) -> dict:
         pre = []
         for part in parts[:4]:
             try:
-                plan = await plan_part(part, led, req.context)
+                with stage("plan"):
+                    plan = await plan_part(part, led, req.context)
             except Exception:
                 plan = None
             if plan and plan not in pre and not tool_error(led, *plan):
@@ -412,7 +421,8 @@ async def chat_turn(req: ChatRequest) -> dict:
         try:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
             extra |= {"tools": tools} if tools else {}
-            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, temperature=0, max_tokens=700, **extra)
+            with stage(f"llm_round_{rnd}"):
+                resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, temperature=0, max_tokens=700, **extra)
         except OpenAIError as exc:
             print(f"LLM error round {rnd}: {type(exc).__name__}: {str(exc)[:900]!r}", flush=True)
             raise HTTPException(502, "The banking assistant model is unavailable.") from exc
@@ -461,8 +471,9 @@ async def chat_turn(req: ChatRequest) -> dict:
     if not reply.strip() and (blocks or document_result):
         # the model sometimes stops after the tool call: ask once more for the wording, without tools
         try:
-            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs + [{"role": "user", "content": "Please answer my question now, briefly, using the tool results above."}],
-                                                     temperature=0.2, max_tokens=500)
+            with stage("llm_retry"):
+                resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs + [{"role": "user", "content": "Please answer my question now, briefly, using the tool results above."}],
+                                                         temperature=0.2, max_tokens=500)
             reply = resp.choices[0].message.content or ""
         except OpenAIError:
             pass
@@ -565,7 +576,8 @@ async def chat_turn(req: ChatRequest) -> dict:
     if not reply.strip():
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
     text, bad = guard(reply, sources)
-    reviewed = await output_allowed(last_user, text, lang)
+    with stage("reviewer"):
+        reviewed = await output_allowed(last_user, text, lang)
     if not reviewed:
         # Use verdicts recorded at tool execution. Drafts, conversation text and raw OCR never supply fallback wording.
         fallback = " ".join(list(dict.fromkeys(bank_verdicts))[:2])
