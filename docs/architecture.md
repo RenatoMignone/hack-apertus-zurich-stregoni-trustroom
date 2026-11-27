@@ -1,6 +1,6 @@
 # TrustRoom architecture (team Stregoni)
 
-The demo uses a Docker Compose network for the frontend, TrustRoom backend, banking API, OCR and local speech-to-text. SQLite stays in the TrustRoom container's data mount. The backend calls the OpenAI-compatible Apertus endpoint for semantic scope, tool selection, wording and review. The default is CSCS Keera, which ti&m treats as inside the bank for this challenge. A self-hosted Apertus 8B with the team's adapter is optional. [Runtime overview](../README.md#architecture-and-stack) · [Technical report](../technical_report.md#2-architecture)
+The demo uses a Docker Compose network for the frontend, TrustRoom backend, banking API, OCR and local speech-to-text. SQLite stays in the TrustRoom container's data mount. The backend calls the OpenAI-compatible Apertus endpoint for semantic scope, tool selection, wording and review (Apertus v1.5 8B), and for categorising payees the keyword rules do not know (Apertus v1.5 70B, one cached call per new payee, 8B as fallback). No closed model is called. The default is CSCS Keera, which ti&m treats as inside the bank for this challenge. A self-hosted Apertus 8B with the team's adapter is optional. [Runtime overview](../README.md#architecture-and-stack) · [Technical report](../technical_report.md#2-architecture)
 
 ```mermaid
 flowchart LR
@@ -19,8 +19,8 @@ flowchart LR
     STT["whisper<br/>(local faster-whisper)"]
   end
 
-  subgraph Model["Apertus v1.5 8B endpoint (OpenAI-compatible)"]
-    CSCS["CSCS / Keera gateway<br/>apertus-v1-5-8b (default)"]
+  subgraph Model["Apertus endpoint (OpenAI-compatible)"]
+    CSCS["CSCS / Keera gateway<br/>apertus-v1-5-8b (default: router, answers, reviewer)<br/>apertus-v1-5-70b (payee categories, cached)"]
     OWN["vLLM 0.34 + LoRA<br/>apertus-8b-trustroom-2026-11-27 (option)"]
   end
 

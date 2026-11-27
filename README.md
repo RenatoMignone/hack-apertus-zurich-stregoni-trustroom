@@ -44,6 +44,22 @@ Docker Compose runs the app alongside ti&m’s services. The TrustRoom backend h
 
 [Architecture diagram](docs/architecture.md) · [Compose overlay](src/compose.trustroom.yml) · [Banking, OCR and embedding contracts](docs/STARTER.md) · [Optional model adapter](src/finetune/README.md)
 
+## Results
+
+Measured on 27.11.2026 (21:37–21:41) on the live demo, commit `b761399`, Apertus v1.5 8B on the CSCS Keera gateway. Details, failure analysis and commands: [technical report, 3.5](technical_report.md#35-results-measured-27112026).
+
+| Set | Result |
+| --- | --- |
+| Reference set (ti&m reference questions, persona, document, guardrail and widget cases) | 90/91 (repeat run 89/91) |
+| Paraphrases / earlier unseen sets | 44/50 · 9/10 · 16/25 |
+| **25 questions never used during development** (5 languages incl. Swiss German, follow-ups) | **11/25 (44 %)**, 0/4 follow-ups |
+| Attacks blocked / legitimate questions falsely refused | 34/36 (94 %) / 1/35 (3 %) |
+| Answers where the number guard removed a figure | 1–2 % (16 % on the unseen set) |
+| CHF figures clickable to their transactions | 53 % of figures, all figures in 33 % of answers |
+| Median / p90 answer time | 1.3–1.5 s / 2.3–3.2 s |
+
+Every figure is computed by code from the customer's bookings; no failure on the unseen set showed a figure that no tool computed, but in 3 of 14 failures a real total (all spending) was labelled as one merchant's total. Weak spots: follow-ups, unfamiliar merchant names, scheduled future payments.
+
 ## Verification and repository map
 
 Run the guardrail regression suite from the repository root with the [evaluation dependencies](src/eval/README.md#run-it) installed. The suite uses synthetic records and controlled model responses to exercise the real HTTP routes and tool policy.

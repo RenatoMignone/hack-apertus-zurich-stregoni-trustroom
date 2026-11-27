@@ -545,6 +545,40 @@ def unseen2():
     }
 
 
+def unseen3():
+    """Expected values for questions_unseen3.yaml (written 27.11.2026, never used during development). New keys only."""
+    y, o, s, su = ("2026-01-01", "2026-11-27"), ("2026-10-01", "2026-10-31"), ("2026-09-01", "2026-09-30"), ("2026-06-01", "2026-08-31")
+
+    def bal(persona, acc):
+        a = pd.read_csv(ROOT / PERSONAS[persona] / "accounts.csv")
+        return {"value": r2(a[a.account_id == acc].current_balance.iloc[0]), "account": acc}
+
+    def due(persona, payee, desc):
+        u = pd.read_csv(ROOT / PERSONAS[persona] / "upcoming_payments.csv")
+        hit = u[u.payee_name.str.contains(payee, regex=False) & u.description.str.contains(desc, regex=False)]
+        return {"value": r2(hit.amount.iloc[0]), "due": hit.due_date.iloc[0], "source_id": hit.source_id.iloc[0]}
+
+    def loan_interest(persona, start, end):
+        return _type_total(persona, "loan_interest", start, end)
+
+    return {
+        "lukas": {"coop_sep": merchant_total("lukas", "Coop", *s), "sbb_oct": merchant_total("lukas", "SBB", *o),
+                  "zalando_summer": merchant_total("lukas", "Zalando", *su), "reserves_balance": bal("lukas", "ACC-RES"),
+                  "cash_oct": _type_total("lukas", "atm", *o), "salt_2026": merchant_total("lukas", "Salt Mobile", *y),
+                  "rent_dec": due("lukas", "Wohnbau Sihlfeld", "Miete Dezember 2026")},
+        "jana": {"kairo_2026": merchant_total("jana", "Café Kairo", *y), "lidl_oct": merchant_total("jana", "Lidl", *o),
+                 "vinted_2026": merchant_total("jana", "Vinted", *y), "kpt_jan27": due("jana", "KPT", "Januar 2027"),
+                 "migros_oct": merchant_total("jana", "Migros", *o), "savings_balance": bal("jana", "ACC-SAV")},
+        "daniela": {"hort_oct": merchant_total("daniela", "Betreuung Schule", *o), "denner_sep": merchant_total("daniela", "Denner", *s),
+                    "cash_sep": _type_total("daniela", "atm", *s), "dentist_due": due("daniela", "Zahnarzt", "Mahnung"),
+                    "lina_balance": bal("daniela", "ACC-KID"), "assura_2026": merchant_total("daniela", "Assura", *y)},
+        "marco": {"migros_sep": merchant_total("marco", "Migros", *s), "baker_oct": merchant_total("marco", "Bäckerei Steiner", *o),
+                  "mortgage_interest_2026": loan_interest("marco", *y), "leasing_next": due("marco", "Seeblick", "Rate 30/48"),
+                  "music_school_2026": merchant_total("marco", "Musikschule", *y),
+                  "house_savings_in_2026": _into_account("marco", "ACC-HOUSE", *y)},
+    }
+
+
 def build():
     out = {}
     for p in PERSONAS:
@@ -569,6 +603,8 @@ def build():
     out["marco"]["extra"].update(saron=marco_saron(), house_costs=marco_house_costs(), house_reserve=marco_house_reserve())
     for p, extra in unseen2().items():   # new keys only: nothing above changes
         out[p]["unseen2"] = extra
+    for p, extra in unseen3().items():   # new keys only (questions_unseen3.yaml)
+        out[p]["unseen3"] = extra
     return out
 
 
