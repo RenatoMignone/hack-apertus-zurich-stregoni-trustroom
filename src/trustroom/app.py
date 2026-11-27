@@ -481,7 +481,7 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     sources = [m.get("content", "") for m in req.messages if m.get("role") == "user"]
     blocks: list[dict] = []
     made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
-    reply = "Sorry, I needed too many steps for that question."
+    reply = ""  # if the model keeps calling tools until MAX_ROUNDS, the wording is asked for below without tools
     for _ in range(MAX_ROUNDS):
         try:
             resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, tools=tools, temperature=0.2, max_tokens=700)
