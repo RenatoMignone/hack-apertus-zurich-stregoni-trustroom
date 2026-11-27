@@ -1,0 +1,133 @@
+[
+ {
+  "user": "lukas",
+  "q": "How much did I spend at online shops last month?",
+  "s": 2.4,
+  "reply": "From 01.10.2026 to 31.10.2026 you spent CHF 962.44 at online shops across 8 purchases. The largest amounts were from Zalando (CHF 305.97) and Interdiscount (CHF 181.48). You also received CHF 59.00 in refunds/returns.",
+  "blocks": [
+   "table:Online shops 01.10.2026 to 31.10.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 2.1,
+  "reply": "Your rent was paid for each of the last three months: CHF 2'800.00 on 28.08.2026, CHF 2'800.00 on 28.09.2026, and CHF 2'800.00 on 28.10.2026. The December rent of CHF 2'800.00 is scheduled for 27.11.2026.",
+  "blocks": [
+   "table:Rent payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 2.2,
+  "reply": "Your spending over the last six months (May 2026 to October 2026) totalled CHF 68'946.76, with an average of CHF 11'491.12 per month. September was the highest month at CHF 17'305.41, while August was the lowest at CHF 7'115.71. So far this November, you have spent CHF 7'267.67.",
+  "blocks": [
+   "chart:Monthly spending"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Create a widget listing payments due in the next 30 days.",
+  "s": 2.7,
+  "reply": "Your upcoming payments for the next 30 days (until 27 December 2026) total CHF 8'302.59 across 10 bills. The largest single payment is CHF 3'301.74 to Visa Gold on 21 December, followed by CHF 2'800.00 to Wohnbau Sihlfeld AG on 27 November. Your current balance of CHF 9'716.33 comfortably covers these obligations, leaving CHF 1'413.74 for groceries and daily expenses after payment.",
+  "blocks": [
+   "table:Bills due until 27.12.2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "What do I spend on going out compared to last year?",
+  "s": 3.1,
+  "reply": "Based on your spending from 1 January to 27 November, you spent CHF 10'609.98 on going out in 2026, which is CHF 40.86 less than the CHF 10'650.84 you spent in 2025, representing a 0.4% decrease. Your TWINT shares with friends decreased from CHF 1'948.50 in 2025 to CHF 1'734.50 this year. The top venues for your outings this year were Rosso (CHF 1'143.63), Bar Rossi (CHF 1'043.09), and TWINT shares with friends (CHF 1'734.50).",
+  "blocks": [
+   "chart:Going out 2025 vs 2026",
+   "table:Where you go out"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Which of my subscriptions got more expensive?",
+  "s": 2.8,
+  "reply": "Based on your account activity, seven of your subscriptions have increased in price since December 2023. The largest monthly increase is from Fitnesspark Zürich Stadelhofen, which rose from CHF 99.00 to CHF 119.00. Other notable increases include Swisscom (CHF 85.00 → CHF 94.00), Netflix (CHF 17.90 → CHF 21.90), and SBB Halbtax (CHF 185.00 → CHF 190.00). Together, these changes add approximately CHF 38.91 per month to your expenses. No subscriptions have decreased in price, and four remain unchanged.",
+  "blocks": [
+   "table:Price increases of recurring payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "When is my car insurance due, and how much was it last year?",
+  "s": 2.3,
+  "reply": "Your car insurance with AXA Versicherungen AG (Motorfahrzeug) is due annually in February. The last payment in 2025 was CHF 1'168.90 on 17.02.2025, and the most recent payment in 2026 was CHF 1'184.30 on 16.02.2026. The next bill is expected around 16.02.2027, but it has not yet been scheduled in your e-banking.",
+  "blocks": [
+   "table:AXA Versicherungen AG (Motorfahrzeug)"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Will my reserves account cover next year's annual bills?",
+  "s": 2.1,
+  "reply": "Your reserves account currently holds CHF 6'779.02, which comfortably covers the expected annual bills of CHF 4'230.55 for next year. With your monthly standing order of CHF 600.00, the account balance never drops below CHF 6'369.92 during the next 12 months. The lowest balance is expected on 2027-02-16 at CHF 6'369.92. All bills are listed and their amounts are clearly stated.",
+  "blocks": [
+   "table:Annual bills from Sparkonto Rücklagen"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "How much did our holiday in Italy cost in total?",
+  "s": 2.7,
+  "reply": "Your holiday in Italy from 18 July to 1 August 2026 cost a total of CHF 4'653.98. Of this amount, CHF 2'436.64 was spent on the ground (37 card payments and cash withdrawals), while CHF 2'217.34 was booked in advance (easyJet CHF 512.60, Airbnb CHF 1'326.78, Masseria Ulivo S.r.l. CHF 377.96). Sara Keller repaid you CHF 1'326.30 for flights and accommodation, leaving your own share at CHF 3'327.68.",
+  "blocks": [
+   "table:Trip to Italy 2026"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Am I on track for my Japan trip?",
+  "s": 2.0,
+  "reply": "Yes, you are on track for your Japan trip. Your savings account for the trip already holds CHF 37'566.29, which is 313 % of your CHF 12'000.00 goal. Your monthly standing order of CHF 500.00 continues to build your savings. Note that this account is also designated for long-term wealth building, so the trip would use 32 % of it.",
+  "blocks": [
+   "kpi:Japanreise 2027"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ }
+]

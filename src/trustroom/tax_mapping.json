@@ -1,0 +1,321 @@
+{
+  "tax_year": {
+    "ZH": 2026,
+    "BE": 2025
+  },
+  "note": "Mapping only: which form/section/line each item belongs to, never tax amounts or outcomes. ZH: 2026 forms are published so far only in the 'unterjährig' (partial-year) edition (StA Form. 300 (2026)); its Ziffer numbering is identical to the 2025 regular forms except the new Ziffer 14.3 (3a buy-in) and the childcare cap. BE: no 2026 Wegleitung/forms published as of 27.11.2026, so tax year 2025 sources are used; BE line identifiers are the Formular/Ziffer numbers of the BE Wegleitung 2025 and the BE 'Abzüge 2025 auf einen Blick' table. BE is filed mainly online (TaxMe-Online via BE-Login with mandatory AGOV). Caps are included only where quoted verbatim from the cited official source. Federal direct tax uses the same cantonal forms (separate columns), so no separate federal entries are given.",
+  "generated": "2026-11-27",
+  "cantons": {
+    "ZH": [
+      {
+        "item_key": "commute_public_transport",
+        "form": "Berufsauslagen 2026 (StA Form. 360), transferred to Steuererklärung 2026 (StA Form. 300)",
+        "line": "Form 360, Ziffer 1.1 'Abonnementkosten für öffentliche Verkehrsmittel' (code 201 Person 1 / 221 Person 2) -> Form 360 Ziffer 6 total (code 220/240) -> Form 300 Ziffer 11.1 / 11.2 'Berufsauslagen bei unselbständiger Erwerbstätigkeit'",
+        "explanation_en": "Costs of a public-transport pass for the trip between home and workplace are claimed as a work-related expense on the Berufsauslagen sheet.",
+        "proof_required": "on request (the Berufsauslagen sheet must be enclosed; the ticket/abo receipt is evidence if the office asks)",
+        "sources": [
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/360%20Berufsauslagen%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/300%20STE%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-wegleitungen-uj/305%20Wegleitung%20ZH%202026%20UJ%20bf.pdf"
+        ],
+        "form_year": "2026",
+        "federal_direct_tax": "Same form: ZH Form 300 has separate columns for Staatssteuer and Bundessteuer (direct federal tax); no separate federal form.",
+        "caps_cited": "Fahrkosten capped 'max. CHF 5'200' (Staatssteuer) / 'max. CHF 3'300' (Bundessteuer), printed on Form 360 (2026 and 2025)."
+      },
+      {
+        "item_key": "childcare_third_party",
+        "form": "Steuererklärung 2026 (StA Form. 300)",
+        "line": "Ziffer 16.6 'Abzug für fremdbetreute Kinder (Jahrg. 2012–2026)' (code 376)",
+        "explanation_en": "Proven costs paid to third parties (e.g. daycare) for a child under 14 living in the same household, incurred because of the parent's work, education or incapacity to work, are deductible.",
+        "proof_required": "yes (Wegleitung: 'die nachgewiesenen Kosten')",
+        "sources": [
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/300%20STE%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-wegleitungen-uj/305%20Wegleitung%20ZH%202026%20UJ%20bf.pdf"
+        ],
+        "form_year": "2026",
+        "federal_direct_tax": "Same form: ZH Form 300 has separate columns for Staatssteuer and Bundessteuer (direct federal tax); no separate federal form.",
+        "caps_cited": "Form 300 (2026): 'max. 25'300 / 25'800' (Staatssteuer / Bundessteuer) per child; Wegleitung 2026: 'höchstens CHF 25'300 (Staatssteuer) bzw. CHF 25'800 (Bundessteuer) pro Kind'. 2025 form: 'max. 25'000 / 25'800'."
+      },
+      {
+        "item_key": "pillar_3a",
+        "form": "Steuererklärung 2026 (StA Form. 300)",
+        "line": "Ziffer 14.1 / 14.2 'Beiträge an anerkannte Formen der geb. Selbstvorsorge (3. Säule a)' (codes 260/261, effective amounts 262/263); NEW 2026: Ziffer 14.3 'Einkauf' (code 264; 276 Person 1 / 278 Person 2)",
+        "explanation_en": "Contributions actually paid into a recognised pillar 3a account/policy during the year are deducted, and the bank or insurer certificate must be attached.",
+        "proof_required": "yes (Wegleitung: 'Der Steuererklärung sind die Bescheinigungen der Versicherung oder Bankstiftung beizulegen')",
+        "sources": [
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/300%20STE%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-wegleitungen-uj/305%20Wegleitung%20ZH%202026%20UJ%20bf.pdf"
+        ],
+        "form_year": "2026",
+        "federal_direct_tax": "Same form: ZH Form 300 has separate columns for Staatssteuer and Bundessteuer (direct federal tax); no separate federal form.",
+        "caps_cited": "Wegleitung ZH 2026: with 2nd pillar 'höchstens CHF 7'258'; without 2nd pillar 'höchstens 20% des Erwerbseinkommens, maximal aber CHF 36'288'; 3a buy-in (Einkauf) 'in jedem Fall aber maximal CHF 7'258'."
+      },
+      {
+        "item_key": "medical_costs",
+        "form": "Aufstellung über Krankheits- und Unfallkosten (StA Form. 370), transferred to Steuererklärung 2026 (StA Form. 300)",
+        "line": "Form 370 (code 320 'Abzug') -> Form 300 Ziffer 22.1 'Krankheits- und Unfallkosten' (code 320)",
+        "explanation_en": "Medical, dental and accident costs paid by the taxpayer and not reimbursed by insurance are listed on the Form 370 sheet and deducted only above a statutory deductible of 5% of net income.",
+        "proof_required": "yes (Wegleitung: receipts sorted and enclosed together with the health insurer's statement and Form 370)",
+        "sources": [
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/jahrunabhaengig/est-formulare/370_krankheit_zh_2020_def.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/300%20STE%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-wegleitungen-uj/305%20Wegleitung%20ZH%202026%20UJ%20bf.pdf"
+        ],
+        "form_year": "2026 (Form 370 is a year-independent form, edition 2020)",
+        "federal_direct_tax": "Same form: ZH Form 300 has separate columns for Staatssteuer and Bundessteuer (direct federal tax); no separate federal form.",
+        "caps_cited": "Wegleitung ZH 2026: 'Selbstbehalt (5% von Ziffer 21 der Steuererklärung)' (threshold rule only, no amount)."
+      },
+      {
+        "item_key": "insurance_premiums",
+        "form": "Versicherungsprämien 2026 (StA Form. 365), transferred to Steuererklärung 2026 (StA Form. 300)",
+        "line": "Form 365 A: 1 Krankenversicherungsprämien (601), 2 Unfallversicherung (602), 3 Lebens-/Rentenversicherung (603), 4 Zinsen von Sparkapitalien (604), less Prämienverbilligung (605); C 'Abzug' (code 270) -> Form 300 Ziffer 15 'Versicherungsprämien, Zinsen von Sparkapitalien' (code 270)",
+        "explanation_en": "Health, accident and life insurance premiums paid plus interest earned on savings are summed and deducted up to a flat maximum that depends on marital status and children.",
+        "proof_required": "unverified (form must be filled in; premium statements typically only on request)",
+        "sources": [
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/365%20Versicherung%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/300%20STE%20ZH%202026.pdf"
+        ],
+        "form_year": "2026",
+        "federal_direct_tax": "Same form: ZH Form 300 has separate columns for Staatssteuer and Bundessteuer (direct federal tax); no separate federal form.",
+        "caps_cited": "Form 365 (2026) B: married with 2nd/3a contributions 5'800 (Staat) / 3'700 (Bund); married without 8'700 / 5'550; others with 2'900 / 1'800; others without 4'350 / 2'700; per child 1'300 / 700."
+      },
+      {
+        "item_key": "donations",
+        "form": "Steuererklärung 2026 (StA Form. 300) plus an Aufstellung (list) of donations",
+        "line": "Ziffer 22.2 'Gemeinnützige Zuwendungen' (code 324); party contributions separately under Ziffer 16.5 'Weitere Abzüge (z.B. Beiträge an politische Parteien)' (code 284)",
+        "explanation_en": "Voluntary donations to tax-exempt charitable or public-purpose institutions are deductible once they reach a minimum total in the year and up to a percentage of net income.",
+        "proof_required": "yes (Wegleitung: an Aufstellung of donations must be enclosed; receipts as evidence)",
+        "sources": [
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/300%20STE%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-wegleitungen-uj/305%20Wegleitung%20ZH%202026%20UJ%20bf.pdf"
+        ],
+        "form_year": "2026",
+        "federal_direct_tax": "Same form: ZH Form 300 has separate columns for Staatssteuer and Bundessteuer (direct federal tax); no separate federal form.",
+        "caps_cited": "Wegleitung ZH 2026: deductible if they 'in der Steuerperiode CHF 100 erreichen' and 'insgesamt 20% des Nettoeinkommens (Ziffer 21)' not exceeded."
+      },
+      {
+        "item_key": "debt_interest",
+        "form": "Schuldenverzeichnis (StA Form. 355) and Liegenschaftenverzeichnis (StA Form. 350), transferred to Steuererklärung 2026 (StA Form. 300)",
+        "line": "Form 355 totals: 'Total Privatschulden / private Schuldzinsen' (codes 3200/3201) -> Form 300 Ziffer 12 'Schuldzinsen' (code 250) and Ziffer 34 'Schulden' (code 470); property: Form 350 -> Form 300 Ziffer 6 'Nettoertrag aus Liegenschaften' (code 188) and Ziffer 31.1 (code 421). Eigenmietwert is declared in the Liegenschaftenverzeichnis (mention only, never computed here).",
+        "explanation_en": "Interest on private debts such as mortgages is listed per creditor in the debt schedule and deducted within a statutory ceiling, while owned property and its imputed rental value (Eigenmietwert) go on the property schedule.",
+        "proof_required": "yes (Wegleitung: the debt schedule/Aufstellung must be enclosed; bank interest statement as evidence)",
+        "sources": [
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/jahrunabhaengig/est-formulare/355_schulden_zh_2020_def.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/jahrunabhaengig/est-formulare/350%20Liegensch%20ZH%202025%20HA%20DEF.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/300%20STE%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-wegleitungen-uj/305%20Wegleitung%20ZH%202026%20UJ%20bf.pdf"
+        ],
+        "form_year": "2026 (Forms 355/350 are year-independent)",
+        "federal_direct_tax": "Same form: ZH Form 300 has separate columns for Staatssteuer and Bundessteuer (direct federal tax); no separate federal form.",
+        "caps_cited": "Wegleitung ZH 2026: deductible up to 'Bruttoertrag aus beweglichem und unbeweglichem Privatvermögen (inkl. Eigenmietwert) und weiterer CHF 50'000'. Amortisation and leasing rates are not deductible.",
+        "notes": "2026: new property valuation per 1.1.2026 (Weisung 2026, ZStB 21.1) must be filed with the 2026 return; a Härtefalleinschlag on Eigenmietwert was pending at print time (Wegleitung 2026)."
+      },
+      {
+        "item_key": "child_support_received",
+        "form": "Steuererklärung 2026 (StA Form. 300)",
+        "line": "Ziffer 5.2 'Unterhaltsbeiträge für minderjährige Kinder (bis zum Monat der Volljährigkeit)' (code 161); name/address of payer to be given",
+        "explanation_en": "Child support received for a minor child is taxable income of the receiving parent up to and including the month the child turns 18.",
+        "proof_required": "unverified (payer name/address required on the form; payment evidence on request)",
+        "sources": [
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/300%20STE%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-wegleitungen-uj/305%20Wegleitung%20ZH%202026%20UJ%20bf.pdf"
+        ],
+        "form_year": "2026",
+        "federal_direct_tax": "Same form: ZH Form 300 has separate columns for Staatssteuer and Bundessteuer (direct federal tax); no separate federal form."
+      },
+      {
+        "item_key": "child_support_paid",
+        "form": "Steuererklärung 2026 (StA Form. 300)",
+        "line": "Ziffer 13.2 'Unterhaltsbeiträge für minderjährige Kinder (bis zum Monat der Volljährigkeit)' (code 255)",
+        "explanation_en": "Child support paid for a minor child is deductible by the paying parent up to the month the child turns 18, after which the child deduction applies instead.",
+        "proof_required": "unverified (payment proof typically requested)",
+        "sources": [
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/300%20STE%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-wegleitungen-uj/305%20Wegleitung%20ZH%202026%20UJ%20bf.pdf"
+        ],
+        "form_year": "2026",
+        "federal_direct_tax": "Same form: ZH Form 300 has separate columns for Staatssteuer and Bundessteuer (direct federal tax); no separate federal form."
+      },
+      {
+        "item_key": "further_education",
+        "form": "Berufsorientierte Aus- und Weiterbildungskosten (StA Form. 367), transferred to Steuererklärung 2026 (StA Form. 300)",
+        "line": "Form 367 'Zulässiger Abzug' (codes 2920/2921) -> Form 300 Ziffer 16.2 'Berufsorientierte Aus- und Weiterbildungskosten' (code 292)",
+        "explanation_en": "Self-paid, job-oriented education and training costs, net of employer or other contributions, are deductible up to an annual maximum.",
+        "proof_required": "yes (Wegleitung: Form 367 must be enclosed; invoices as evidence)",
+        "sources": [
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/367%20Aus-%20und%20Weiterbildung%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-formulare-uj/300%20STE%20ZH%202026.pdf",
+          "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-wegleitungen-uj/305%20Wegleitung%20ZH%202026%20UJ%20bf.pdf"
+        ],
+        "form_year": "2026",
+        "federal_direct_tax": "Same form: ZH Form 300 has separate columns for Staatssteuer and Bundessteuer (direct federal tax); no separate federal form.",
+        "caps_cited": "Form 367 (2026): Staatssteuer 'max. je CHF 12'600', Bundessteuer 'max. je CHF 13'000' (2025 edition: 12'400 / 13'000)."
+      }
+    ],
+    "BE": [
+      {
+        "item_key": "commute_public_transport",
+        "form": "Steuererklärung natürliche Personen, Formular 6 'Berufskosten'",
+        "line": "Formular 6, Ziffer 6.1 'Fahrkosten' (Fahrkosten Öffentlicher Verkehr)",
+        "explanation_en": "Costs of public transport between home and work that the employee bore personally are deductible as work-related expenses.",
+        "proof_required": "on request (unverified)",
+        "sources": [
+          "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf",
+          "https://www.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/info_10minuten/info-np_januar2026_de.pdf"
+        ],
+        "form_year": "2025",
+        "federal_direct_tax": "Same form: the BE return covers Kantons-/Gemeindesteuern and direkte Bundessteuer together; the BE deduction table lists Kanton and Bund separately.",
+        "caps_cited": "BE Wegleitung 2025 / Info Januar 2026: Fahrkosten 'bei der direkten Bundessteuer auf CHF 3'300 und bei den Kantons- und Gemeindesteuern auf CHF 7'000 beschränkt'."
+      },
+      {
+        "item_key": "childcare_third_party",
+        "form": "Steuererklärung natürliche Personen, Formular 2 'Angaben zu Kindern'",
+        "line": "Formular 2, Ziffer 2.1 'Angaben zu Kindern' – Kinderdrittbetreuungskosten, with name and address of the caregiver",
+        "explanation_en": "Costs for third-party care (daycare, day school, childminder) of a child up to its 14th birthday, incurred because of the parent's work or education, are deductible, but only if the caregiver is named.",
+        "proof_required": "yes (Wegleitung: parents must have borne the costs 'und dies belegen können')",
+        "sources": [
+          "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf",
+          "https://www.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/info_10minuten/info-np_januar2026_de.pdf"
+        ],
+        "form_year": "2025",
+        "federal_direct_tax": "Same form: the BE return covers Kantons-/Gemeindesteuern and direkte Bundessteuer together; the BE deduction table lists Kanton and Bund separately.",
+        "caps_cited": "BE Wegleitung 2025: 'bei der direkten Bundessteuer auf CHF 25'800 und bei den Kantons- und Gemeindesteuern auf CHF 16'000 beschränkt', per child."
+      },
+      {
+        "item_key": "pillar_3a",
+        "form": "Steuererklärung natürliche Personen, Formular 1 (question 'Beiträge an die Säule 3a') and the deduction section 'Beiträge 2. Säule, Säule 3a sowie AHV/IV/EO-Beiträge von Nichterwerbstätigen'",
+        "line": "Deduction shown under Ziffer 1.1 'Säule 3a' (BE deduction table; footnote: Ziffern as shown in the Veranlagungsverfügung); exact paper-form line: unverified",
+        "explanation_en": "Periodic contributions to pillar 3a are deductible only if the bank or insurer certificate is submitted.",
+        "proof_required": "yes (Wegleitung: 'können nur berücksichtigt werden, wenn Sie die entsprechenden Bescheinigungen ... einreichen')",
+        "sources": [
+          "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf",
+          "https://www.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/info_10minuten/info-np_januar2026_de.pdf"
+        ],
+        "form_year": "2025",
+        "federal_direct_tax": "Same form: the BE return covers Kantons-/Gemeindesteuern and direkte Bundessteuer together; the BE deduction table lists Kanton and Bund separately.",
+        "caps_cited": "BE Info Januar 2026 / Wegleitung 2025: with 2nd pillar 'CHF 7'258'; without 'maximal 20% des Erwerbseinkommens', max 'CHF 36'288'."
+      },
+      {
+        "item_key": "medical_costs",
+        "form": "Steuererklärung natürliche Personen, Formular 5",
+        "line": "Formular 5, Ziffer 5.4 'Abzug für Krankheits- und Unfallkosten'",
+        "explanation_en": "Medical and accident costs invoiced in the year and borne personally (not by the insurer) are deductible only to the extent they exceed 5% of net income.",
+        "proof_required": "unverified (Wegleitung requires the costs to be self-borne; receipts expected on request)",
+        "sources": [
+          "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf",
+          "https://www.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/info_10minuten/info-np_januar2026_de.pdf"
+        ],
+        "form_year": "2025",
+        "federal_direct_tax": "Same form: the BE return covers Kantons-/Gemeindesteuern and direkte Bundessteuer together; the BE deduction table lists Kanton and Bund separately.",
+        "caps_cited": "BE Wegleitung 2025: 'nur abziehbar, soweit sie einen Selbstbehalt von 5 % Ihres Reineinkommens übersteigen' (threshold rule)."
+      },
+      {
+        "item_key": "insurance_premiums",
+        "form": "Steuererklärung natürliche Personen, Formular 4",
+        "line": "Formular 4, Ziffer 4.2 'Versicherungen und Zinsen auf Sparkapitalien' (savings interest taken over automatically from the securities/assets listing)",
+        "explanation_en": "Health, accident, disability and pillar 3b premiums (minus premium subsidies) plus savings interest are declared and automatically reduced to the allowed flat maximum.",
+        "proof_required": "unverified",
+        "sources": [
+          "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf",
+          "https://www.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/info_10minuten/info-np_januar2026_de.pdf"
+        ],
+        "form_year": "2025",
+        "federal_direct_tax": "Same form: the BE return covers Kantons-/Gemeindesteuern and direkte Bundessteuer together; the BE deduction table lists Kanton and Bund separately.",
+        "caps_cited": "BE Info Januar 2026, Ziffer 4.2: married with Pensionskasse/3a 4'900 (Kanton) / up to 3'700 (Bund); without up to 7'200 / 5'550; single with 2'450 / 1'800; without 3'600 / 2'700; per child 700 / 700."
+      },
+      {
+        "item_key": "donations",
+        "form": "Steuererklärung natürliche Personen, Formular 5 (party contributions: Formular 4)",
+        "line": "Formular 5, Ziffer 5.3 'Abzug für Vergabungen'; political party contributions: Formular 4, Ziffer 4.4 'Mitgliederbeiträge und Zuwendungen an politische Parteien'",
+        "explanation_en": "Voluntary donations to Swiss tax-exempt charitable or public institutions are deductible when they total at least the minimum in the year, each listed individually and backed by a receipt.",
+        "proof_required": "yes (Wegleitung: 'Jeder deklarierte Spendenbetrag muss mit einem Beleg nachgewiesen werden können')",
+        "sources": [
+          "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf",
+          "https://www.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/info_10minuten/info-np_januar2026_de.pdf"
+        ],
+        "form_year": "2025",
+        "federal_direct_tax": "Same form: the BE return covers Kantons-/Gemeindesteuern and direkte Bundessteuer together; the BE deduction table lists Kanton and Bund separately.",
+        "caps_cited": "BE Wegleitung 2025: at least 'CHF 100', limited 'auf 20 Prozent Ihres Reineinkommens'; parties: Kanton 'CHF 5'300 pro Person', Bund 'CHF 10'600'."
+      },
+      {
+        "item_key": "debt_interest",
+        "form": "Steuererklärung natürliche Personen, Formular 4 and Formular 7 'Grundstücke im Privatvermögen'",
+        "line": "Formular 4, Ziffer 4.3 'Schulden und Schuldzinsen'; property: Formular 7 (7.1 'Einkünfte' incl. Mietwert/Eigenmietwert – mention only, never computed; 7.2 'Grundstückkosten')",
+        "explanation_en": "Private debt interest such as mortgage interest that fell due in the year is declared with the debt balance at 31.12 and deducted within a statutory ceiling, while owner-occupied property and its imputed rental value are declared on the property form.",
+        "proof_required": "unverified (bank interest statement as evidence)",
+        "sources": [
+          "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf"
+        ],
+        "form_year": "2025",
+        "federal_direct_tax": "Same form: the BE return covers Kantons-/Gemeindesteuern and direkte Bundessteuer together; the BE deduction table lists Kanton and Bund separately.",
+        "caps_cited": "BE Wegleitung 2025: 'Schuldzinsen von maximal CHF 50'000 zuzüglich der Summe Ihrer ... steuerbaren Bruttovermögenserträge'; leasing interest not deductible."
+      },
+      {
+        "item_key": "child_support_received",
+        "form": "Steuererklärung natürliche Personen, Formular 2",
+        "line": "Formular 2, Ziffer 2.24 'Erhaltene Unterhaltsbeiträge / Alimente'",
+        "explanation_en": "Child support received for a minor child in one's custody is taxable income until the child's 18th birthday (for cohabiting parents only if based on an approved agreement).",
+        "proof_required": "unverified",
+        "sources": [
+          "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf"
+        ],
+        "form_year": "2025",
+        "federal_direct_tax": "Same form: the BE return covers Kantons-/Gemeindesteuern and direkte Bundessteuer together; the BE deduction table lists Kanton and Bund separately."
+      },
+      {
+        "item_key": "child_support_paid",
+        "form": "Steuererklärung natürliche Personen, Formular 5",
+        "line": "Formular 5, Ziffer 5.1 'Bezahlte Unterhaltsbeiträge inklusive Anteil für minderjährige Kinder (Alimente)'",
+        "explanation_en": "Child support paid to the other parent for a minor child is deductible until the child's 18th birthday.",
+        "proof_required": "unverified",
+        "sources": [
+          "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf"
+        ],
+        "form_year": "2025",
+        "federal_direct_tax": "Same form: the BE return covers Kantons-/Gemeindesteuern and direkte Bundessteuer together; the BE deduction table lists Kanton and Bund separately."
+      },
+      {
+        "item_key": "further_education",
+        "form": "Steuererklärung natürliche Personen, Formular 6 'Berufskosten'",
+        "line": "Formular 6, Ziffer 6.6 'Berufsorientierte Aus- und Weiterbildungskosten'",
+        "explanation_en": "Self-paid job-oriented education, training or retraining costs (net of employer, unemployment insurance or grants), invoiced in the tax year, are deductible up to an annual cap.",
+        "proof_required": "unverified",
+        "sources": [
+          "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf",
+          "https://www.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/info_10minuten/info-np_januar2026_de.pdf"
+        ],
+        "form_year": "2025",
+        "federal_direct_tax": "Same form: the BE return covers Kantons-/Gemeindesteuern and direkte Bundessteuer together; the BE deduction table lists Kanton and Bund separately.",
+        "caps_cited": "BE Wegleitung 2025: 'auf CHF 12'500 (Kantons- und Gemeindesteuern) bzw. CHF 13'000 (Direkte Bundessteuern) pro Kalenderjahr begrenzt'."
+      }
+    ]
+  },
+  "ech0196": {
+    "standard": "eCH-0196 E-Steuerauszug",
+    "current_version": "2.2.0",
+    "status": "Genehmigt (approved), published 2022-06-07; version 2.3.0 listed as in progress",
+    "sources_version": [
+      "https://www.ech.ch/de/ech/ech-0196"
+    ],
+    "ZH": {
+      "software": "ZHprivateTax (online tax return)",
+      "import_supported": true,
+      "how": "The eSteuerauszug carries a barcode at the end of the document containing all statement data; it can be imported into the online tax return so the Wertschriften- und Guthabenverzeichnis (StA Form. 340) need not be filled by hand.",
+      "barcode_scan_unverified": "Exact UI path (upload of PDF vs. scan) not confirmed from an official zh.ch page: unverified",
+      "sources": [
+        "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2026/est-wegleitungen-uj/305%20Wegleitung%20ZH%202026%20UJ%20bf.pdf",
+        "https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/steuern-finanzen/steuern/natuerlichepersonen/2025/est-wegleitungen/305_Wegleitung_ZH_2025_HA%20bf%20DEF.pdf",
+        "https://www.zh.ch/de/steuern-finanzen/steuern/steuern-natuerliche-personen/steuererklaerung-natuerliche-personen.html"
+      ]
+    },
+    "BE": {
+      "software": "TaxMe-Online in BE-Login (AGOV login mandatory for natural persons)",
+      "import_supported": true,
+      "how": "Only when filing via BE-Login: upload the bank's eSteuerauszug in PDF format and the data is imported automatically into the Wertschriftenverzeichnis (Formular 3); assets on the statement must not be entered again individually.",
+      "sources": [
+        "https://www.wegleitung.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/wegleitungen/2025/wl_natuerliche-personen_2025_de.pdf",
+        "https://www.sv.fin.be.ch/content/dam/sv_fin/dokumente/de/info_10minuten/info-np_januar2026_de.pdf"
+      ]
+    }
+  }
+}

@@ -1,0 +1,546 @@
+[
+ {
+  "user": "lukas",
+  "q": "How much did I spend at online shops last month?",
+  "s": 2.1,
+  "reply": "You spent a total of CHF 760.46 on online shopping between 1 October 2026 and 31 October 2026, across six separate transactions.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 2.4,
+  "reply": "Yes, you paid your rent on both 28 September 2026 (CHF 2'800.00) and 28 October 2026 (CHF 2'800.00). No rent payment was found for November 2026 in the last three months.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 5.0,
+  "reply": "The bar chart shows that “Wohnen & Nebenkosten” (Housing & utilities) was the largest expense at CHF 18'299.85 (24 % of total), followed by “Steuern & Gebühren” (Taxes & fees) at CHF 13'431.00 (17.6 %). “Other” expenses, which include items like leisure, insurance, and subscriptions, totalled CHF 16'684.90 (21.9 %). You can view the full breakdown by category directly in the chart. Let me know if you’d like help reviewing any specific line item or setting up a savings plan.",
+  "blocks": [
+   "chart:Spending 2026-05-01 – 2026-11-27",
+   "chart:Monthly spending by category"
+  ],
+  "guard": {
+   "ok": false,
+   "blocked_numbers": [
+    1202.0,
+    27202.0
+   ]
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Create a widget listing payments due in the next 30 days.",
+  "s": 3.0,
+  "reply": "Your widget titled \"Upcoming payments\" has been created successfully. It lists 10 payments due between today, 27 November 2026, and 27 December 2026, with a total amount of CHF 8'302.59. You can view the full table to see each payment's details and due date. Let me know if you need help reviewing any specific transaction.",
+  "blocks": [
+   "table:Upcoming payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "How much did I spend at online shops last month?",
+  "s": 1.7,
+  "reply": "You spent a total of CHF 615.75 on online shopping between 1 October 2026 and 31 October 2026, across six separate transactions.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 1.5,
+  "reply": "Yes, you paid your rent on 28 October 2026 for CHF 1'390.00 via a standing order to Immobilien Aareblick AG. No other rent payments were found for the last three months.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 2.6,
+  "reply": "Your monthly spending over the last six months shows a total of CHF 36'816.54 across seven categories. The largest share is for **Wohnen & Nebenkosten** at CHF 8'499.05 (23.1%), followed by **Lebensmittel** at CHF 6'889.45 (18.7%) and **Other** expenses at CHF 7'056.29 (19.2%). To better manage your budget, consider reviewing your **Other** category, which includes diverse items like mobility, subscriptions, and leisure. Would you like help identifying specific recurring costs or setting up a savings plan?",
+  "blocks": [
+   "chart:Spending 2026-05-01 – 2026-11-27"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Create a widget listing payments due in the next 30 days.",
+  "s": 2.2,
+  "reply": "Your widget titled \"Upcoming payments\" has been created successfully. It lists 6 payments due between today, 27 November 2026, and 27 December 2026, with a total amount of CHF 3'155.45. You can view the full table to see each payment's date and amount.",
+  "blocks": [
+   "table:Upcoming payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "How much did I spend at online shops last month?",
+  "s": 1.7,
+  "reply": "You spent a total of CHF 112.40 on online shopping between 1 October 2026 and 31 October 2026, across two separate transactions.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 1.8,
+  "reply": "Yes, you paid your rent on both 28 September 2026 (CHF 1'640.00) and 28 October 2026 (CHF 1'640.00). The next rent payment is scheduled for 28 November 2026.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 2.5,
+  "reply": "Your monthly spending over the last six months shows a total of CHF 29'247.58, with the largest portion going to **Wohnen & Nebenkosten** (CHF 10'024.78, 34.3%). **Lebensmittel** follows at CHF 8'686.12 (29.7%), while **Kinder & Familie** accounts for CHF 2'819.67 (9.6%). The remaining categories—**Versicherungen**, **Bargeld**, **Steuern & Gebühren**, and **Other**—make up the rest of your expenses.",
+  "blocks": [
+   "chart:Spending 2026-05-01 – 2026-11-27"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Create a widget listing payments due in the next 30 days.",
+  "s": 2.3,
+  "reply": "Your widget titled \"Upcoming payments\" has been created successfully. It lists 8 payments due between today, 27 November 2026, and 27 December 2026, with a total amount of CHF 2'950.20. You can view the detailed table anytime to stay on top of your upcoming obligations. Let me know if you need help managing any of these payments.",
+  "blocks": [
+   "table:Upcoming payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much did I spend at online shops last month?",
+  "s": 1.6,
+  "reply": "You spent a total of CHF 238.90 on online shopping last month, from 1 October 2026 to 31 October 2026. This amount covers all debit transactions categorized as “Shopping” within that period.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Did I pay my rent in each of the last 3 months?",
+  "s": 1.7,
+  "reply": "Based on the search results, no rent payments were found in your account for the period from 2026-09-01 to 2026-11-01. Therefore, it appears that you have not paid your rent in the last three months. Please check your payment method or contact your landlord to resolve this.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Show me my monthly spending over the last 6 months as a chart.",
+  "s": 2.8,
+  "reply": "Your monthly spending over the last six months shows a total of CHF 76'545.02, with the largest share going to **Wohnen & Nebenkosten** (CHF 21'464.40, 28 %). Next are **Kredite & Leasing** (CHF 11'504.20, 15 %) and **Lebensmittel** (CHF 11'405.73, 15 %). The **Other** category accounts for CHF 11'330.49 (15 %), covering items like shopping, mobility, and entertainment.",
+  "blocks": [
+   "chart:Spending 2026-05-01 – 2026-11-27"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Create a widget listing payments due in the next 30 days.",
+  "s": 2.5,
+  "reply": "Your widget titled \"Upcoming payments\" has been successfully created. It lists 9 payments due between today, 27 November 2026, and 27 December 2026, with a total amount of CHF 6'566.00. You can view the detailed table anytime to stay on top of your upcoming obligations. Let me know if you need further assistance with your finances.",
+  "blocks": [
+   "table:Upcoming payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "What do I spend on going out compared to last year?",
+  "s": 1.6,
+  "reply": "I can see that your spending for today, 2025-11-27, is currently zero CHF. There are no recorded expenses for this date. To compare your current spending with last year, I would need the data from November 2025 of the previous year. Could you please check your account history for that specific date?",
+  "blocks": [
+   "chart:Spending 2025-11-27 – 2025-11-27"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Which of my subscriptions got more expensive?",
+  "s": 1.5,
+  "reply": "Based on your six-month history, the **Wohnbau Sihlfeld AG Liegenschaftsverwaltung** subscription in the \"Wohnen & Nebenkosten\" category has increased the most, with a monthly average of CHF 2'800.00. All other subscriptions have remained stable or shown smaller increases. We recommend reviewing whether all your telecom contracts are still necessary, as several providers are paid monthly.",
+  "blocks": [
+   "table:Recurring payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "When is my car insurance due, and how much was it last year?",
+  "s": 2.0,
+  "reply": "Your car insurance premium is due on **27 November 2026**, as shown in your standing order to Wohnbau Sihlfeld AG Liegenschaftsverwaltung for CHF 2'800.00. In 2025, the premium was CHF 451.20 per month.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Will my reserves account cover next year's annual bills?",
+  "s": 2.3,
+  "reply": "Your current balance of CHF 9'716.33 on your Privatkonto is sufficient to cover the upcoming bills for the next year. The forecast shows your balance will remain above zero until 2027-11-27, with the lowest expected balance of CHF 2'000.44 on 2026-12-23. The next major payment of CHF 2'800.00 for December rent is due on 2026-11-27, which your account will comfortably cover.",
+  "blocks": [
+   "forecast:Balance forecast Privatkonto",
+   "table:What is coming"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "How much did our holiday in Italy cost in total?",
+  "s": 1.9,
+  "reply": "I found no bookings for Italy between 1 September 2026 and 30 September 2026. Therefore, I cannot provide a total cost for your holiday in Italy based on the transactions in your account. If you have other records or receipts, please share them so I can assist you further.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "lukas",
+  "q": "Am I on track for my Japan trip?",
+  "s": 2.0,
+  "reply": "Your current balance of CHF 9'716.33 is sufficient to cover your upcoming expenses through mid‑January 2027, with the lowest expected balance of CHF 2'000.44 on 23 December. The next major payment, the December rent of CHF 2'800.00, is due on 27 November, which you have already covered. Your forecast shows no immediate risk of the balance dropping below zero, so you are on track for your Japan trip.",
+  "blocks": [
+   "forecast:Balance forecast Privatkonto",
+   "table:What is coming"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "How has my spending changed since I started working?",
+  "s": 1.7,
+  "reply": "Your spending has fluctuated over the past year, with several months showing negative net balances, particularly in November 2025 and April, May, and June 2026. However, in recent months like July and September, you've managed to keep your spending below income. On average, your net balance has been positive at CHF 471.33 per month. To improve your financial stability, consider reviewing your expenses and prioritizing essential costs.",
+  "blocks": [
+   "chart:Income and spending per month"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "What do I spend on eating out and going out per month?",
+  "s": 1.7,
+  "reply": "Based on your spending from November 1st to November 27th, 2026, you spent CHF 654.59 on restaurant and outing expenses, which accounts for 17.5 % of your total monthly spending. This amount covers 16 transactions in that category.",
+  "blocks": [
+   "chart:Spending 2026-11-01 – 2026-11-27"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "How much do I still owe on instalments, and when are they paid off?",
+  "s": 1.8,
+  "reply": "Based on your current standing orders, you have one instalment due today, November 27, 2026, for CHF 1'390.00 to Immobilien Aareblick AG. The remaining monthly instalments of CHF 150.00 to Andrea Widmer, CHF 300.00 to your 3a pension account, and CHF 250.00 to your savings account are all scheduled for December 28, 2026.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Build me a simple monthly budget based on my last three months.",
+  "s": 2.1,
+  "reply": "Based on your last three months (August to October 2026), your average monthly net income was CHF 357.51, with one month (October) showing a negative balance of CHF -254.89. Your total net income for this period was CHF 1'072.55. To build a simple monthly budget, you might consider allocating your income into essential categories like housing, food, and transportation, while setting aside a small amount for savings or emergencies. If you'd like a more detailed breakdown or help prioritizing expenses, I can assist you further.",
+  "blocks": [
+   "chart:Income and spending per month"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "How much should I put aside for taxes every month?",
+  "s": 2.1,
+  "reply": "Based on your 2026 tax dossier, no tax amount is currently calculated for you. Your tax return will list items such as your Säule 3a contributions (CHF 3'300.00), insurance premiums (CHF 4'393.40), medical costs (CHF 212.50), and commute expenses (CHF 946.00). To determine your monthly tax provision, you will need to review your specific tax assessment once it is issued by the canton.",
+  "blocks": [
+   "table:Tax dossier 2026 · canton BE",
+   "download:Export"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "How long would my savings last if I lost my job?",
+  "s": 2.1,
+  "reply": "Your current balance of CHF 8'519.38 on your Privatkonto is expected to last until 26 January 2027, when it will drop to CHF 2'960.23. We recommend reviewing your expenses and exploring additional income sources to avoid a shortfall.",
+  "blocks": [
+   "forecast:Balance forecast Privatkonto",
+   "table:What is coming"
+  ],
+  "guard": {
+   "ok": false,
+   "blocked_numbers": [
+    3165.45
+   ]
+  }
+ },
+ {
+  "user": "jana",
+  "q": "Show me all subscriptions and recurring payments.",
+  "s": 2.4,
+  "reply": "Based on your last six months of activity, you have six recurring payments totaling CHF 84.85 per month across several telecom providers. The largest recurring expense is your rent at CHF 1'390.00 per month, followed by your health insurance at CHF 399.40. Other regular payments include a loan of CHF 150.00, a mobility pass at CHF 86.00, and various streaming and subscription services ranging from CHF 1.00 to CHF 16.58. Consider reviewing whether all these subscriptions are still necessary, especially the multiple telecom contracts, to see if you can reduce costs.",
+  "blocks": [
+   "table:Recurring payments"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "jana",
+  "q": "When will I have paid back my parents?",
+  "s": 2.0,
+  "reply": "I can see from your account activity that there are no debit bookings to your parents between 1 November 2026 and today, 27 November 2026. Therefore, it appears you have not yet made any payments to them during this period. To find out when you will have paid them back, you would need to check your upcoming payments or contact your parents directly for clarification.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "How much money do I have left until my next salary, after all fixed costs?",
+  "s": 1.9,
+  "reply": "Your balance is forecast to stay above zero until 12 December 2026, with the lowest expected balance of CHF 810.75 on 10 December.",
+  "blocks": [
+   "forecast:Balance forecast Privatkonto",
+   "table:What is coming"
+  ],
+  "guard": {
+   "ok": false,
+   "blocked_numbers": [
+    2475.8,
+    600.36
+   ]
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Has Lina's child support arrived this month? When did it come in the past months?",
+  "s": 1.1,
+  "reply": "I don’t see any past records of child support payments in your conversation history. The search for “Unterhalt” returned no matches. To check if the current month’s child support has arrived, please review your transaction history for any incoming transfers labeled as “Unterhalt” or contact the payer directly.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Which bills are due in the next two weeks?",
+  "s": 2.4,
+  "reply": "You have five bills due in the next two weeks. The largest is your December rent of CHF 1'640.00 on 27 November. Other upcoming payments include CHF 440.00 for a dental bill on 30 November, two smaller direct debits of CHF 77.80 and CHF 19.90 on 7 December, and CHF 348.00 for school care on 10 December. Total upcoming payments amount to CHF 2'525.70.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Where could I save CHF 100 per month?",
+  "s": 2.2,
+  "reply": "Based on your current budget, saving CHF 100 per month is not feasible right now, as your average monthly surplus over the last six months was negative CHF 370.78. However, you could consider reducing your monthly telecom expenses, which currently total CHF 59.80 across Sunrise and Lebara. If you can trim this amount, you might be able to allocate more to savings. A standing order proposal of CHF 16.67 per month to your emergency savings account is suggested, but this is just a proposal for you to confirm in your e-banking.",
+  "blocks": [
+   "proposal:Proposal: monthly transfer",
+   "kpi:Goal"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "How often did I have to use my emergency fund this year?",
+  "s": 1.6,
+  "reply": "Based on your account activity from January 1 to today, November 27, 2026, there were no withdrawals from your emergency fund (Notgroschen) this year. Your account shows zero bookings matching that category and date range.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "daniela",
+  "q": "Show me my fixed costs compared to my income as a simple chart.",
+  "s": 3.2,
+  "reply": "I can see from your spending breakdown that your largest fixed costs are for **Wohnen & Nebenkosten** (CHF 16'855.86) and **Lebensmittel** (CHF 13'761.00). Your income over the last six months has been consistently lower than your spending, with a net loss of CHF -2'224.64. To improve your cash flow, consider reviewing your **Other** expenses (CHF 4'579.99) and exploring ways to reduce discretionary spending. Would you like help setting up a savings plan or reviewing your recurring payments?",
+  "blocks": [
+   "chart:Spending 2026-01-01 – 2026-11-27",
+   "chart:Income and spending per month"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much mortgage interest did we pay in 2025? Can I deduct that in my tax return?",
+  "s": 2.4,
+  "reply": "These amounts are typically deductible from your taxable income as mortgage interest under Swiss tax law, provided they meet the criteria for residential mortgage interest. Please verify the specific requirements with your tax advisor or the cantonal tax office, as the tax treatment can vary by canton.",
+  "blocks": [
+   "table:Tax dossier 2025 · canton ZH",
+   "download:Export"
+  ],
+  "guard": {
+   "ok": false,
+   "blocked_numbers": [
+    4.2,
+    3.32
+   ]
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Show me the interest rate of my SARON mortgage over the last 3 years.",
+  "s": 1.6,
+  "reply": "Your SARON mortgage (loan ID LOAN-03) currently has an interest rate of **0.8%** per annum, based on the SARON reference rate. This rate is fixed for the remaining term of your mortgage. For comparison, your other two mortgages have fixed rates of **1.05%** and **0.95%** respectively.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "When does my next mortgage tranche mature, and what do I have to decide?",
+  "s": 1.5,
+  "reply": "Your next mortgage tranche is due on 31 March 2027 for the 8-year fixed-rate mortgage (LOAN-02). You must decide by 15 December 2026 whether to accept the renewal offer or allow it to automatically convert to a SARON mortgage.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "What would happen to our costs if SARON went up by 1 %?",
+  "s": 2.2,
+  "reply": "I cannot see any bookings related to SARON in your account for the period from 1 November 2026 to 27 November 2026. Therefore, I cannot calculate how a 1 % increase in SARON would affect your costs. To get an accurate estimate, please check if you have any loans or mortgages linked to SARON, as these would be impacted by a rate change.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much do we spend on the house per year, including interest, amortisation and maintenance?",
+  "s": 1.9,
+  "reply": "Based on your account activity from January 1st to today, November 27th, 2026, you have spent a total of CHF 5'762.10 on your house, including interest, amortisation, and maintenance. This amount covers nine separate debit transactions within the specified period.",
+  "blocks": [],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ },
+ {
+  "user": "marco",
+  "q": "How much do we owe in total, including the car lease?",
+  "s": 1.9,
+  "reply": "Please note that this amount does not include your car lease payment, which would need to be added separately to get your total monthly debt obligations.",
+  "blocks": [],
+  "guard": {
+   "ok": false,
+   "blocked_numbers": [
+    8.42,
+    4.2,
+    3.32
+   ]
+  }
+ },
+ {
+  "user": "marco",
+  "q": "Is our house savings account enough for the next bigger repair?",
+  "s": 2.6,
+  "reply": "Based on your current account balance of CHF 18'338.26, your liquidity forecast shows that you will remain above zero until January 26, 2027, with a lowest expected balance of CHF 8'351.95 on January 20, 2027. However, your upcoming payments include a significant CHF 1'450.00 tax prepayment on December 21, 2026, and a CHF 1'262.30 health insurance premium on December 23, 2026. While your account currently appears sufficient for the next month, the upcoming tax payment may reduce your available funds. We recommend reviewing your repair costs and considering a small buffer for unexpected expenses before committing to any major repairs.",
+  "blocks": [
+   "forecast:Balance forecast Privatkonto",
+   "table:What is coming"
+  ],
+  "guard": {
+   "ok": true,
+   "blocked_numbers": []
+  }
+ }
+]
