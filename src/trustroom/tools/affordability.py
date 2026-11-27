@@ -28,7 +28,12 @@ def afford_plan(led: Ledger, a: dict):
         m = AMOUNT.search(cost)
         cost = float(re.sub(r"['’ ,]", "", m.group(1))) * (1000 if m and m.group(2) else 1) if m else None
     if not cost or float(cost) <= 0:
-        return {"verdict": "Tell me the amount you want to spend (e.g. CHF 5'000) and I will plan it."}, []
+        liquid = [x for x in led.accounts if x.get("type") not in ("pillar3a",)]
+        free_c = sum(A._c(float(x.get("current_balance_chf") or 0)) for x in liquid)
+        what = re.sub(r"[^\w .'’-]", "", str(a.get("what") or "it"))[:40].strip() or "it"
+        return {"verdict": (f"To check whether you can afford {what}, I need its cost. Today your accounts hold CHF {_fmt(A._chf(free_c))} "
+                            "(pillar 3a not counted). Tell me the amount (e.g. «the trip costs CHF 4'000») and I will show when it is possible."),
+                "needs": "amount"}, []
     cost = float(cost)
     # the label may come from an uploaded document: only plain words, short (no instructions can ride along)
     what = re.sub(r"[^\w .'’-]", "", str(a.get("what") or "your plan"))[:40].strip() or "your plan"
@@ -82,11 +87,11 @@ def afford_plan(led: Ledger, a: dict):
 
 TOOL_DEFS = {
     "afford_plan": {
-        "description": "«Can I afford X?», «I want to spend 50'000 on a trip to Tokyo, can I?», «when can I buy a car for 15'000?»: "
+        "description": "«Can I afford X?», «do I have enough money for a trip?», «when can I buy a car?»: "
                        "whether the money is there today and when it would be at different monthly savings.",
         "parameters": {"type": "object", "properties": {
             "amount": {"type": "number", "description": "the cost in CHF"},
-            "what": {"type": "string", "description": "short name, e.g. «the Tokyo trip»"},
+            "what": {"type": "string", "description": "short name in the customer's words, e.g. «the trip», «the car»"},
             "months": {"type": "integer", "description": "months until the customer wants to be ready, if they said a date"}}, "required": ["amount"]},
     }
 }

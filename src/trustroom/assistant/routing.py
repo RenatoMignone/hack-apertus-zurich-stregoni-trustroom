@@ -54,7 +54,8 @@ CORE_TOOLS = ["financial_overview", "purchases_at", "search_bookings", "aggregat
 ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any language)
     (re.compile(r"(can i|could i|can we|kann ich|können wir|posso|possiamo|puis-je|pouvons).{0,30}(afford|do it|spend|buy|go|leisten|kaufen|ausgeben|permett|comprare|spendere|permettre|acheter|dépenser)|"
                 r"(want|plan|planning|möchte|will|voglio|vorrei|veux|voudrais).{0,60}(spend|buy|trip|travel|reise|kaufen|ausgeben|viaggio|comprare|spendere|voyage|acheter|dépenser).{0,60}\d|"
-                r"when (can|could|will) i (afford|buy|go|do)|wann kann ich|quando potr|quand pourr", re.I), ["afford_plan"]),
+                r"when (can|could|will) i (afford|buy|go|do)|wann kann ich|quando potr|quand pourr|"
+                r"(enough|genug|abbastanza|assez|sufficient)\b.{0,30}\b(money|geld|soldi|argent|savings?)?.{0,20}\b(for|to|für|um|per|pour)\b", re.I), ["afford_plan"]),
     (re.compile(r"(remove|cancel|delete|stop|change|edit|lösch|stopp|änder|annull|cancell|elimin|modific|supprim|annul|modifi).{0,40}(standing order|dauerauftr|ordine permanente|ordre permanent)|"
                 r"(standing order|dauerauftr|ordine permanente|ordre permanent).{0,40}(remove|cancel|delete|stop|change|lösch|änder|annull|cancell|elimin|supprim|annul)", re.I), ["standing_orders_manage"]),
     (re.compile(r"unterhalt|alimente|child support|mantenimento|pension alimentaire", re.I), ["child_support_status"]),

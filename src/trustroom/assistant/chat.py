@@ -223,6 +223,12 @@ async def chat(req: ChatRequest) -> dict:
                     args = enforce_refine(c.function.name, args, prevs[0] if (is_refine and prevs) else None, last_user, cat_hint)
                     if not is_refine:
                         args = periods.fill(TOOL_DEFS[c.function.name]["parameters"], args, last_user, led.today)
+                        if c.function.name == "afford_plan" and not att and args.get("amount") is not None:
+                            # an amount the customer never said (and no document) is invented: ask for it instead
+                            said = {re.sub(r"[’', ]", "", x) for x in re.findall(r"\d[\d’', ]*(?:\.\d+)?", " ".join(m.get("content", "") for m in history if m.get("role") == "user") + " " + last_user)}
+                            amt = f"{float(args['amount']):.2f}".rstrip("0").rstrip(".")
+                            if not any(x.split(".")[0] == amt.split(".")[0] for x in said):
+                                args = {k: v for k, v in args.items() if k != "amount"}
                     res, bl = run_tool(led, c.function.name, args)
             except (ValueError, TypeError, KeyError):
                 res, bl = {"error": "The tool could not process those arguments."}, []
