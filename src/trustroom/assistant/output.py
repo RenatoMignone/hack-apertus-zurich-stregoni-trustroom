@@ -68,11 +68,40 @@ def swiss_thousands(text: str) -> str:
     return re.sub(r"(?<![\d'’.,])(\d{1,3}(?:'\d{3})+|\d+),(\d{2})(?![\d'’])", r"\1.\2", text)
 
 
+TOOL_WORD = re.compile(r"\b(?:tools?|werkzeug\w*|strumento|strumenti|outils?|function call|tool[- ]?call\w*)\b", re.I)
+SNAKE = re.compile(r"`?\b[a-z]+(?:_[a-z0-9]+)+\b`?")
+
+
+def scrub_tools(reply: str) -> str:
+    """Tools are never mentioned to the customer: a sentence naming a tool («the widget creation tool needs…»,
+    «mit dem Tool „this check"», get_upcoming_payments) is dropped whole; if nothing else is left, only the tool
+    words with their article and quotes are removed."""
+    if not reply or not (TOOL_WORD.search(reply) or SNAKE.search(reply)):
+        return reply
+    out_lines = []
+    for line in reply.split("\n"):
+        if not (TOOL_WORD.search(line) or SNAKE.search(line)):
+            out_lines.append(line)
+            continue
+        sents = re.split(r"(?<=[.!?])\s+", line)
+        keep = [x for x in sents if not (TOOL_WORD.search(x) or SNAKE.search(x))]
+        if keep:
+            out_lines.append(" ".join(keep))
+    out = re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip()
+    if out:
+        return out
+    q = r"(?:\s*[„“”\"'«»‘’`][^„“”\"'«»‘’`]{0,40}[„“”\"'«»‘’`])?"
+    art = r"(?:(?:with|using|via|by|mit|con|avec|par|tramite)\s+)?(?:the|this|that|der|die|das|dem|den|des|il|lo|la|lo strumento|le|l'|un|une|a)?\s*"
+    out = re.sub(art + r"(?:" + TOOL_WORD.pattern + r")" + q, "", reply, flags=re.I)
+    out = SNAKE.sub("", out)
+    return re.sub(r"\s{2,}", " ", out).strip()
+
+
 def apply_answer_conventions(reply: str, question: str, lang: str, sources: list[str]) -> str:
     """Put the computed yes/no first and add the relevant tax or exchange-rate note."""
     reply = swiss_thousands(reply)
     # internal tool names (left_until_next_salary, get_upcoming_payments …) never reach the customer
-    reply = re.sub(r"\b(?:the )?`?[a-z]+(?:_[a-z0-9]+){1,}`?(?: tool)?\b", "this check", reply)
+    reply = scrub_tools(reply)
     if YN_QUESTION.search(question or "") and reply.strip() and not YN_START.search(reply[:40]):
         # yes/no question: lead with the yes/no the tool computed, if the model dropped it
         yn = None

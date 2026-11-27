@@ -18,6 +18,7 @@ from trustroom.documents import analysis, ask, uploads
 from trustroom.persistence import calls, store
 from trustroom.tools.charts import requested_chart
 from trustroom.tools.execution import run_tool as _run_tool
+from trustroom.tools.widget_builder import block_items
 from trustroom.tools.registry import TOOL_DEFS, tool_error
 from trustroom.web import feedback
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
@@ -29,7 +30,7 @@ from .model import LANG_NAME, LLM_NAME, enforce_language, llm
 from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX,
-    enforce_refine, prepare_widget_args, preview_previous, refine_category, refine_context, wants_refinement,
+    code_refine_call, enforce_refine, prepare_widget_args, preview_previous, refine_category, refine_context, refined_text, requested_view, unwrap_prev, wants_refinement,
 )
 from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
 
@@ -382,6 +383,12 @@ async def chat_turn(req: ChatRequest) -> dict:
         return guardrail_answer(identity, cid, conv, scope_reply("clarify", lang), last_user, t0)
 
     att = req.context.get("attachments", [])
+    if is_refine and prevs and not att:
+        # change of view / top N + Other / category filter of the previous result: done in code, never a dead end
+        done = await refine_in_code(req, token, cid, conv, prevs[0], last_user, lang, decision, live_wanted, target_widget, t0)
+        if done:
+            return done
+    prevs = [unwrap_prev(p) for p in prevs]   # a converted view refines like the call it was converted from
     if not isinstance(att, list) or len(att) > uploads.MAX_ATTACHMENTS or any(not isinstance(a, str) or not a for a in att):
         raise HTTPException(400, "Select up to four valid attachments.")
     if any(not (uploads.get(cid, doc_id, exact=True) or {}).get("text") for doc_id in att):
@@ -427,6 +434,15 @@ async def chat_turn(req: ChatRequest) -> dict:
         action = "allow"   # «has my daughter's child support arrived»: money in the customer's own accounts, not the daughter's account
     if action == "private" and _names_own_people(last_user, await authorized_ledger(token, req.context)):
         action = "allow"   # «Lina's child support»: a person from the customer's own profile/bookings, not another customer
+    dplan = None if att or is_refine or requested_chart(last_user) or requested_view(last_user) or WIDGET_WORD.search(last_user) \
+        else default_plan(last_user, prevs, _ctx_today(req.context))
+    if dplan and (action in ("clarify", "off_topic", "unverified", "advisor") or dplan[0][0] != "spending_by_category"
+                  or (action == "allow" and not hinted_tools(last_user, strong_only=True))):
+        # a recognised spending / overview intent: the router's «clarify» never stops it (default assumptions instead)
+        action, forced = "allow", None
+        chosen = list(dict.fromkeys([t for t, _ in dplan if t in TOOL_DEFS] + (chosen or []) + CORE_TOOLS))
+    else:
+        dplan = None
     if action == "allow" and not chosen:
         hinted = hinted_tools(last_user)
         chosen = list(dict.fromkeys((["read_document"] if att else []) + hinted + CORE_TOOLS))
@@ -535,6 +551,10 @@ async def chat_turn(req: ChatRequest) -> dict:
             which = "first" if w.startswith(("first", "erst", "prim", "premi")) else "second" if w.startswith(("second", "zweit")) else \
                     "third" if w.startswith("third") else "last"
             pre, followup, pick_item = [(p0["tool"], {**(p0.get("args") or {}), "which": which})], True, True
+    if dplan and not pre and not followup:
+        pre, followup = dplan, True
+        msgs[0]["content"] += ("\nDo not ask which account or which period: the figures cover all current accounts and cards and the "
+                               "period shown in the tool results. Answer directly with the figures.")
     # tools whose arguments (period, which loan) are resolved in code: run even as the only match, so the 8B never
     # asks for a contract number or picks another year
     single_pre = bool(pre) and len(pre) == 1 and pre[0][0] in ("get_loans", "mortgage_payments_period", "taxes_paid", "open_reminders")
@@ -634,13 +654,18 @@ async def chat_turn(req: ChatRequest) -> dict:
                         args = {"q": args.get("q") or args.get("merchant") or "", **({"date_from": asked[0], "date_to": asked[1]} if asked and asked[0] > led.today.isoformat() else {})}
                         c.function.name = "get_upcoming_payments"
                     res, bl = run_tool(led, c.function.name, {**args, "_question": last_user} if c.function.name == "afford_plan" else args)
+                    if c.function.name == "create_widget" and "error" in res and (fb := widget_fallback(led, args, last_user)):
+                        # a parameter problem of the widget tool is never shown: the closest valid chart from the data tool
+                        (fb_tool, args), (res, bl) = fb[0], fb[1]
+                        made.append((fb_tool, args, bl))
+                        res = {**res, "_recorded": True}
                     res, bl = compare_run(led, c.function.name, args, res, bl, last_user, is_refine)
             except (ValueError, TypeError, KeyError):
                 res, bl = {"error": "The tool could not process those arguments."}, []
             for b in bl:
                 b["id"] = uuid.uuid4().hex[:10]
             blocks += bl
-            if "error" not in res:
+            if "error" not in res and not res.pop("_recorded", False):
                 made.append((c.function.name, args, bl))
                 if c.function.name != "read_document" and isinstance(verdict := res.get("verdict"), str):
                     bank_verdicts.append(verdict)
@@ -649,6 +674,40 @@ async def chat_turn(req: ChatRequest) -> dict:
             brief = analysis.model_evidence(res) if c.function.name == "read_document" else L.dumps(G.brief_ids(res))
             sources.append(brief)
             msgs.append({"role": "tool", "tool_call_id": c.id, "content": brief[:12000]})
+    if requested_chart(last_user) == "histogram" and not att and not any(b.get("view") == "histogram" for b in blocks):
+        # «a histogram of last month's spending amounts»: individual bookings by CHF range, built in code
+        hargs = {"type": "histogram", "title": "Transaction amount histogram", "data_tool": "aggregate_bookings",
+                 "data_args": periods.fill(TOOL_DEFS["aggregate_bookings"]["parameters"], {"direction": "debit", "group_by": "none"}, last_user, led.today)}
+        try:
+            hres, hbl = run_tool(led, "create_widget", hargs)
+        except Exception:
+            hres, hbl = {"error": "x"}, []
+        if hbl:
+            for b in hbl:
+                b["id"] = uuid.uuid4().hex[:10]
+            blocks[:] = [b for b in blocks if b.get("kind") not in ("chart",)] + hbl
+            made.append(("create_widget", hargs, hbl))
+            sources.append(L.dumps(G.brief_ids(hres)))
+            reply = ""   # the wording is written from the histogram below
+            msgs.append({"role": "user", "content": "Histogram (transactions per CHF amount range): " + L.dumps(G.brief_ids(hres))[:4000]})
+    want_view = requested_view(last_user)
+    if want_view and not att and blocks and not any(_view_of(b) == want_view for b in blocks):
+        # «… as a bar chart»: any block with amounts is converted in code to the requested view
+        for i, (tname, targs, bl) in enumerate(made):
+            j = next((k for k, b in enumerate(bl) if block_items(b)), None)
+            if j is None:
+                continue
+            cargs = {"tool": tname, "args": targs, "index": j, "view": want_view, "title": bl[j].get("title")}
+            try:
+                cres, cbl = run_tool(led, "convert_view", cargs)
+            except Exception:
+                break
+            if cbl:
+                cbl[0]["id"] = uuid.uuid4().hex[:10]
+                blocks[:] = [cbl[0] if b is bl[j] else b for b in blocks]
+                made[i] = ("convert_view", cargs, cbl)
+                sources.append(L.dumps(cres))
+            break
     if not reply.strip() and (blocks or document_result):
         # the model sometimes stops after the tool call: ask once more for the wording, without tools
         try:
@@ -775,6 +834,12 @@ async def chat_turn(req: ChatRequest) -> dict:
     if not reply.strip():
         reply = "Here is what I found in your transactions:" if blocks else "Sorry, I could not answer that. Could you rephrase it?"
         code_text = True
+    if dplan and blocks and reply.strip() and not reply.rstrip().endswith("?"):
+        reply = reply.rstrip() + "\n\n" + REFINE_OFFER.get(lang, REFINE_OFFER["en"])
+    elif dplan and blocks and reply.rstrip().endswith("?"):
+        # the model asked back (which account / which period?) although the figures are there: drop the question
+        body_ = re.sub(r"[^.!?\n]*\?\s*$", "", reply.rstrip()).strip()
+        reply = (body_ or "") + ("\n\n" if body_ else "") + REFINE_OFFER.get(lang, REFINE_OFFER["en"])
     text, bad = guard(reply, sources)
     draft_removed: list = []
     if bad and bank_verdicts and not att:   # a document answer keeps its own figures (the document check runs separately)
@@ -853,6 +918,132 @@ async def chat_turn(req: ChatRequest) -> dict:
     return {"reply": text, "conversation_id": conv, "blocks": blocks, "guard": {"ok": not bad and reviewed, "blocked_numbers": bad, "removed_from_draft": draft_removed},
             "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": is_refine,
             "model": LLM_NAME, "seconds": round(time.time() - t0, 1), "review": review}
+
+# ------------------------------------------------------------------------------------------- default assumptions
+# Spending / overview questions are never answered with a question back («which account?»): all current accounts and
+# cards, the last full month by default (summer = June–August), then the customer can refine.
+THRIFTY = re.compile(r"\b(sparsam\w*|thrifty|frugal|économe|econome|parsimonios\w*|am i (saving|careful)|do i save( enough)?|spare ich|"
+                     r"risparmio abbastanza|bin ich .{0,20}spar\w*|est-ce que j'économise)\b", re.I)
+SPEND_INTENT = re.compile(r"\b(g[äa]ld|geld|money|soldi|argent)\b.{0,40}\b(anegange|aneggange|hingegangen|hin|go|gone|went|spent|finit\w*|andat\w*|pass[ée]\w*|parti)\b|"
+                          r"\b(usg[äa]\w*|usgeh\w*|ausgegeben|ausgaben|spend\w*|spent|spese|speso|spendo|dépens\w*|depens\w*)\b", re.I)
+DIALECT_LAST_MONTH = re.compile(r"\b(letscht\w*|letzt\w*|last|scors\w*|dernier|passé)\s+(monet|monat|month|mese|mois)\b|\bmese scorso\b|\bmois dernier\b", re.I)
+SUMMER = re.compile(r"\b(summer|sommer|estate|été|ete)\b", re.I)
+HOLIDAY = re.compile(r"\b(ferie|ferien|holidays?|vacation|urlaub|vacanz\w*|vacances)\b", re.I)
+PREV_MONTH_CMP = re.compile(r"\b(vergl\w*|vergliich\w*|compar\w*|confront\w*|vs\.?)\b.{0,30}\b(vormon\w*|previous month|month before|last month|mese (precedente|prima)|mois (précédent|d'avant))\b", re.I)
+REFINE_OFFER = {"en": "Shall I break it down by account, show another period or turn it into a chart?",
+                "de": "Soll ich es nach Konto aufteilen, einen anderen Zeitraum zeigen oder ein Diagramm daraus machen?",
+                "it": "Vuole la suddivisione per conto, un altro periodo o un grafico?",
+                "fr": "Souhaitez-vous le détail par compte, une autre période ou un graphique ?"}
+
+
+WIDGET_WORD = re.compile(r"\b(widget|chart|graph|grafik|diagramm\w*|grafico|graphique|dashboard|histogram\w*)\b", re.I)
+
+
+def _ctx_today(context: dict):
+    import datetime as _dt
+    try:
+        return _dt.date.fromisoformat(str(context.get("today"))[:10])
+    except (TypeError, ValueError):
+        return _dt.date.today()
+
+
+def _month_before(d_from: str) -> tuple[str, str]:
+    import datetime as _dt
+    f = _dt.date.fromisoformat(d_from[:10])
+    end = f.replace(day=1) - _dt.timedelta(days=1)
+    return end.replace(day=1).isoformat(), end.isoformat()
+
+
+def default_plan(text: str, prevs: list[dict], today) -> list[tuple[str, dict]] | None:
+    """Tool calls that answer a vague spending / overview question with default assumptions, or None."""
+    import datetime as _dt
+    if PREV_MONTH_CMP.search(text) and prevs:
+        p0 = prevs[0]
+        a0 = dict(p0.get("args") or {})
+        if p0.get("tool") in TOOL_DEFS and a0.get("date_from") and a0.get("date_to"):
+            f, t = _month_before(a0["date_from"])
+            return [(p0["tool"], a0), (p0["tool"], {**a0, "date_from": f, "date_to": t})]
+    if THRIFTY.search(text):
+        return [("cashflow_overview", {"months": 6})]
+    if not SPEND_INTENT.search(text):
+        return None
+    per = periods.resolve(text, today)
+    if not per and SUMMER.search(text):
+        y = today.year if today >= _dt.date(today.year, 9, 1) else today.year - 1
+        per = (f"{y}-06-01", f"{y}-08-31")
+    if not per:   # «im letschte monet», or no period at all: the last full month
+        last = today.replace(day=1) - _dt.timedelta(days=1)
+        per = (last.replace(day=1).isoformat(), last.isoformat())
+    if HOLIDAY.search(text):
+        return [("widget_builder", {"measure": "spending", "category": "Freizeit & Ferien", "date_from": per[0], "date_to": per[1],
+                                    "group_by": "merchant", "chart": "bar"})]
+    return [("spending_by_category", {"date_from": per[0], "date_to": per[1]})]
+
+
+def _view_of(b: dict) -> str | None:
+    t = (b.get("spec") or {}).get("type")
+    return t if b.get("kind") in ("chart", "table") and t in ("bar", "line", "donut", "table") else None
+
+
+def widget_fallback(led, args: dict, question: str):
+    """create_widget failed on its parameters: run the data tool it named (or the tools the question hints at) and
+    show its result, converted to the requested view when one was asked for. ((tool, args), (result, blocks)) or None."""
+    view = requested_view(question)
+    cands = []
+    if isinstance(args, dict) and isinstance(args.get("data_tool"), str) and args["data_tool"] in TOOL_DEFS:
+        cands.append((args["data_tool"], args.get("data_args") if isinstance(args.get("data_args"), dict) else {}))
+    cands += [(t, {}) for t in hinted_tools(question) if t in TOOL_DEFS and t not in ("create_widget", "widget_builder") and t not in [c[0] for c in cands]]
+    for tool, targs in cands[:4]:
+        try:
+            targs = periods.fill(TOOL_DEFS[tool]["parameters"], dict(targs), question, led.today)
+            if tool_error(led, tool, targs):
+                targs = periods.fill(TOOL_DEFS[tool]["parameters"], {}, question, led.today)
+            res, bl = run_tool(led, tool, targs)
+        except Exception:
+            continue
+        j = next((k for k, b in enumerate(bl) if block_items(b)), None)
+        if "error" in res or j is None:
+            continue
+        if True:   # also without a requested view: a table of the data tool, so the preview is always pinnable
+            cargs = {"tool": tool, "args": targs, "index": j, "view": view or _view_of(bl[j]) or "table", "title": bl[j].get("title")}
+            cres, cbl = run_tool(led, "convert_view", cargs)
+            if cbl:
+                for b in cbl:
+                    b["id"] = uuid.uuid4().hex[:10]
+                return ("convert_view", cargs), (res, cbl)
+    return None
+
+
+async def refine_in_code(req, token, cid: str, conv: int, prev: dict, question: str, lang: str, decision: dict,
+                         live_wanted: bool, target_widget: dict | None, t0: float, led=None) -> dict | None:
+    block = store.result_block(cid, prev["block_id"]) if prev.get("block_id") else None
+    plan = code_refine_call(prev, block, question, _ctx_today(req.context))
+    if not plan:
+        return None
+    led = led or await authorized_ledger(token, req.context)
+    tool, args = plan
+    try:
+        res, bl = run_tool(led, tool, args)
+    except Exception:
+        return None
+    if "error" in res or not bl:
+        return None
+    b = bl[0]
+    b["id"] = uuid.uuid4().hex[:10]
+    b["dashboard_id"] = req.context.get("dashboard_id")
+    b["live_suggested"] = live_wanted
+    if target_widget:
+        b["update_from"] = target_widget["block_id"]
+    text = G.redact(await enforce_language(res["verdict"], lang)) if tool == "compare_periods" and res.get("verdict") else refined_text(b, lang)
+    blocks = checked_blocks([b])
+    calls.record(cid, conv, tool, args, led.today.isoformat(), b, 0)
+    guard_ = {"ok": True, "blocked_numbers": []}
+    store.add_message(conv, "assistant", text, blocks=blocks, guard=guard_, model="refine (code)", cid=cid)
+    store.add_artifact(cid, "chart", b.get("title"), b.get("id"), conversation_id=conv)
+    return {"reply": text, "conversation_id": conv, "blocks": blocks, "guard": guard_,
+            "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": True,
+            "model": "refine in code (no LLM)", "seconds": round(time.time() - t0, 1), "review": "skipped"}
+
 
 def advisor_block(led: Ledger, lang: str, question: str) -> dict:
     """«Bring in an advisor»: the customer's personal contact from GET /customer (advisor). The e-banking has no

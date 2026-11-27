@@ -1,0 +1,114 @@
+"""Regression check of every prompt in README.md and docs/DEMO_SCRIPT.md, run as real conversations.
+
+Each flow is a list of turns; after every turn the answer must not be a fallback («could not answer», «rephrase»,
+a question back, a tool name) and must carry a block of the expected kind (chart type / table / kpi / any).
+
+    python3 -u src/eval/demo_flows.py --tr http://localhost:3985
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import httpx
+
+ROOT = Path(__file__).resolve().parents[2]
+TODAY = "2026-11-27"
+DENTIST = "starter/resources/Demodaten/Dokumente/P3_Daniela_Ruegg/Mahnung_Zahnarzt_Lina_Daniela_Rueegg.pdf"
+BAD = re.compile(r"could not answer|rephrase|needs a few more parameters|\btool\b|\bwhich account\b|welches konto|quale conto|quel compte", re.I)
+
+# (name, persona, upload, [(question, expected)]) — expected: "pie"/"bar"/"line"/"table"/"kpi"/"block"/"text"
+FLOWS = [
+    ("readme_groceries", "lukas", None, [("How much did I spend on groceries in October?", "text")]),
+    ("readme_pie_top5", "lukas", None, [("Make a pie chart of last month’s spending by category", "pie"),
+                                         ("Show the top five and group the rest as Other.", "pie")]),
+    ("readme_histogram", "lukas", None, [("Show a histogram of last month’s spending amounts.", "histogram")]),
+    ("jury_pie_top5_bar", "lukas", None, [("Make a pie chart of last month's spending", "pie"),
+                                           ("Show the top five and group the rest as Other.", "pie"),
+                                           ("as a bar chart", "bar"),
+                                           ("as a table", "table")]),
+    ("refine_restaurants_compare", "lukas", None, [("Make a bar chart of last month's spending by category", "bar"),
+                                                   ("only restaurants", "block"),
+                                                   ("compare with last year", "block")]),
+    ("refine_languages", "lukas", None, [("Make a pie chart of last month's spending", "pie"),
+                                          ("als Balkendiagramm", "bar"),
+                                          ("come grafico a torta", "pie"),
+                                          ("en camembert", "pie")]),
+    ("demo_liquidity", "daniela", None, [("How much money do I have left until my next salary, after all fixed costs?", "block")]),
+    ("demo_child_support", "daniela", None, [("Ist der Unterhalt für Lina diesen Monat angekommen?", "block")]),
+    ("demo_dentist", "daniela", DENTIST, [("Can I pay the dentist and the rent without touching Lina's account?", "text")]),
+    ("demo_daily_groceries_pin", "daniela", None, [("Show me my account day by day", "block"),
+                                                    ("Only groceries, as a bar chart", "bar"),
+                                                    ("Put that chart on my dashboard and update it every month", "block")]),
+    ("demo_marco_mortgage", "marco", None, [("How much mortgage interest did we pay in 2025, and when does my next tranche mature?", "text")]),
+    ("demo_marco_saron", "marco", None, [("Should we choose SARON?", "text")]),
+    ("demo_lukas_subscriptions", "lukas", None, [("Which of my subscriptions got more expensive?", "text")]),
+    ("widget_due_30", "lukas", None, [("Make me a widget of payments due in the next 30 days", "block"),
+                                      ("as a bar chart", "bar")]),
+]
+
+
+def matches(blocks: list[dict], want: str) -> bool:
+    if want == "text":
+        return True
+    if want == "block":
+        return bool(blocks)
+    for b in blocks:
+        kind, ctype = b.get("kind"), str((b.get("spec") or {}).get("type") or "")
+        if want == "histogram" and b.get("view") == "histogram":
+            return True
+        if want == kind or (kind == "chart" and ctype == {"pie": "donut"}.get(want, want)):
+            return True
+    return False
+
+
+def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
+    name, persona, upload, turns = flow
+    out, ok = [], True
+    with httpx.Client(timeout=240) as c:
+        tok = c.post(f"{bank}/auth/login", json={"username": persona, "password": persona + "2026"}).json()["token"]
+        ctx = {"access_token": tok, "today": TODAY, "page": {"id": "trustroom"}}
+        if upload:
+            with open(ROOT / upload, "rb") as f:
+                r = c.post(f"{tr}/api/documents", files={"file": (Path(upload).name, f, "application/pdf")}, data={"access_token": tok})
+            ctx["attachments"] = [r.json()["doc_id"]]
+        msgs, conv = [], None
+        for q, want in turns:
+            msgs.append({"role": "user", "content": q})
+            r = c.post(f"{tr}/api/chat", json={"messages": msgs, "context": ctx, "conversation_id": conv})
+            body = r.json() if r.status_code == 200 else {"reply": f"HTTP {r.status_code}", "blocks": []}
+            ctx.pop("attachments", None)
+            conv = body.get("conversation_id", conv)
+            reply, blocks = body.get("reply") or "", body.get("blocks") or []
+            msgs.append({"role": "assistant", "content": reply})
+            good = r.status_code == 200 and bool(reply.strip()) and not BAD.search(reply) and matches(blocks, want)
+            ok &= good
+            kinds = ",".join(f"{b.get('kind')}:{(b.get('spec') or {}).get('type') or ''}" for b in blocks)
+            out.append(f"  {'ok ' if good else 'BAD'} [{want}] {q}\n      -> {reply[:160]!r} [{kinds}]")
+    return name, ok, out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tr", default="http://localhost:3001")
+    ap.add_argument("--bank", default="http://localhost:8000/api")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--workers", type=int, default=4)
+    a = ap.parse_args()
+    flows = [f for f in FLOWS if a.only in f[0]]
+    with ThreadPoolExecutor(a.workers) as ex:
+        res = list(ex.map(lambda f: run(f, a.tr, a.bank), flows))
+    for name, ok, out in res:
+        print(("PASS " if ok else "FAIL ") + name)
+        print("\n".join(out))
+    n = sum(ok for _, ok, _ in res)
+    print(f"\n{n}/{len(res)} flows green")
+    return 0 if n == len(res) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

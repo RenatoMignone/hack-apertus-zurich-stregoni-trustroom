@@ -472,7 +472,7 @@ def build(led: Ledger, p: dict) -> tuple[dict, list[dict]]:
         amount = (lambda v: f"{v} transactions") if measure == "count" else (lambda v: chf(v))
         verdict = (f"Widget preview «{title}» ({period}): {r['matched']} matching transactions, total {amount(total_val)}"
                    + (f"; highest {top['label']}{' ' + top['series'] if top['series'] else ''} with {amount(_fmt(measure, top['value']))}" if top and len(groups) > 1 else "")
-                   + ". The customer can save it to the dashboard.")
+                   + ". You can save it to your dashboard.")
     return {"verdict": verdict, "status": "preview", "title": title, "type": spec["type"], "period": period,
             "total": total_val, "values": values, "filters": _filters(p), **({"filters_not_applied": relaxed} if relaxed else {}),
             "note": "Numbers only from this result; no advice."}, [block]
@@ -492,3 +492,92 @@ def run(led: Ledger, name: str, args: dict) -> tuple[dict, list[dict]]:
     if err:
         return {"error": err}, []
     return build(led, p)
+
+
+# ------------------------------------------------------------------------------------------------ view conversion
+# Any block with CHF amounts can be shown again as bar / line / donut / table, optionally as the top N plus «Other»,
+# entirely in code (no model): «as a bar chart», «als Balkendiagramm», «come grafico a torta», «en camembert».
+VIEW_TYPES = ("bar", "line", "donut", "table")
+
+
+def block_items(block: dict) -> list[dict]:
+    """(label, value, booking_ids) of every amount in a block: chart data, table rows or a KPI."""
+    spec = (block or {}).get("spec") or {}
+    items: list[dict] = []
+    if isinstance(spec.get("data"), list):
+        for d in spec["data"]:
+            if isinstance(d, dict) and isinstance(d.get("value"), (int, float)) and not isinstance(d.get("value"), bool):
+                label = str(d.get("label", ""))
+                if d.get("series"):
+                    label = f"{label} · {d['series']}"
+                items.append({"label": label, "value": float(d["value"]), "booking_ids": list(d.get("booking_ids") or [])})
+    elif isinstance(spec.get("rows"), list) and isinstance(spec.get("columns"), list):
+        cols = [c for c in spec["columns"] if isinstance(c, dict) and c.get("key")]
+        money = [c["key"] for c in cols if c.get("format") == "currency"]
+        if not money:
+            return []
+        vkey = next((k for k in money if k in ("amount", "total", "value")), money[0])
+        texts = [c["key"] for c in cols if c.get("format") not in ("currency", "date") and c["key"] not in ("n", "count")]
+        dates = [c["key"] for c in cols if c.get("format") == "date"]
+        for r in spec["rows"]:
+            if not isinstance(r, dict) or not isinstance(r.get(vkey), (int, float)) or isinstance(r.get(vkey), bool):
+                continue
+            label = " · ".join(str(r[k]) for k in texts if r.get(k) not in (None, "")) or "—"
+            if dates and r.get(dates[0]):
+                label = f"{label} ({r[dates[0]]})"
+            items.append({"label": label, "value": float(r[vkey]), "booking_ids": list(r.get("_booking_ids") or r.get("booking_ids") or [])})
+    elif spec.get("type") == "kpi" and isinstance(spec.get("value"), (int, float)):
+        items.append({"label": spec.get("title") or block.get("title") or "Total", "value": float(spec["value"]),
+                      "booking_ids": list(block.get("booking_ids") or [])})
+    return items
+
+
+def top_with_other(items: list[dict], top_n: int) -> list[dict]:
+    if top_n < 1 or len(items) <= top_n:
+        return items
+    ranked = sorted(items, key=lambda x: -abs(x["value"]))
+    rest = ranked[top_n:]
+    other = {"label": f"Other ({len(rest)})", "value": round(sum(x["value"] for x in rest), 2),
+             "booking_ids": [i for x in rest for i in x["booking_ids"]][:MAX_IDS_POINT]}
+    return ranked[:top_n] + [other]
+
+
+def convert_block(block: dict, view: str, top_n: int | None = None, title: str | None = None) -> dict | None:
+    """The same amounts as another view. Returns None when the block carries no CHF amounts."""
+    items = block_items(block)
+    if not items or view not in VIEW_TYPES:
+        return None
+    if top_n:
+        items = top_with_other(items, top_n)
+    spec0 = block.get("spec") or {}
+    title = title or block.get("title") or spec0.get("title") or "Widget"
+    if view == "donut":
+        items = [x for x in items if x["value"] > 0] or [{**x, "value": abs(x["value"])} for x in items]
+    total = round(sum(x["value"] for x in items), 2)
+    if view == "table":
+        spec = {"type": "table", "title": title, "currency": "CHF",
+                "columns": [{"key": "label", "label": ""}, {"key": "value", "label": "Amount", "format": "currency"}],
+                "rows": [{"label": x["label"], "value": x["value"], "_booking_ids": x["booking_ids"][:MAX_IDS_POINT]} for x in items],
+                "footer": {"label": "Total", "value": total}}
+        kind = "table"
+    else:
+        spec = {"type": view, "title": title, "currency": "CHF", "x_label": spec0.get("x_label", ""),
+                "data": [{"label": x["label"], "value": x["value"], **({"booking_ids": x["booking_ids"][:MAX_IDS_POINT]} if x["booking_ids"] else {})}
+                         for x in items]}
+        kind = "chart"
+    for k in ("subtitle", "footnote"):
+        if spec0.get(k):
+            spec[k] = spec0[k]
+    ids = list(dict.fromkeys(list(block.get("booking_ids") or []) + [i for x in items for i in x["booking_ids"]]))
+    out = {"kind": kind, "title": title, "pinnable": True, "booking_ids": ids[:MAX_IDS_BLOCK], "spec": spec}
+    for k in ("card_transaction_ids",):
+        if block.get(k):
+            out[k] = block[k]
+    return out
+
+
+def view_summary(block: dict) -> dict:
+    items = block_items(block)
+    top = max(items, key=lambda x: abs(x["value"])) if items else None
+    return {"title": block.get("title"), "type": (block.get("spec") or {}).get("type"), "total": round(sum(x["value"] for x in items), 2),
+            "items": len(items), "largest": {"label": top["label"], "value": top["value"]} if top else None}

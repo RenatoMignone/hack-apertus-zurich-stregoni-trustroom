@@ -123,7 +123,7 @@ def enforce_refine(name: str, args: dict, prev: dict | None, text: str, cat_hint
 
 def wants_refinement(text: str) -> bool:
     if requested_chart(text):
-        return bool(CHART_REFINE_RX.search(text))
+        return bool(CHART_REFINE_RX.search(text) or re.search(r"\b(only|just|nur|solo|soltanto|seulement|uniquement)\b", text, re.I))
     return bool(REFINE_RX.search(text) or TOP_GROUPS_RX.search(text))
 
 
@@ -178,3 +178,113 @@ def refine_context(prevs: list[dict], is_refine: bool) -> str:
                "Use aggregate_bookings for histograms. If the customer asks for the biggest groups plus Other, use top_n on create_widget. "
                "Do not ask a question back; make the change." if is_refine else
                "If the customer refers to «it», «that chart» or asks for a change, re-call that tool with modified arguments."))
+
+
+# ------------------------------------------------------------------------------------------------ refine in code
+# A change of view (bar / pie / line / table, top N + Other) or a category filter of the previous result is done in
+# code, without the 8B: the customer always gets the converted result, never «could not answer».
+TABLE_RX = re.compile(r"\b(as a table|in a table|table|tabelle|tabellarisch|tabella|tableau)\b", re.I)
+COMPARE_RX = re.compile(r"\b(compare|comparison|vs\.?|versus|vergleich\w*|confront\w*|compar\w*)\b", re.I)
+LAST_YEAR_RX = re.compile(r"\b(last year|previous year|year before|vorjahr\w*|letzte\w* jahr\w*|anno scorso|anno precedente|année dernière|année précédente|l'an dernier)\b", re.I)
+VIEW_OF = {"bar_chart": "bar", "line_chart": "line", "pie_chart": "donut"}
+VIEW_NAME = {"en": {"bar": "a bar chart", "line": "a line chart", "donut": "a pie chart", "table": "a table"},
+             "de": {"bar": "Balkendiagramm", "line": "Liniendiagramm", "donut": "Kreisdiagramm", "table": "Tabelle"},
+             "it": {"bar": "grafico a barre", "line": "grafico a linee", "donut": "grafico a torta", "table": "tabella"},
+             "fr": {"bar": "diagramme en barres", "line": "graphique en courbes", "donut": "camembert", "table": "tableau"}}
+REFINED_TEXT = {
+    "en": "Here is «{title}» as {view}: total {total} over {n} entries; the largest is {label} with {top}. You can save it to your dashboard, or ask for another view.",
+    "de": "Hier ist «{title}» als {view}: total {total} in {n} Positionen; am grössten ist {label} mit {top}. Sie können es aufs Dashboard speichern oder eine andere Ansicht wählen.",
+    "it": "Ecco «{title}» come {view}: totale {total} su {n} voci; la più alta è {label} con {top}. Può salvarlo sulla dashboard o chiedere un’altra vista.",
+    "fr": "Voici «{title}» en {view} : total {total} sur {n} postes ; le plus élevé est {label} avec {top}. Vous pouvez l’enregistrer sur le tableau de bord ou demander une autre vue.",
+}
+
+
+def _chf(x: float) -> str:
+    return "CHF " + f"{x:,.2f}".replace(",", "'")
+
+
+def requested_view(text: str) -> str | None:
+    chart = requested_chart(text)
+    if chart in VIEW_OF:
+        return VIEW_OF[chart]
+    if chart is None and TABLE_RX.search(text):
+        return "table"
+    return None
+
+
+def _period_of(args: dict, block: dict | None, today: dt.date) -> tuple[str, str]:
+    for a in (args, args.get("data_args") if isinstance(args.get("data_args"), dict) else {}, args.get("args") if isinstance(args.get("args"), dict) else {}):
+        if isinstance(a, dict) and a.get("date_from") and a.get("date_to"):
+            return str(a["date_from"])[:10], str(a["date_to"])[:10]
+    spec = (block or {}).get("spec") or {}
+    found = sorted(set(re.findall(r"\b20\d\d-\d\d-\d\d\b", json.dumps({k: spec.get(k) for k in ("subtitle", "data", "rows", "title")}, ensure_ascii=False))))
+    if len(found) >= 2:
+        return found[0], min(found[-1], today.isoformat())
+    last = today.replace(day=1) - dt.timedelta(days=1)
+    return last.replace(day=1).isoformat(), last.isoformat()
+
+
+def code_refine_call(prev: dict | None, block: dict | None, text: str, today: dt.date) -> tuple[str, dict] | None:
+    """(tool, args) that produce the refined result in code, or None (the model handles it: new period, compare…)."""
+    if not prev or not block:
+        return None
+    from trustroom.tools.widget_builder import VIEW_TYPES, block_items
+    view, top_n = requested_view(text), requested_count(TOP_N_RX, text)
+    cat = refine_category(text)
+    if requested_chart(text) == "histogram":
+        return None
+    if COMPARE_RX.search(text):
+        m = re.search(r"\b(20\d\d)\b", text)
+        if not (m or LAST_YEAR_RX.search(text)):
+            return None
+        inner = prev["args"] if prev["tool"] == "widget_builder" else (prev["args"].get("args") if prev["tool"] == "convert_view" and prev["args"].get("tool") == "widget_builder" else None)
+        if not isinstance(inner, dict):
+            d_from, d_to = _period_of(prev["args"], block, today)
+            src = prev["args"].get("data_args") if isinstance(prev["args"].get("data_args"), dict) else prev["args"]
+            inner = {"measure": "spending", "date_from": d_from, "date_to": d_to, "group_by": "category",
+                     **({"category": src["category"]} if isinstance(src.get("category"), str) else {})}
+        return "compare_periods", {"args": {k: v for k, v in inner.items() if k != "chart"}, **({"year": int(m.group(1))} if m else {})}
+    if periods.resolve(text, today):
+        return None
+    if prev["tool"] == "convert_view":
+        base_tool, base_args, index = prev["args"].get("tool"), prev["args"].get("args") or {}, prev["args"].get("index") or 0
+        prev_view, prev_top = prev["args"].get("view"), prev["args"].get("top_n")
+    else:
+        base_tool, base_args, index = prev["tool"], prev["args"], prev.get("block_index") or 0
+        prev_view, prev_top = None, None
+    if cat:
+        d_from, d_to = _period_of(base_args, block, today)
+        days = (dt.date.fromisoformat(d_to) - dt.date.fromisoformat(d_from)).days
+        chart = view or ("bar" if (prev_view or (block.get("spec") or {}).get("type")) not in VIEW_TYPES else (prev_view or block["spec"]["type"]))
+        return "widget_builder", {"measure": "spending", "category": cat, "date_from": d_from, "date_to": d_to,
+                                  "group_by": "merchant" if days <= 40 else "month", "chart": chart}
+    if not (view or top_n) or not block_items(block):
+        return None
+    cur = (block.get("spec") or {}).get("type")
+    view = view or prev_view or (cur if cur in VIEW_TYPES else "donut")
+    return "convert_view", {"tool": base_tool, "args": base_args, "index": index, "view": view,
+                            **({"top_n": top_n or prev_top} if (top_n or prev_top) else {}), "title": block.get("title")}
+
+
+def refined_text(block: dict, lang: str) -> str:
+    from trustroom.tools.widget_builder import view_summary
+    s = view_summary(block)
+    view = s["type"] if s["type"] in VIEW_NAME["en"] else "table"
+    lg = lang if lang in REFINED_TEXT else "en"
+    top = s["largest"] or {"label": "—", "value": 0}
+    return REFINED_TEXT[lg].format(title=s["title"], view=VIEW_NAME[lg][view], total=_chf(s["total"]), n=s["items"],
+                                   label=top["label"], top=_chf(top["value"]))
+
+
+def unwrap_prev(prev: dict) -> dict:
+    """A convert_view / compare_periods row seen by the model-driven refine: the underlying data call."""
+    a = prev.get("args") or {}
+    if prev.get("tool") == "convert_view" and isinstance(a.get("tool"), str) and isinstance(a.get("args"), dict):
+        inner = dict(a["args"])
+        if a["tool"] == "create_widget":
+            inner = {**inner, "type": {"donut": "pie_chart", "bar": "bar_chart", "line": "line_chart"}.get(a.get("view"), inner.get("type")),
+                     **({"top_n": a["top_n"]} if a.get("top_n") else {})}
+        return {**prev, "tool": a["tool"], "args": inner}
+    if prev.get("tool") == "compare_periods" and isinstance(a.get("args"), dict):
+        return {**prev, "tool": "widget_builder", "args": a["args"]}
+    return prev
