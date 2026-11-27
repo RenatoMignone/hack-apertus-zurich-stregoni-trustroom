@@ -454,7 +454,7 @@ def tax_set_aside(led: Ledger, a: dict):
 
 
 # ------------------------------------------------------------------------------------------------ 6
-UNTOUCHABLE = re.compile(r"nicht antasten|jugendspar|kinder|kid|youth|lina|mietkaution|deposit", re.I)
+UNTOUCHABLE = re.compile(r"nicht antasten|jugendspar|kinder|kid|youth|child|mietkaution|deposit", re.I)
 
 
 def savings_runway(led: Ledger, a: dict):

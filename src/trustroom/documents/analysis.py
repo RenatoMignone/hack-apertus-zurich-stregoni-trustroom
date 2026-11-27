@@ -135,7 +135,7 @@ SYN = {  # question word (en/de/fr/it) → words to look for in the German docum
     "remind": ["mahnung", "zahlbar"], "instal": ["rate", "ratenzahlung"], "owe": ["rate", "betrag"], "early": ["vorzeitig"],
     "pay": ["zahl", "betrag"], "cheap": ["zins/jahr", "variante", "zinssatz"], "risk": ["saron", "steigt", "weisung"],
     "option": ["variante", "optionen"], "offer": ["konditionen", "optionen"], "answer": ["weisung", "rückmeldung", "entscheid"],
-    "december": ["weisung", "15.12", "dezember"], "interest": ["zins"], "debit": ["belastet", "zins"], "statement": ["zins"],
+    "december": ["weisung", "dezember", "december", "frist", "deadline"], "interest": ["zins"], "debit": ["belastet", "zins"], "statement": ["zins"],
     "mortgage": ["hypothek"], "pension": ["vorsorge", "bvg"],
 }
 DEFAULT_KEYS = {
@@ -388,7 +388,8 @@ def reminder(text: str, led, q: str) -> dict:
                                                 "how": "contact the creditor by phone or e-mail before the due date" +
                                                        (f" ({fmt(due)})" if due else "")}
     if re.search(r"Schulzahnpflege", t):
-        f["possible_cost_contribution"] = "Families living in Winterthur can apply for a cost contribution from the school dental service (Schulzahnpflege)."
+        f["possible_cost_contribution"] = ("The bill mentions the school dental service (Schulzahnpflege): families can ask their municipality "
+                                           "whether a cost contribution is possible.")
     # already paid? any debit to this creditor / invoice after the invoice date
     words = [w for w in re.findall(r"[A-ZÄÖÜ][\wäöü]{4,}", creditor or "") if w.lower() not in ("praxis", "zahnarztpraxis")]
     key = [w.lower() for w in words] + ([f["invoice_no"].lower()] if f["invoice_no"] else [])
@@ -411,8 +412,8 @@ def reminder(text: str, led, q: str) -> dict:
         if offer:
             verdict += f" The practice offers {offer[1]} monthly instalments" + (" without extra fees" if offer[2] else "") + "."
     extra_mention = None
-    if re.search(r"\brent\b|miete|lina|without touching|this month|diesen monat|ce mois|questo mese|afford|enough|reicht|both", q.lower()):
-        try:   # «can I pay the dentist bill and the rent this month without touching Lina's account?»
+    if re.search(r"\brent\b|miete|without touching|this month|diesen monat|ce mois|questo mese|afford|enough|reicht|both", q.lower()):
+        try:   # «can I pay the dentist bill and the rent this month without touching my child's account?»
             mb = _month_budget(led, f)
             f["this_month"] = mb["budget"]
             verdict = mb["verdict"]
@@ -710,7 +711,7 @@ def pension(text: str, led, q: str) -> dict:
                "Disability, spouse/partner and orphan pensions are paid per year if you become disabled or die before retirement.",
                "Voluntary buy-in: extra payments are possible up to the amount shown; the certificate notes they are usually tax-deductible and cannot be withdrawn as a lump sum for 3 years."]
     ql = q.lower()
-    if re.search(r"partner|sara|lebenspartner|concubin|compagn|happens to me|if i die|death|tod\b|stirb|stirbt|décès|morte", ql) and f["partner_pension_per_year"]:
+    if re.search(r"partner|girlfriend|boyfriend|wife|husband|freundin|freund|ehefrau|ehemann|lebenspartner|concubin|compagn|happens to me|if i die|death|tod\b|stirb|stirbt|décès|morte", ql) and f["partner_pension_per_year"]:
         who = partner.get("partner_in_profile") or "your partner"
         verdict = (f"Not automatically: the certificate lists a partner's pension of CHF {_chf(f['partner_pension_per_year'])} per year, but {who} only gets it "
                    "if the partnership was reported to the pension fund in writing during your lifetime and the regulations' conditions are met"
@@ -920,7 +921,10 @@ def travel(text: str, led, q: str) -> dict:
         if so:
             f["savings_account"]["monthly_standing_order"] = so["amount"]
         f["remaining_after_your_share"] = r2(bal - need)
-        who = "if Sara pays half" if share < 1 and re.search(r"sara", ql) else ("if the cost is split in half" if share < 1 else "")
+        # the other person's name only if the customer said it («if <name> pays half»), never a name from the data
+        nm = re.search(r"\b([A-ZÄÖÜ][a-zäöüéè]+)\s+(?:pays|zahlt|paga|paie)\b", q or "")
+        other = nm.group(1) if nm else "the other person"
+        who = (f"if {other} pays half" if nm else "if the cost is split in half") if share < 1 else ""
         verdict = ((f"Yes, by the numbers: {who + ', ' if who else ''}your share is CHF {_chf(f['your_share_package'])} of the CHF {_chf(total)} package"
                     + (f" for {f['persons']} persons" if f["persons"] else "")
                     + (f", or CHF {_chf(need)} including {'half of ' if share < 1 else ''}the estimated CHF {_chf(extra)} for meals, entrance fees and local transport" if extra else "")
@@ -928,10 +932,10 @@ def travel(text: str, led, q: str) -> dict:
                    if bal >= need else
                    f"Not fully: your share is CHF {_chf(need)}, your account «{acc['name']}» holds CHF {_chf(bal)}; CHF {_chf(r2(need - bal))} are missing.")
         if share < 1 and f["deposit"] and f["balance_payment"]:
-            verdict += (f" If you pay the whole package first and Sara pays you back: deposit CHF {_chf(f['deposit']['amount'])} within 10 days of booking, "
-                        f"the rest CHF {_chf(f['balance_payment']['amount'])} by {f['balance_payment']['due']}.").replace("Sara", "Sara" if "sara" in ql else "the other person")
+            verdict += (f" If you pay the whole package first and {other} pays you back: deposit CHF {_chf(f['deposit']['amount'])} within 10 days of booking, "
+                        f"the rest CHF {_chf(f['balance_payment']['amount'])} by {f['balance_payment']['due']}.")
     return {"facts": f, "verdict": verdict,
-            "note": "Sara's share is not visible in your account; the not-included costs are the agency's estimate.",
+            "note": "The other person's share is not visible in your account; the not-included costs are the agency's estimate.",
             "_table": ("Trip cost and savings", [{"item": "Package total", "amount": total}, {"item": "Your share of the package", "amount": f.get("your_share_package")},
                                                  {"item": "Your share incl. estimated extras", "amount": f.get("your_share_incl_estimated_extras")},
                                                  {"item": (acc or {}).get("name", "Savings"), "amount": (acc or {}).get("current_balance_chf")},
@@ -1026,7 +1030,7 @@ def _month_budget(led, f: dict) -> dict:
     amt_ = lambda u: float(u.get("amount_chf") or u["amount"])
     s_now, s_later = r2(sum(amt_(u) for u in now)), r2(sum(amt_(u) for u in later))
     left = r2(bal - s_now)
-    protected = [a["name"] for a in led.accounts if re.search(r"jugend|junior|kind|youth|lina", a["name"], re.I)]
+    protected = [a["name"] for a in led.accounts if re.search(r"jugend|junior|kind|youth|child|enfant|bambin", a["name"], re.I)]
     b = {"everyday_account": main["name"], "balance_today": bal, "due_this_month": [{"date": fmt(due(u)), "to": u["payee_name"], "amount": amt_(u)} for u in now],
          "total_due_this_month": s_now, "left_after_this_month": left, "next_salary_expected_around": fmt(nxt),
          "further_scheduled_until_next_salary": s_later, "left_before_everyday_spending_until_salary": r2(left - s_later),
