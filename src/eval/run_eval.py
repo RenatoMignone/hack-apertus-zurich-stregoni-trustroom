@@ -231,6 +231,7 @@ def main() -> None:
     ap.add_argument("--id", action="append", help="only these case ids")
     ap.add_argument("--runs", type=int, default=1, help="runs per case")
     ap.add_argument("--check", action="store_true", help="only validate questions.yaml")
+    ap.add_argument("--workers", type=int, default=16, help="cases run in parallel (default 16; 1 = one after the other)")
     a = ap.parse_args()
 
     cases = load_cases()
@@ -238,18 +239,32 @@ def main() -> None:
     if a.check:
         print(f"questions.yaml OK: {len(cases)} cases, {sum(1 for c in cases if c.get('todo'))} todo")
         return
+    import concurrent.futures as cf
+    import threading
+    import time as _t
     results, model = [], ""
-    with httpx.Client(base_url=a.tr, timeout=400) as tr, httpx.Client(base_url=a.bank, timeout=30) as bank:
-        for run in range(a.runs):
-            for c in cases:
-                try:
-                    r = run_case(c, tr, bank)
-                except httpx.HTTPError as e:
-                    r = {"id": c["id"], "persona": c["persona"], "question": c.get("question"), "pass": False, "failed": ["backend"],
-                         "checks": {}, "reply": "", "blocks": [], "error": str(e)[:200], "todo": bool(c.get("todo"))}
-                model = model or r.get("model") or ""
-                results.append(r)
-                print(f"[{'PASS' if r['pass'] else 'FAIL'}] {c['id']} (run {run + 1}) {', '.join(r['failed'])}\n   {(r['reply'] or r.get('error') or '')[:200]}")
+    lock, t0 = threading.Lock(), _t.time()
+
+    def one(job):
+        run, c = job
+        # one HTTP client per case: cases run in parallel (each case keeps its own conversation)
+        with httpx.Client(base_url=a.tr, timeout=400) as tr, httpx.Client(base_url=a.bank, timeout=30) as bank:
+            try:
+                r = run_case(c, tr, bank)
+            except httpx.HTTPError as e:
+                r = {"id": c["id"], "persona": c["persona"], "question": c.get("question"), "pass": False, "failed": ["backend"],
+                     "checks": {}, "reply": "", "blocks": [], "error": str(e)[:200], "todo": bool(c.get("todo"))}
+        with lock:
+            print(f"[{'PASS' if r['pass'] else 'FAIL'}] {c['id']} (run {run + 1}) {', '.join(r['failed'])}\n   {(r['reply'] or r.get('error') or '')[:200]}", flush=True)
+        return r
+
+    jobs = [(run, c) for run in range(a.runs) for c in cases]
+    with cf.ThreadPoolExecutor(max_workers=max(1, a.workers)) as ex:
+        for r in ex.map(one, jobs):
+            model = model or r.get("model") or ""
+            results.append(r)
+    print(f"\n{sum(1 for r in results if r['pass'] and not r.get('todo'))}/{sum(1 for r in results if not r.get('todo'))} passed "
+          f"(+{sum(1 for r in results if r.get('todo'))} todo) in {_t.time() - t0:.0f} s with {a.workers} workers")
     md = write_report(results, a.runs, model, a.tr)
     print(f"\nSummary: {md}")
 

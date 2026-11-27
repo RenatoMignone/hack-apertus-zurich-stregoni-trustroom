@@ -180,7 +180,19 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         it = [{"due_date": u["due_date"], "payee": u["payee_name"], "amount": float(u.get("amount_chf") or u["amount"]),
                "type": u["type"], "description": (u.get("description") or "")[:80]} for u in led.upcoming
               if f <= u["due_date"] <= t and (not a.get("account_id") or u["debit_account_id"] == a["account_id"])]
-        return {"count": len(it), "total": A._chf(sum(A._c(x["amount"]) for x in it)), "payments": it[:20]}, blocks
+        it.sort(key=lambda x: x["due_date"])
+        tot = A._chf(sum(A._c(x["amount"]) for x in it))
+        title = f"Payments due {f[8:10]}.{f[5:7]}. – {t[8:10]}.{t[5:7]}.{t[:4]}"
+        blocks.append({"kind": "table", "title": title, "pinnable": True, "booking_ids": [],
+                       "spec": {"type": "table", "title": title, "currency": "CHF",
+                                "subtitle": f"{len(it)} payments, CHF {tot:,.2f} in total".replace(",", "'"),
+                                "columns": [{"key": "due_date", "label": "Due", "format": "date"}, {"key": "payee", "label": "To"},
+                                            {"key": "amount", "label": "Amount", "format": "currency"}],
+                                "rows": [{"due_date": x["due_date"], "payee": x["payee"], "amount": x["amount"]} for x in it],
+                                "footnote": "Scheduled in your e-banking: standing orders, eBills, direct debits and QR bills."}})
+        verdict = (f"{len(it)} payments are due from {f} to {t}, CHF {tot:,.2f} in total: ".replace(",", "'")
+                   + "; ".join(f"{x['due_date']} {x['payee']} CHF {x['amount']:,.2f}".replace(",", "'") for x in it[:12]) + ".")
+        return {"verdict": verdict, "count": len(it), "total": tot, "payments": it[:20]}, blocks
     if name == "get_standing_orders":
         return {"standing_orders": [{"payee": s["payee_name"], "amount": s["amount"], "frequency": s["frequency"],
                                      "next_execution": s.get("next_execution_date")} for s in led.standing_orders if s.get("status", "active") == "active"]}, blocks

@@ -61,6 +61,8 @@ def fill(tool_params: dict, args: dict, text: str, today: dt.date) -> dict:
             args = {**args, "months": 12 * (int(n) if n.isdigit() else 1)}
         elif "amount" in props and "target_chf" not in props:
             args = {k: v for k, v in args.items() if k != "months"}   # no date said: the model must not invent a deadline
+    if n and "date_from" in props and "date_to" in props:   # «next 30 days» = today and the following 29 days
+        return {**args, "date_from": today.isoformat(), "date_to": (today + dt.timedelta(days=int(n.group(1)) - 1)).isoformat()}
     if "date_from" not in props:
         return args
     p = resolve(text, today)

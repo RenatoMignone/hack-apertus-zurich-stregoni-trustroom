@@ -39,6 +39,25 @@ DONE_CLAIM = re.compile(r"\b(has|have|was|were) been (removed|deleted|cancell?ed
                         r"è stat[oa] (eliminat|cancellat|eseguit|pagat)|ho (eliminato|cancellato|pagato)|a été (supprimé|annulé|exécuté|payé)|j'ai (supprimé|annulé|payé)", re.I)
 ADVICE_WORDS = re.compile(r"\b(you should (buy|sell|invest)|i recommend (buying|selling|investing)|invest in|etf|stocks?|crypto|bitcoin|"
                           r"sollten sie .{0,20}(kaufen|verkaufen|investieren)|dovrebbe (comprare|vendere|investire)|vous devriez (acheter|vendre|investir))\b", re.I)
+WIDGET_ASK = re.compile(r"\b(create|add|make|build|put|save|pin)\b.{0,40}\bwidgets?\b|\bwidgets?\b.{0,30}\b(for|with|showing|listing|of)\b|"
+                        r"(erstell|füg|mach|speicher)\w*.{0,40}widget|crea\w*.{0,40}widget|aggiung\w*.{0,40}widget|cré\w*.{0,40}widget|ajout\w*.{0,40}widget", re.I)
+WIDGET_DONE = {"en": "I added «{title}» to your dashboard.", "de": "Ich habe «{title}» zu Ihrem Dashboard hinzugefügt.",
+               "it": "Ho aggiunto «{title}» alla sua dashboard.", "fr": "J'ai ajouté «{title}» à votre tableau de bord."}
+
+
+async def _drop_same_title(token: str, title: str | None) -> None:
+    """Avoid duplicates: remove a TrustRoom widget with the same title before adding the new one."""
+    if not title:
+        return
+    import httpx
+    from trustroom.banking.ledger import BANKING_API_URL
+    async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {token}"}, timeout=15) as http:
+        for d in (await http.get("/dashboards")).json().get("items", []):
+            for w in (await http.get(f"/dashboards/{d['id']}/widgets")).json().get("items", []):
+                if w.get("title") == title and w.get("type") == "custom":
+                    await http.delete(f"/dashboards/{d['id']}/widgets/{w['id']}")
+
+
 router = APIRouter()
 MAX_ROUNDS = 5
 
