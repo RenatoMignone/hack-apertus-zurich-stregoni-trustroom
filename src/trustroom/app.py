@@ -45,6 +45,9 @@ MAX_ROUNDS = 5
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="TrustRoom Stregoni")
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+if (STATIC / "fixtures").is_dir():
+    app.mount("/fixtures", StaticFiles(directory=STATIC / "fixtures"), name="fixtures")
 from trustroom import tax_export  # noqa: E402
 app.include_router(tax_export.router)
 from trustroom import documents  # noqa: E402
@@ -614,7 +617,7 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     base = public_base(request)
     for b in blocks:
         auto = b.pop("auto_pin", False)
-        if target_widget and b.get("kind") in ("chart", "table", "kpi", "forecast"):
+        if target_widget and b.get("kind") in ("chart", "table", "kpi", "forecast", "daily"):
             # refine of a pinned widget: update it in place instead of adding a second one
             try:
                 await update_widget(req.context, b, target_widget, cid, base)
@@ -632,7 +635,7 @@ async def chat(req: ChatRequest, request: Request) -> dict:
                 b["pin_error"] = str(e)[:120]
     if (live_wanted or DASHBOARD_RX.search(last_user)) and not is_refine and not any(b.get("pinned_widget_id") for b in blocks):
         # «put it on my dashboard (and update it monthly)» but the model did not use create_widget: pin the main result
-        b = next((x for x in blocks if x.get("pinnable") and x.get("kind") in ("chart", "table", "kpi", "forecast")), None)
+        b = next((x for x in blocks if x.get("pinnable") and x.get("kind") in ("chart", "table", "kpi", "forecast", "daily")), None)
         if b:
             try:
                 pinned = await pin_block(req.context, b, live=live_wanted, base_url=base)
@@ -786,10 +789,10 @@ async def pin(req: PinRequest, request: Request) -> dict:
 
 def widget_custom(b: dict) -> dict:
     """The `custom` object of a dashboard widget for a result block (declarative spec + booking IDs)."""
-    spec = dict(b.get("spec") or {})
-    if b.get("kind") == "forecast":
+    spec = dict(b.get("pin_spec") or b.get("spec") or {})   # daily chart: a declarative line spec for the dashboard
+    if b.get("kind") == "forecast" and not b.get("pin_spec"):
         spec = {k: spec[k] for k in ("type", "title", "currency", "data", "footnote") if k in spec}
-    if b.get("kind") not in ("chart", "table", "kpi", "forecast"):
+    if b.get("kind") not in ("chart", "table", "kpi", "forecast", "daily"):
         raise HTTPException(400, "this block cannot be pinned")
     return {"format": "declarative", "created_by": "TrustRoom (Apertus)", "spec": spec,
             "source": {"booking_ids": (b.get("booking_ids") or [])[:400]}}

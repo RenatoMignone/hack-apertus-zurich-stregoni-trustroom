@@ -714,6 +714,312 @@ function drawDownload(spec) {
   return wrap;
 }
 
+// ---------------------------------------------------------------- 5b. daily balance (kind "daily", tools_daily.py)
+// One point per day: balance line + money-out bars; hover = tooltip, click/arrow keys = that day's payments below.
+const DAILY_CSS = `
+.card[data-kind="daily"] { grid-column: 1 / -1; }
+.daily-head { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-bottom: 6px; }
+.daily-chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 11.5px; cursor: pointer; color: var(--navy-2); font-variant-numeric: tabular-nums; }
+.daily-chip:hover, .daily-chip:focus-visible { border-color: var(--teal-line); background: var(--teal-soft); outline: none; }
+.daily-chip b { font-weight: 600; }
+.daily-chip.drop b { color: #a4502f; } .daily-chip.low.neg b { color: var(--red); }
+.daily-range { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.daily-range button { border: 0; background: #fff; padding: 3px 10px; font: inherit; font-size: 11.5px; cursor: pointer; color: var(--muted); }
+.daily-range button + button { border-left: 1px solid var(--line); }
+.daily-range button[aria-pressed="true"] { background: var(--teal); color: #fff; }
+.daily-plot { position: relative; touch-action: pan-y; }
+.daily-plot svg { cursor: crosshair; }
+.daily-plot svg:focus { outline: none; } .daily-plot svg:focus-visible { outline: 2px solid var(--teal-line); outline-offset: 2px; border-radius: 6px; }
+.daily-tip { position: absolute; top: 4px; z-index: 5; pointer-events: none; background: var(--navy); color: #fff; border-radius: 8px; padding: 7px 9px; font-size: 11.5px; width: 214px; box-shadow: 0 4px 14px rgba(16,32,43,.25); line-height: 1.4; }
+.daily-tip .d { color: #b7c4cc; font-size: 11px; }
+.daily-tip .b { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.daily-tip .io { color: #cfd9df; margin: 1px 0 4px; font-variant-numeric: tabular-nums; }
+.daily-tip .row { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.daily-tip .row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.daily-tip .more { color: #b7c4cc; font-size: 10.5px; margin-top: 3px; }
+.daily-detail { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.daily-detail .dh { display: flex; align-items: center; gap: 6px; }
+.daily-detail .dh .t { font-weight: 600; font-size: 13.5px; flex: 1; min-width: 0; }
+.daily-detail .nav { border: 1px solid var(--line); background: #fff; border-radius: 6px; width: 30px; height: 28px; cursor: pointer; color: var(--navy-2); font: inherit; line-height: 1; }
+.daily-detail .nav:hover:not(:disabled), .daily-detail .nav:focus-visible { background: var(--teal-soft); border-color: var(--teal-line); outline: none; }
+.daily-detail .nav:disabled { opacity: .4; cursor: default; }
+.daily-detail .meta { font-size: 12px; color: var(--muted); margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+.daily-detail .neg { color: #a4502f; font-weight: 600; } .daily-detail .pos { color: var(--teal); font-weight: 600; }
+.daily-detail .empty { font-size: 12.5px; color: var(--muted); padding: 4px 0 6px; }
+.daily-items { list-style: none; margin: 0; padding: 0; }
+.daily-items button { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 6px; cursor: pointer; font: inherit; color: inherit; }
+.daily-items button:hover, .daily-items button:focus-visible { background: var(--teal-soft); outline: none; }
+.daily-items .tx { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.daily-items .am { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.daily-items .am.in { color: var(--teal); }
+.daily-items .sub { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daily-items .cat { display: inline-block; font-size: 10.5px; color: var(--teal); background: var(--teal-soft); border-radius: 5px; padding: 0 5px; margin-right: 6px; vertical-align: 1px; }
+.daily-items .cat.card { color: #7a4a14; background: #fbf0df; } .daily-items .cat.int { color: var(--muted); background: #eef1f3; }
+.daily-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; font-size: 12px; color: var(--muted); }
+`;
+function dailyCss() { if (!document.getElementById("daily-css")) document.head.append(h("style", { id: "daily-css", text: DAILY_CSS })); }
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function dayName(d) { const t = new Date(d + "T00:00:00"); return isNaN(t) ? fmtDate(d) : `${WD[t.getDay()]} ${fmtDate(d)}`; }
+function signed(n, cur) { return (n > 0 ? "+" : "") + fmtMoney(n, cur); }
+function trunc(t, n) { t = String(t || ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; }
+
+function drawDaily(spec, width, block) {
+  dailyCss();
+  const cur = spec.currency || "CHF";
+  const all = (spec.points || []).filter((p) => p && typeof p.balance === "number");
+  const fc = (spec.forecast_points || []).filter((p) => p && typeof p.balance === "number");
+  const wrap = h("div", { class: "daily" });
+  if (!all.length) { wrap.append(h("div", { class: "sub", text: "No days to show." })); return wrap; }
+  const head = h("div", { class: "daily-head" });
+  const plot = h("div", { class: "daily-plot" });
+  const tipEl = h("div", { class: "daily-tip", hidden: true });
+  const legend = h("div", { class: "legend" });
+  const detail = h("div", { class: "daily-detail", "aria-live": "polite" });
+  wrap.append(head, plot, legend, detail);
+  let range = all.length, sel = null, W = width, svg = null, geo = null;
+  const view = () => (range >= all.length ? all : all.slice(-range));
+  const worstIn = (pts) => pts.reduce((a, p) => ((p.change ?? 0) < (a.change ?? 0) ? p : a), pts[0]);
+
+  // ---- header: lowest point, biggest drop, range
+  function drawHead() {
+    head.replaceChildren();
+    const pts = view();
+    const low = pts.reduce((a, p) => (p.balance < a.balance ? p : a), pts[0]);
+    const drop = worstIn(pts);
+    head.append(h("button", { class: "daily-chip low" + (low.balance < 0 ? " neg" : ""), type: "button", title: "Select this day", onclick: () => select(all.indexOf(low), true) },
+      "Lowest ", h("b", { text: fmtMoney(low.balance, cur) }), " · " + shortLabel(low.date)));
+    if ((drop.change ?? 0) < 0) head.append(h("button", { class: "daily-chip drop", type: "button", title: "Select this day", onclick: () => select(all.indexOf(drop), true) },
+      "Biggest drop ", h("b", { text: fmtMoney(drop.change, cur) }), " · " + shortLabel(drop.date)));
+    const rg = h("span", { class: "daily-range", role: "group", "aria-label": "Period" });
+    for (const r of [30, 90]) {
+      const shown = Math.min(range, all.length), on = r === 30 ? shown <= 31 : shown > 31;
+      rg.append(h("button", { type: "button", "aria-pressed": on ? "true" : "false", text: `${r} days`, onclick: () => {
+        if (all.length >= r - 1) { range = Math.min(r, all.length); if (sel != null && sel < all.length - range) sel = all.indexOf(worstIn(view())); drawAll(); }
+        else if (typeof ask === "function" && !DEMO) ask(`Show my ${spec.account_name || "account"} day by day for the last ${r} days`);
+        else toast(`Ask: «show my account day by day for the last ${r} days»`);
+      } }));
+    }
+    head.append(rg);
+  }
+
+  // ---- chart
+  function drawChart() {
+    const pts = view(), off = all.length - pts.length, n = pts.length + fc.length;
+    const H = 272, m = { l: 50, r: 10, t: 30, b: 22 }, barH = 44, gap = 12;
+    const topB = H - m.b - barH - gap;
+    const vals = pts.map((p) => p.balance).concat(fc.map((p) => p.balance));
+    let mn = Math.min(...vals), mx = Math.max(...vals);
+    if (mn > 0 && mn < 0.35 * mx) mn = 0;
+    if (mx < 0) mx = 0;
+    const { lo, hi, ticks } = niceTicks(mn, mx, 5);
+    const y = (v) => m.t + (hi - v) / (hi - lo || 1) * (topB - m.t);
+    const step = (W - m.l - m.r) / Math.max(1, n);
+    const x = (i) => m.l + step * (i + 0.5);
+    const maxFlow = Math.max(1, ...pts.map((p) => Math.max(p.out || 0, p.in || 0)));
+    const bh = (v) => Math.sqrt(Math.max(0, v) / maxFlow) * barH;   // sqrt: a CHF 30 coffee day stays visible next to the rent
+    const barBase = H - m.b;
+    const id = "d" + (++uid);
+    svg = s("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: "group",
+      "aria-label": `${spec.title || "Daily balance"}. Use the arrow keys to move between days and Enter to open the transactions of a day.` });
+    const y0 = Math.max(m.t, Math.min(topB, y(0)));
+    svg.append(s("defs", {},
+      s("linearGradient", { id: id + "g", x1: 0, y1: 0, x2: 0, y2: 1 }, s("stop", { offset: "0%", "stop-color": "#2f6f62", "stop-opacity": 0.22 }), s("stop", { offset: "100%", "stop-color": "#2f6f62", "stop-opacity": 0.02 })),
+      s("clipPath", { id: id + "a" }, s("rect", { x: 0, y: 0, width: W, height: y0 })),
+      s("clipPath", { id: id + "b" }, s("rect", { x: 0, y: y0, width: W, height: H }))));
+    // grid + y axis
+    for (const t of ticks) {
+      const yy = y(t);
+      svg.append(s("line", { x1: m.l, x2: W - m.r, y1: yy, y2: yy, stroke: "#edf0f2", "stroke-width": 1 }));
+      svg.append(s("text", { x: m.l - 6, y: yy + 4, "text-anchor": "end", "font-size": 10.5, fill: "#63727c", text: fmtAxis(t) }));
+    }
+    if (fc.length) {
+      const fx = m.l + step * pts.length;
+      svg.append(s("rect", { x: fx, y: m.t - 6, width: W - m.r - fx, height: barBase - m.t + 6, fill: "#f6f8f9" }));
+      svg.append(s("text", { x: fx + 4, y: barBase - 2, "font-size": 10, fill: "#63727c", text: "Forecast" }));
+    }
+    const selBand = s("rect", { y: m.t - 6, height: barBase - m.t + 6, width: Math.max(2, step), fill: "#e6f0ed", visibility: "hidden" });
+    const hovLine = s("line", { y1: m.t - 6, y2: barBase, stroke: "#9aa5ad", "stroke-width": 1, "stroke-dasharray": "2 3", visibility: "hidden" });
+    svg.append(selBand);
+    // flow bars
+    svg.append(s("text", { x: m.l - 6, y: barBase - barH / 2 + 4, "text-anchor": "end", "font-size": 9.5, fill: "#63727c", text: "out/in" }));
+    svg.append(s("line", { x1: m.l, x2: W - m.r, y1: barBase, y2: barBase, stroke: "#d5dbdf", "stroke-width": 1 }));
+    const bw = Math.max(1, step * 0.72);
+    pts.forEach((p, i) => {
+      if (p.out > 0) svg.append(s("rect", { x: x(i) - bw / 2, y: barBase - bh(p.out), width: bw, height: Math.max(1, bh(p.out)), rx: Math.min(2, bw / 3), fill: p.drop_rank ? "#c7714f" : "#e3a98f" }));
+      if (p.in > 0) svg.append(s("rect", { x: x(i) + bw / 2 - Math.max(1.5, bw * 0.4), y: barBase - bh(p.in), width: Math.max(1.5, bw * 0.4), height: Math.max(1, bh(p.in)), rx: 1, fill: "#4f9d8a" }));
+    });
+    // zero line
+    if (lo <= 0 && hi >= 0) {
+      svg.append(s("line", { x1: m.l, x2: W - m.r, y1: y(0), y2: y(0), stroke: "#b3261e", "stroke-width": 1, "stroke-dasharray": "3 3" }));
+      svg.append(s("text", { x: m.l + 4, y: y(0) - 4, "text-anchor": "start", "font-size": 10, fill: "#b3261e", class: "halo", text: cur + " 0" }));
+    }
+    // balance area + line (red below zero)
+    const P = pts.map((p, i) => [x(i), y(p.balance)]);
+    const line = P.map((q, k) => (k ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1)).join(" ");
+    const floor = y(Math.max(lo, Math.min(0, hi)));
+    svg.append(s("path", { d: `${line} L${P[P.length - 1][0].toFixed(1)} ${floor} L${P[0][0].toFixed(1)} ${floor} Z`, fill: `url(#${id}g)` }));
+    svg.append(s("path", { d: line, fill: "none", stroke: "#2f6f62", "stroke-width": 2, "stroke-linejoin": "round", "clip-path": `url(#${id}a)` }));
+    svg.append(s("path", { d: line, fill: "none", stroke: "#b3261e", "stroke-width": 2, "stroke-linejoin": "round", "clip-path": `url(#${id}b)` }));
+    if (fc.length) {
+      const F = [P[P.length - 1]].concat(fc.map((p, k) => [x(pts.length + k), y(p.balance)]));
+      const fl = F.map((q, k) => (k ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1)).join(" ");
+      svg.append(s("path", { d: fl, fill: "none", stroke: "#10202b", "stroke-width": 1.8, "stroke-dasharray": "5 4", "clip-path": `url(#${id}a)` }));
+      svg.append(s("path", { d: fl, fill: "none", stroke: "#b3261e", "stroke-width": 1.8, "stroke-dasharray": "5 4", "clip-path": `url(#${id}b)` }));
+    }
+    // x labels: month starts (+ first day)
+    const every = Math.max(1, Math.ceil(n / Math.max(3, Math.floor(W / 64))));
+    const allDates = pts.map((p) => p.date).concat(fc.map((p) => p.date));
+    let lastX = -1e9;
+    allDates.forEach((d, i) => {
+      const monthStart = d.endsWith("-01");
+      if (!(i === 0 || monthStart || (n <= 45 && i % every === 0))) return;
+      if (x(i) - lastX < 44) return;
+      lastX = x(i);
+      const lab = monthStart ? MONTHS[+d.slice(5, 7) - 1] : shortLabel(d);
+      svg.append(s("text", { x: x(i), y: H - m.b + 15, "text-anchor": "middle", "font-size": 10.5, fill: "#63727c", text: lab }));
+    });
+    // notable days: markers on the line, short labels on two rows at the top (collision-checked)
+    const notable = pts.map((p, i) => ({ p, i })).filter(({ p }) => p.label || p.tag)
+      .sort((a, b) => (a.p.drop_rank || 9) - (b.p.drop_rank || 9) || (a.p.tag === "rent" ? 0 : 1) - (b.p.tag === "rent" ? 0 : 1));
+    const rows = [[], []];
+    for (const { p, i } of notable) {
+      const color = p.tag === "salary" ? "#2f6f62" : p.tag === "rent" ? "#10202b" : "#c7714f";
+      svg.append(s("circle", { cx: x(i), cy: y(p.balance), r: 3.8, fill: color, stroke: "#fff", "stroke-width": 1.2 }));
+      const text = p.tag === "drop" || (p.drop_rank && !p.tag) ? `${trunc(p.label, 11)} ${fmtAxis(p.change)}` : (p.label || p.tag);
+      const wTxt = text.length * 5.6 + 6;
+      let lx = Math.max(m.l + wTxt / 2, Math.min(W - m.r - wTxt / 2, x(i)));
+      const row = rows.findIndex((r) => r.every(([a, b]) => lx + wTxt / 2 < a || lx - wTxt / 2 > b));
+      if (row < 0) continue;
+      rows[row].push([lx - wTxt / 2 - 4, lx + wTxt / 2 + 4]);
+      const ty = 10 + row * 12;
+      svg.append(s("line", { x1: x(i), x2: x(i), y1: ty + 3, y2: y(p.balance) - 4, stroke: color, "stroke-width": 0.8, "stroke-opacity": 0.45, "stroke-dasharray": "1 2" }));
+      svg.append(s("text", { x: lx, y: ty, "text-anchor": "middle", "font-size": 10, "font-weight": 600, fill: color, class: "halo", text }));
+    }
+    // lowest point
+    const lowI = pts.reduce((a, p, i) => (p.balance < pts[a].balance ? i : a), 0);
+    const lowC = pts[lowI].balance < 0 ? "#b3261e" : "#10202b";
+    svg.append(s("circle", { cx: x(lowI), cy: y(pts[lowI].balance), r: 6, fill: "none", stroke: lowC, "stroke-width": 1.8 }));
+    svg.append(s("text", { x: Math.max(m.l + 16, Math.min(W - m.r - 16, x(lowI))), y: Math.min(topB + 9, y(pts[lowI].balance) + 17), "text-anchor": "middle", "font-size": 10, "font-weight": 600, fill: lowC, class: "halo", text: "Lowest" }));
+    if (spec.forecast_lowest && fc.length) {
+      const k = fc.findIndex((p) => p.date === spec.forecast_lowest.date);
+      if (k >= 0) {
+        const c2 = fc[k].balance < 0 ? "#b3261e" : "#10202b";
+        svg.append(s("circle", { cx: x(pts.length + k), cy: y(fc[k].balance), r: 5, fill: "#fff", stroke: c2, "stroke-width": 1.6, "stroke-dasharray": "2 2" }));
+      }
+    }
+    svg.append(hovLine);
+    const selDot = s("circle", { r: 4.5, fill: "#fff", stroke: "#10202b", "stroke-width": 2, visibility: "hidden" });
+    svg.append(selDot);
+    // interaction layer
+    const hit = s("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H - m.b, fill: "transparent" });
+    svg.append(hit);
+    geo = { off, pts, n, x, y, step, W, selBand, hovLine, selDot };
+    const idxAt = (ev) => {
+      const r = svg.getBoundingClientRect();
+      const vx = (ev.clientX - r.left) * W / r.width;
+      return Math.max(0, Math.min(n - 1, Math.floor((vx - m.l) / step)));
+    };
+    hit.addEventListener("pointermove", (ev) => hover(idxAt(ev)));
+    hit.addEventListener("pointerleave", () => { hovLine.setAttribute("visibility", "hidden"); tipEl.hidden = true; });
+    hit.addEventListener("click", (ev) => { const i = idxAt(ev); if (i < pts.length) select(off + i, false); });
+    svg.addEventListener("keydown", (ev) => {
+      if (sel == null) sel = all.length - 1;
+      const k = { ArrowLeft: -1, ArrowRight: 1, PageUp: -7, PageDown: 7 }[ev.key];
+      if (k) { ev.preventDefault(); select(Math.max(off, Math.min(all.length - 1, sel + k)), false, true); }
+      else if (ev.key === "Home") { ev.preventDefault(); select(off, false, true); }
+      else if (ev.key === "End") { ev.preventDefault(); select(all.length - 1, false, true); }
+      else if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); showBookings(all[sel].ids); }
+      else if (ev.key === "Escape") tipEl.hidden = true;
+    });
+    svg.addEventListener("blur", () => { tipEl.hidden = true; });
+    plot.replaceChildren(svg, tipEl);
+    legend.replaceChildren(
+      h("span", {}, h("span", { class: "sw", style: "background:#2f6f62" }), "Balance at end of day"),
+      h("span", {}, h("span", { class: "sw", style: "background:#e3a98f" }), "Money out"),
+      h("span", {}, h("span", { class: "sw", style: "background:#4f9d8a" }), "Money in"),
+      fc.length ? h("span", {}, h("span", { class: "sw dash", style: "border-color:#10202b" }), "Forecast") : null);
+  }
+
+  function hover(i) {
+    if (!geo) return;
+    const { pts, x, W, hovLine } = geo;
+    const px = x(i);
+    hovLine.setAttribute("x1", px); hovLine.setAttribute("x2", px); hovLine.setAttribute("visibility", "visible");
+    tipEl.replaceChildren();
+    if (i < pts.length) {
+      const p = pts[i];
+      tipEl.append(h("div", { class: "d", text: dayName(p.date) }), h("div", { class: "b", text: fmtMoney(p.balance, cur) }),
+        h("div", { class: "io", text: `In ${fmtMoney(p.in || 0, "")} · Out ${fmtMoney(p.out || 0, "")}` + ((p.change ?? 0) !== 0 ? ` · ${signed(p.change, "")}` : "") }));
+      (p.items || []).slice(0, 3).forEach((it) => tipEl.append(h("div", { class: "row" }, h("span", { text: it.text }), h("span", { text: fmtNum(it.amount) }))));
+      const rest = (p.count || (p.items || []).length) - Math.min(3, (p.items || []).length);
+      tipEl.append(h("div", { class: "more", text: (p.items || []).length ? (rest > 0 ? `+${rest} more · ` : "") + "click for details" : "No bookings · balance carried over" }));
+    } else {
+      const f = fc[i - pts.length];
+      tipEl.append(h("div", { class: "d", text: dayName(f.date) + " · forecast" }), h("div", { class: "b", text: fmtMoney(f.balance, cur) }));
+      (f.events || []).forEach((e) => tipEl.append(h("div", { class: "row" }, h("span", { text: e }))));
+      tipEl.append(h("div", { class: "more", text: "Estimate: scheduled payments, expected income, average daily spending" }));
+    }
+    tipEl.hidden = false;
+    const r = svg.getBoundingClientRect(), scale = r.width / W, tw = tipEl.offsetWidth || 214;
+    const cx = px * scale;
+    tipEl.style.left = Math.max(0, Math.min(r.width - tw, cx > r.width / 2 ? cx - tw - 12 : cx + 12)) + "px";
+  }
+
+  function select(i, scroll, fromKey) {
+    if (i == null || i < 0 || !all[i]) return;
+    if (i < all.length - range) { range = all.length; sel = i; drawAll(); return; }
+    sel = i;
+    if (geo) {
+      const k = i - geo.off;
+      geo.selBand.setAttribute("x", geo.x(k) - geo.step / 2); geo.selBand.setAttribute("width", Math.max(2, geo.step)); geo.selBand.setAttribute("visibility", "visible");
+      geo.selDot.setAttribute("cx", geo.x(k)); geo.selDot.setAttribute("cy", geo.y(all[i].balance)); geo.selDot.setAttribute("visibility", "visible");
+      if (fromKey) hover(k);
+    }
+    drawDetail();
+    if (scroll) detail.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function drawDetail() {
+    detail.replaceChildren();
+    if (sel == null) return;
+    const p = all[sel], cnt = p.count || (p.items || []).length;
+    const off = all.length - view().length;
+    detail.append(h("div", { class: "dh" },
+      h("button", { class: "nav", type: "button", "aria-label": "Previous day", text: "‹", disabled: sel <= off, onclick: () => select(sel - 1) }),
+      h("div", { class: "t", text: dayName(p.date) + (p.label ? " · " + p.label : "") }),
+      h("button", { class: "nav", type: "button", "aria-label": "Next day", text: "›", disabled: sel >= all.length - 1, onclick: () => select(sel + 1) })));
+    detail.append(h("div", { class: "meta" }, `Balance at end of day ${fmtMoney(p.balance, cur)} · `,
+      h("span", { class: (p.change ?? 0) < 0 ? "neg" : (p.change ?? 0) > 0 ? "pos" : null, text: (p.change ?? 0) === 0 ? "no change" : signed(p.change, cur) }),
+      cnt ? ` · in ${fmtNum(p.in || 0)} · out ${fmtNum(p.out || 0)}` : ""));
+    if (!cnt) { detail.append(h("div", { class: "empty", text: "No bookings on this day: the balance was carried over." })); return; }
+    const ul = h("ul", { class: "daily-items" });
+    for (const it of p.items || []) {
+      const catCls = "cat" + (it.type === "card_settlement" ? " card" : it.internal ? " int" : "");
+      ul.append(h("li", {}, h("button", { type: "button", title: "Open this movement in the e-banking", onclick: () => showBookings(it.ids) },
+        h("span", { class: "tx" }, h("span", { class: catCls, text: it.internal ? "Own transfer" : (it.category || "Other") }), it.text),
+        h("span", { class: "am " + (it.amount > 0 ? "in" : "out"), text: signed(it.amount, "") }),
+        it.detail ? h("span", { class: "sub", text: it.detail }) : null)));
+    }
+    detail.append(ul);
+    const more = p.more || Math.max(0, cnt - (p.items || []).length);
+    detail.append(h("div", { class: "daily-foot" }, h("span", { text: more ? `+${more} more on this day` : `${cnt} transaction${cnt === 1 ? "" : "s"}` }),
+      (p.ids || []).length ? h("button", { class: "link", type: "button", text: `Show all of this day (${cnt})`, onclick: () => showBookings(p.ids) }) : null));
+  }
+
+  function drawAll() { drawHead(); drawChart(); if (sel != null) select(sel); }
+  // start on the biggest drop: the day that makes the customer ask «what happened here?»
+  const first = all.findIndex((p) => p.drop_rank === 1);
+  sel = first >= 0 ? first : all.indexOf(worstIn(all));
+  drawAll();
+  if (typeof ResizeObserver === "function") {
+    let t = null;
+    new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { const w = chartWidth(wrap); if (Math.abs(w - W) > 30) { W = w; drawAll(); } }, 120); }).observe(wrap);
+  }
+  return wrap;
+}
+
+dailyCss();   // before the first card is measured, so a daily card already spans the full result grid
+
 // ---------------------------------------------------------------- 6. block card (with traceability + pin)
 function blockIds(block) {
   const spec = block.spec || {};
@@ -747,6 +1053,9 @@ function renderBlock(block, container) {
       const { svg, series } = drawLine(spec, width);
       body.append(svg); const lg = seriesLegend(series); if (lg) body.append(lg);
       if ((spec.data || []).some((d) => d.booking_ids?.length)) clickHint = "Click a point to see its transactions.";
+    } else if (kind === "daily") {
+      body.append(drawDaily(spec, chartWidth(body), block));
+      clickHint = "Hover or tap a day for its payments; click (or use ← →) to list them below.";
     } else if (kind === "forecast") {
       const { svg, series } = drawLine(spec, width, true);
       body.append(svg); const lg = seriesLegend(series); if (lg) body.append(lg);
@@ -787,7 +1096,7 @@ function renderBlock(block, container) {
   } else trace.append(h("span"));
   if (kind === "advisor") trace.replaceChildren();
   const acts = h("span", { class: "acts" });
-  if (["chart", "table", "kpi", "forecast"].includes(kind) && !DEMO) acts.append(refineButton(block));
+  if (["chart", "table", "kpi", "forecast", "daily"].includes(kind) && !DEMO) acts.append(refineButton(block));
   if (block.pinnable && kind !== "proposal") { acts.append(pinButton(block)); acts.append(pinButton(block, true)); }
   else if (block.pinned_widget_id) acts.append(h("span", { class: "pin done", text: block.updated_widget ? "✓ Dashboard widget updated" : (block.live ? "✓ On your dashboard · updates monthly" : "✓ On your dashboard") }));
   if (acts.childNodes.length) trace.append(acts);
@@ -1349,6 +1658,15 @@ function demoBlocks() {
   ];
 }
 async function demoAnswer() {
+  // ?demo=1&fixture=daily-daniela: replay a recorded /api/chat answer from fixtures/<name>.json (demo personas only)
+  const fx = params.get("fixture");
+  if (fx && /^[\w-]+$/.test(fx)) {
+    const r = await fetch(`fixtures/${fx}.json`);
+    if (!r.ok) throw new Error(`Fixture ${fx} not found`);
+    const d = await r.json();
+    $("demoBanner").textContent = "Demo mode: recorded TrustRoom answer for a demo persona (fixture " + fx + "), replayed without a backend.";
+    return { reply: d.reply, blocks: d.blocks || [], guard: d.guard || { ok: true } };
+  }
   await new Promise((r) => setTimeout(r, 900));
   return {
     reply: "DEMO ANSWER (fake data). Your balance stays positive until the rent on 01.12, then drops to its lowest point before the next salary. Below: where the money went, the last 6 months, and a transfer you could review.",
@@ -1397,7 +1715,7 @@ if (DEMO) $("demoBanner").hidden = false;
 updateWhere();
 renderWelcome();
 applyLayout();
-if (DEMO) ask("Will my money last until the next salary?");
+if (DEMO) ask(params.get("fixture") ? (params.get("q") || "Show me my account day by day") : "Will my money last until the next salary?");
 </script>
 </body>
 </html>
