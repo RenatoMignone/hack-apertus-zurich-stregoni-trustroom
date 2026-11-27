@@ -508,8 +508,11 @@ def distress_answer(led, lang: str, conv: int, cid: str, decision: dict, t0: flo
             "model": "rule", "seconds": round(time.time() - t0, 1)}
 
 
-def recent_named_document(cid: str, question: str, hours: float = 3.0) -> str | None:
-    """The customer's most recent upload (last `hours`) whose document type the question names clearly (score ≥ 3)."""
+def recent_named_document(cid: str, question: str, hours: float = 3.0, conversation_id: int | None = None) -> str | None:
+    """The customer's most recent upload IN THIS CONVERSATION (last `hours`) whose document type the question names clearly
+    (score ≥ 3). An upload from another conversation never becomes context of a question («answered from a document nobody attached»)."""
+    if conversation_id is None:
+        return None
     import datetime as _dt
     score = {}
     for dtype, pats in analysis.TOPICS.items():
@@ -531,7 +534,7 @@ def recent_named_document(cid: str, question: str, hours: float = 3.0) -> str | 
                 ts = ts if ts.tzinfo else ts.replace(tzinfo=_dt.timezone.utc)
             except ValueError:
                 continue
-            if d["doc_type"] == dtype and (now - ts).total_seconds() <= hours * 3600:
+            if d["doc_type"] == dtype and (now - ts).total_seconds() <= hours * 3600 and d.get("conversation_id") == conversation_id:
                 return d["doc_id"]
     return None
 
@@ -640,7 +643,7 @@ async def chat_turn(req: ChatRequest) -> dict:
 
     # documents count only when attached in this request, uploaded in this conversation or explicitly referenced
     # («the contract I uploaded»); an upload from an earlier chat never becomes context of an unrelated question
-    if not att and not req.refine_block_id and (recent := recent_named_document(cid, last_user)):
+    if not att and not req.refine_block_id and (recent := recent_named_document(cid, last_user, conversation_id=saved["id"] if saved else None)):
         # «laut Mietvertrag», «uf dere Abrechnig», «diese Japanreise», «die Verlängerung»: the question names a document the
         # customer uploaded in the last hours: its extracted fields answer it (never ask for figures that are in it)
         att = [recent]

@@ -145,7 +145,7 @@ def _get(cid: str, doc_id: str | None = None, *, exact: bool = False) -> dict | 
 
 def list_docs(cid: str, limit: int = 10) -> list[dict]:
     _ensure()
-    return store._q("SELECT doc_id, filename, doc_type, chars_total, created_at FROM document_texts WHERE customer_id=? "
+    return store._q("SELECT doc_id, filename, doc_type, chars_total, created_at, conversation_id FROM document_texts WHERE customer_id=? "
                     "ORDER BY created_at DESC, rowid DESC LIMIT ?", (cid, int(limit)))
 
 
