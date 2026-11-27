@@ -5,12 +5,13 @@ Run from the repo root:  python src/eval/ground_truth.py --json src/eval/ground_
 
 Definitions (agree on these as a team; the engine must use the same ones):
 - TODAY = 2026-11-27 (GET /system/info). "Last month" = October 2026.
-- Spending = money leaving the customer, net of refunds. NOT spending: transfers between own accounts,
-  savings/3a standing orders, securities_buy, loan amortisation, the Visa LSV bill (card_settlement;
-  replaced by the individual card purchases). ATM withdrawals ARE counted (cash spent).
+- Spending = all money leaving the customer, net of refunds. NOT spending: transfers between own accounts,
+  savings/3a standing orders, securities_buy, the Visa LSV bill (card_settlement; replaced by the individual
+  card purchases). ATM withdrawals and mortgage amortisation ARE counted (money out; the app shows
+  amortisation as its own category "Mortgage repayment").
 - A card purchase counts on its transaction_date (the day it was made), as on the card statement.
-- Online shops = e-commerce retailers (Zalando, Galaxus, Digitec, Brack, Microspot, Etsy, Amazon,
-  AliExpress, Blacksocks, Klarna-financed Zalando orders, Ricardo purchases, and card purchases
+- Online shops = e-commerce retailers and marketplaces (Zalando, Galaxus, Digitec, Brack, Microspot, Etsy, Amazon,
+  AliExpress, Blacksocks, Vinted, Klarna-financed orders, Ricardo purchases, and card purchases
   with channel=online at retail merchants). Not: subscriptions, transport, travel, physical stores (H&M, Manor).
 - Last 6 months for the chart = May–Oct 2026 (complete months). November is shown separately as partial.
 - Next 30 days = due_date 2026-11-27 .. 2026-12-26 from upcoming_payments.csv.
@@ -33,9 +34,9 @@ PERSONAS = {
     "marco": "P4_Marco_Baumann",
 }
 SHOP_CP = {"Zalando", "Galaxus", "Digitec", "Digitec Galaxus", "Brack", "Microspot", "Etsy",
-           "Amazon.de", "AliExpress", "Blacksocks", "Interdiscount"}
+           "Amazon.de", "AliExpress", "Blacksocks", "Interdiscount", "Vinted"}
 CARD_RETAIL_ONLINE = SHOP_CP | {"IKEA"}
-NOT_SPENDING_TYPES = {"account_transfer", "securities_buy", "card_settlement", "loan_amortisation"}
+NOT_SPENDING_TYPES = {"account_transfer", "securities_buy", "card_settlement"}
 
 
 def load(persona):
@@ -175,13 +176,19 @@ def lukas_extra():
     res["salary_matches_payslip"] = bool(abs(res["salary_nov_2026"]["value"] - 8742.35) < 0.01)
     for a in acc.itertuples():
         res[f"balance_{a.account_id}"] = r2(a.current_balance)
-    # Subscriptions on the Visa card: compare first vs last price per merchant
-    subs = c[c.merchant_name.isin(["Netflix", "Spotify", "Dropbox", "Apple iCloud+", "Tages-Anzeiger Digital", "Strava"])]
+    # Subscriptions whose price went up: card subscriptions (CHF-priced only; Dropbox is billed in USD, so its
+    # CHF amount moves with the exchange rate and is not a price rise) + direct-debit/eBill subscriptions.
     changes = {}
-    for m, g in subs.sort_values("transaction_date").groupby("merchant_name"):
-        first, latest = g.iloc[0].amount_chf, g.iloc[-1].amount_chf
-        if latest > first:
-            changes[m] = {"from": r2(first), "to": r2(latest)}
+    card_subs = c[c.merchant_name.isin(["Netflix", "Spotify", "Apple iCloud+", "Tages-Anzeiger Digital"])]
+    for m, g in card_subs.sort_values("transaction_date").groupby("merchant_name"):
+        steps = list(dict.fromkeys(g.amount_chf.round(2)))
+        if steps[-1] > steps[0]:
+            changes[m] = {"from": r2(steps[0]), "to": r2(steps[-1]), "steps": [r2(x) for x in steps]}
+    for m in ["Fitnesspark Zürich Stadelhofen", "Swisscom (Schweiz) AG", "Salt Mobile SA"]:
+        g = b[(b.counterparty_name == m) & (b.amount < 0)].sort_values("booking_date")
+        steps = list(dict.fromkeys((-g.amount).round(2)))
+        if steps and steps[-1] > steps[0]:
+            changes[m] = {"from": r2(steps[0]), "to": r2(steps[-1]), "steps": [r2(x) for x in steps]}
     res["subscriptions_more_expensive"] = changes
     return res
 
