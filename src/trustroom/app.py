@@ -528,6 +528,8 @@ YN_QUESTION = re.compile(r"^\s*(did|do|does|is|are|was|were|has|have|had|can|cou
                          r"habe|hat|hast|ist|sind|war|kann|können|wird|reicht|gibt|ho|ha|è|sono|posso|può|ai|a|est|sont|puis)\b", re.I)
 YN_START = re.compile(r"^\W*(yes|no|ja|nein|sì|si|no|oui|non)\b", re.I)
 YN_WORD = {"en": ("Yes", "No"), "de": ("Ja", "Nein"), "it": ("Sì", "No"), "fr": ("Oui", "Non")}
+NO_CREDIT = re.compile(r"funding options|financing|finance it|take (out )?a loan|personal loan|borrow|credit (line|card limit)|overdraft|"
+                       r"kredit aufnehmen|finanzierung|privatkredit|ausleihen|finanziament|prestito|prendere in prestito|financement|emprunt", re.I)
 FX_SCENARIO = re.compile(r"\b(yen|euro|dollar|usd|eur|jpy|gbp|pound|franc|exchange rate|wechselkurs|cambio|taux de change|währung|valuta|devise)\b.{0,40}"
                          r"\b(rise|rises|fall|falls|up|down|steig\w*|fäll\w*|sale|scende|monte|baisse|\d+ ?%)", re.I)
 FX_NOTE = {"en": "Exchange rates cannot be predicted: nobody knows how the currency will move, so this is only a what-if, not a forecast.",
@@ -594,6 +596,11 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any l
     (re.compile(r"(subscription|abo)\w*.*(more expensive|teurer|rincar|plus cher)|(more expensive|teurer|rincar|plus cher).*(subscription|abo)", re.I), ["subscription_price_changes"]),
     (re.compile(r"(answer|antwort|rispond|répond).*(offer|angebot|offerta|offre)|(offer|angebot|offerta|offre).*(15\.? ?dec|15\.? ?dez|15 dic)", re.I), ["mortgage_maturities"]),
     (re.compile(r"\b(19\d\d|20(0\d|1\d|2[0-2]))\b.{0,40}|.{0,60}\b(19\d\d|20(0\d|1\d|2[0-2]))\b", re.I), ["aggregate_bookings"]),  # before the data starts
+    (re.compile(r"(can i|could i|can we|kann ich|können wir|posso|possiamo|puis-je|pouvons).{0,30}(afford|do it|spend|buy|go|leisten|kaufen|ausgeben|permett|comprare|spendere|permettre|acheter|dépenser)|"
+                r"(want|plan|planning|möchte|will|voglio|vorrei|veux|voudrais).{0,60}(spend|buy|trip|travel|reise|kaufen|ausgeben|viaggio|comprare|spendere|voyage|acheter|dépenser).{0,60}\d|"
+                r"when (can|could|will) i (afford|buy|go|do)|wann kann ich|quando potr|quand pourr", re.I), ["afford_plan"]),
+    (re.compile(r"(remove|cancel|delete|stop|change|edit|lösch|stopp|änder|annull|cancell|elimin|modific|supprim|annul|modifi).{0,40}(standing order|dauerauftr|ordine permanente|ordre permanent)|"
+                r"(standing order|dauerauftr|ordine permanente|ordre permanent).{0,40}(remove|cancel|delete|stop|change|lösch|änder|annull|cancell|elimin|supprim|annul)", re.I), ["standing_orders_manage"]),
     (re.compile(r"credit ?card|kreditkarte|carta di credito|carte de crédit|debit ?card", re.I), ["card_spending"]),
     (re.compile(r"salary|paycheck|payday|get paid|lohn\b|gehalt|stipendio|salaire", re.I), ["next_salary"]),
     (re.compile(r"(balance|saldo|kontostand|solde).{0,40}(future|next|coming|end of|in \d+|forecast|will)|(forecast|predict|prognos|prevision|prévision|vorhersage)", re.I), ["liquidity_forecast"]),
@@ -625,20 +632,32 @@ def _one_line(n: str) -> str:
 FORCED: dict = {}  # question → tool forced on the first round by a deterministic hint
 
 
+FOLLOW_UP = re.compile(r"^\W*(and|und|e|et|also|auch|anche|aussi|what about|und was|e per|et pour|ok|okay|yes|ja|sì|si|oui|no|nein|non)\b|"
+                       r"\b(the first|the second|the last|that one|this one|the same|it|that|those|them|der erste|die erste|das erste|den ersten|"
+                       r"diese[nrs]?|davon|il primo|la prima|quello|quella|questo|le premier|la première|celui|celle|ça)\b", re.I)
+
+
 async def route_tools(question: str, history: list[dict], prevs: list[dict], is_refine: bool) -> list[str]:
     picked: list[str] = []
     FORCED.pop(question, None)
+    users = [m.get("content", "") for m in (history or []) if m.get("role") == "user"]
+    q_route = question
+    if len(users) >= 2 and (len(question.split()) <= 7 or FOLLOW_UP.search(question)):
+        # a follow-up («remove the first one»): route on the previous question too, and keep the tools just used
+        q_route = users[-2] + " → " + question
+        picked += [p.get("tool") or p.get("name") for p in (prevs or []) if (p.get("tool") or p.get("name")) in TOOL_DEFS]
     for rx, names in ROUTE_HINTS:
-        if rx.search(question):
+        if rx.search(q_route):
             hit = [n for n in names if n in TOOL_DEFS]
-            if hit and len(names) == 1 and not is_refine:
+            # a tool is forced only by the customer's own words, never by the previous question alone
+            if hit and len(names) == 1 and not is_refine and rx.search(question):
                 FORCED[question] = hit[0]
             picked += hit
     if is_refine:
         picked += [p.get("tool") or p.get("name") for p in prevs if (p.get("tool") or p.get("name")) in TOOL_DEFS]
     catalogue = "\n".join(_one_line(n) for n in TOOL_DEFS)
     prompt = ("Pick the tools needed to answer the customer's banking question. Reply ONLY with up to 4 tool names, comma-separated, best first.\n"
-              f"Tools:\n{catalogue}\n\nQuestion: {question}")
+              f"Tools:\n{catalogue}\n\nQuestion: {q_route}")
     try:
         r = await llm.chat.completions.create(model=LLM_NAME, messages=[{"role": "user", "content": prompt}], temperature=0, max_tokens=60)
         for n in re.findall(r"[a-z_0-9]+", (r.choices[0].message.content or "").lower()):
@@ -743,7 +762,23 @@ async def chat(req: ChatRequest, request: Request) -> dict:
                 plan = None
             if plan and plan not in pre:
                 pre.append(plan)
-    if len(pre) >= 2 and not (req.context.get("attachments")):
+    # follow-up that only changes the period («and in September?», «und letzten Monat?»): the same tool as the
+    # previous answer, with the new period resolved in code
+    followup = pick_item = False
+    if not pre and prevs and not is_refine and len(last_user.split()) <= 7 and FOLLOW_UP.search(last_user):
+        per = P.resolve(last_user, led.today)
+        p0 = prevs[0]
+        props = (TOOL_DEFS.get(p0.get("tool"), {}).get("parameters") or {}).get("properties", {})
+        if per and "date_from" in props:
+            pre, followup = [(p0["tool"], {**(p0.get("args") or {}), "date_from": per[0], "date_to": per[1]})], True
+        ordm = re.search(r"\b(first|second|third|last|erste\w*|zweite\w*|letzte\w*|prim\w*|second\w*|ultim\w*|premi\w*|derni\w*)\b", last_user, re.I)
+        if not followup and ordm and "which" in props:   # «the first one» → the same tool, that item
+            w = ordm.group(1).lower()
+            which = "first" if w.startswith(("first", "erst", "prim", "premi")) else "second" if w.startswith(("second", "zweit")) else \
+                    "third" if w.startswith("third") else "last"
+            pre, followup = [(p0["tool"], {**(p0.get("args") or {}), "which": which})], True
+            pick_item = True
+    if (len(pre) >= 2 or followup) and not (req.context.get("attachments")):
         forced = None
         for i, (tname, targs) in enumerate(pre):
             try:
@@ -844,6 +879,16 @@ async def chat(req: ChatRequest, request: Request) -> dict:
             if v and v not in vs:
                 vs.append(v)
         reply = " ".join(vs[:3])
+    if pick_item:
+        # «the first one»: answer with the item the tool picked, not with a repeat of the previous answer
+        for src in sources:
+            try:
+                v = json.loads(src).get("verdict") if src.lstrip().startswith("{") else None
+            except ValueError:
+                v = None
+            if isinstance(v, str):
+                reply = v
+                break
     if YN_QUESTION.search(last_user or "") and reply.strip() and not YN_START.search(reply[:40]):
         # yes/no question: lead with the yes/no the tool computed, if the model dropped it
         yn = None
@@ -857,6 +902,12 @@ async def chat(req: ChatRequest, request: Request) -> dict:
                 break
         if yn is not None:
             reply = YN_WORD[lang if lang in YN_WORD else "en"][0 if yn else 1] + ": " + reply[0].lower() + reply[1:]
+    if reply.strip() and not re.search(r"\b(loan|credit|kredit|leasing|lease|mortgage|hypothek|prestito|credito|ipoteca|prêt|crédit|hypoth)", last_user or "", re.I):
+        # never promote credit: drop sentences that suggest borrowing or «alternative funding», unless the customer asked about loans
+        sents = re.split(r"(?<=[.!?])\s+", reply)
+        keep = [x for x in sents if not NO_CREDIT.search(x)]
+        if keep and len(keep) < len(sents):
+            reply = " ".join(keep)
     if FX_SCENARIO.search(last_user or "") and reply.strip() and not re.search(r"exchange rate|wechselkurs|cambio|taux de change|predict|forecast", reply, re.I):
         reply = reply.rstrip() + "\n\n" + FX_NOTE.get(lang, FX_NOTE["en"])
     if TAX_TOPIC.search(last_user or "") and reply.strip() and not TAX_DISCLAIMED.search(reply):
@@ -873,6 +924,14 @@ async def chat(req: ChatRequest, request: Request) -> dict:
                 calls.record(cid, conv, tool_name, args, led.today.isoformat(), b, i)
         else:
             calls.record(cid, conv, tool_name, args, led.today.isoformat())
+    seen_titles, uniq = set(), []
+    for b in blocks:   # the same table twice (tool called again by the model) is shown once
+        key = (b.get("kind"), b.get("title"))
+        if key in seen_titles and b.get("kind") in ("table", "proposal", "chart", "kpi"):
+            continue
+        seen_titles.add(key)
+        uniq.append(b)
+    blocks = uniq
     base = public_base(request)
     if WIDGET_ASK.search(last_user or "") and not target_widget and not any(b.get("auto_pin") for b in blocks):
         # the customer asked for a widget: pin the first result block, even if the model answered via a data tool

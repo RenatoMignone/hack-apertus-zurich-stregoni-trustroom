@@ -1,0 +1,81 @@
+"""«Can I afford a CHF 50'000 trip?», «when can I buy a car for 15'000?»: whether the money is there today and, if not,
+when it would be at different monthly savings — all from the customer's own figures, computed in code.
+Never suggests a loan or other financing."""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+
+from . import analytics as A
+from .ledger import Ledger
+
+AMOUNT = re.compile(r"(\d{1,3}(?:['’ ,]\d{3})+|\d+(?:\.\d+)?)\s*(k|tausend|mila|mille)?", re.I)
+
+
+def _fmt(x: float) -> str:
+    return f"{x:,.2f}".replace(",", "'")
+
+
+def _month_add(d: dt.date, n: int) -> dt.date:
+    y, m = divmod(d.month - 1 + n, 12)
+    return dt.date(d.year + y, m + 1, 1)
+
+
+def afford_plan(led: Ledger, a: dict):
+    cost = a.get("amount")
+    if isinstance(cost, str):
+        m = AMOUNT.search(cost)
+        cost = float(re.sub(r"['’ ,]", "", m.group(1))) * (1000 if m and m.group(2) else 1) if m else None
+    if not cost or float(cost) <= 0:
+        return {"verdict": "Tell me the amount you want to spend (e.g. CHF 5'000) and I will plan it."}, []
+    cost = float(cost)
+    what = (a.get("what") or "your plan").strip()
+    liquid = [x for x in led.accounts if x.get("type") not in ("pillar3a",)]
+    free_c = sum(A._c(float(x.get("current_balance_chf") or 0)) for x in liquid)
+    cf = A.monthly_cashflow(led, 6)
+    left = cf["net_average"]
+    # a safety buffer of one month of spending stays untouched
+    spend_avg = sum(m["spending"] for m in cf["months"]) / max(len(cf["months"]), 1)
+    usable_c = max(free_c - A._c(spend_avg), 0)
+    need_c = max(A._c(cost) - usable_c, 0)
+    rows = []
+    for per_month in sorted({100, 200, 500, 1000, max(int(left // 50 * 50), 0)} - {0}):
+        months = -(-need_c // (per_month * 100)) if need_c else 0
+        when = _month_add(led.today, months)
+        rows.append({"per_month": float(per_month), "months": int(months), "ready": f"{when:%m.%Y}"})
+    if need_c == 0:
+        verdict = (f"Yes: CHF {_fmt(cost)} for {what} is covered by your accounts today (CHF {_fmt(A._chf(free_c))}), "
+                   f"keeping one month of spending (CHF {_fmt(spend_avg)}) as a buffer.")
+    else:
+        pace = (f"At your average of the last 6 months (CHF {_fmt(left)} left over per month) you would need about "
+                f"{-(-need_c // A._c(left))} months." if left > 0 else
+                f"In the last 6 months on average CHF {_fmt(-left)} more went out than came in, so first a saving of that size is needed.")
+        verdict = (f"Not yet: CHF {_fmt(cost)} for {what} is more than you can use today (CHF {_fmt(A._chf(usable_c))} after keeping one month "
+                   f"of spending, CHF {_fmt(spend_avg)}, as a buffer); CHF {_fmt(A._chf(need_c))} are missing. " + pace +
+                   " The table shows when you would be ready if you put aside a fixed amount each month.")
+    blocks = [{"kind": "table", "title": f"When {what} is possible", "pinnable": True, "booking_ids": [i for m in cf["months"] for i in m["ids"]][:300],
+               "spec": {"type": "table", "title": f"When {what} is possible (CHF {_fmt(cost)})", "currency": "CHF",
+                        "columns": [{"key": "per_month", "label": "Put aside per month", "format": "currency"},
+                                    {"key": "months", "label": "Months"}, {"key": "ready", "label": "Ready in"}],
+                        "rows": rows,
+                        "footnote": f"Usable today: CHF {_fmt(A._chf(usable_c))} (all accounts except pillar 3a, minus one month of spending). "
+                                    "No loan or financing is suggested."}}]
+    return {"verdict": verdict, "missing": A._chf(need_c), "left_over_per_month_6m": left, "plans": rows,
+            "note": "Suggest a monthly amount the customer can realistically put aside (see the table and the left-over average); "
+                    "offer to set it as a savings goal. Never suggest a loan, credit or other financing."}, blocks
+
+
+TOOL_DEFS = {
+    "afford_plan": {
+        "description": "«Can I afford X?», «I want to spend 50'000 on a trip to Tokyo, can I?», «when can I buy a car for 15'000?»: "
+                       "whether the money is there today and when it would be at different monthly savings.",
+        "parameters": {"type": "object", "properties": {
+            "amount": {"type": "number", "description": "the cost in CHF"},
+            "what": {"type": "string", "description": "short name, e.g. «the Tokyo trip»"}}, "required": ["amount"]},
+    }
+}
+
+
+def run(led: Ledger, name: str, args: dict):
+    return afford_plan(led, args or {})
