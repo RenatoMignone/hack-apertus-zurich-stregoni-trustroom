@@ -287,8 +287,12 @@ async def chat(req: ChatRequest) -> dict:
     if reply.strip() and document_result.get("must_mention") and document_result.get("must_mention_key", "") not in reply:
         reply = reply.rstrip() + "\n\n" + document_result["must_mention"]
     for key, note in document_result.get("must_mention_more", []):
-        if reply.strip() and key.lower() not in reply.lower():
+        if reply.strip() and not analysis.mentions(reply, key) and not analysis.mentions(reply, note):
             reply = reply.rstrip() + "\n\n" + note
+    verdict = document_result.get("verdict")
+    if isinstance(verdict, str) and any(not analysis.mentions(reply, k) for k in document_result.get("verdict_keys", [])):
+        # the model's wording dropped a key figure or the yes/no of the check computed in code: put the check's own sentence first
+        reply = verdict + ("\n\n" + reply.strip() if reply.strip() else "")
     for acc in led.accounts:   # internal account IDs (ACC-SAV …) are shown to the customer as account names
         if acc.get("account_id") and acc.get("name"):
             reply = re.sub(r"\b" + re.escape(acc["account_id"]) + r"\b", acc["name"], reply)
@@ -316,6 +320,15 @@ async def chat(req: ChatRequest) -> dict:
             if isinstance(v, str) and v not in vs:
                 vs.append(v)
         text = G.redact(" ".join(vs[:2])) if vs else G.T["review_failed"][lang]
+        dv = document_result.get("verdict")
+        if not vs and isinstance(dv, str) and dv.strip():
+            # a document answer: the sentence the document check computed in code (parsed figures, fixed wording), like the
+            # banking tools' verdicts, if every figure in it is traced and it holds no action claim, credit or investment advice;
+            # the model's rejected wording and the raw document text are never shown
+            dv = G.redact(await enforce_language(dv, lang))
+            dv_text, dv_bad = guard(dv, sources)
+            if not dv_bad and not DONE_CLAIM.search(dv_text) and not NO_CREDIT.search(dv_text) and not ADVICE_WORDS.search(dv_text):
+                text, bad, reviewed = dv_text, [], True
     for tool_name, args, bl in made:   # remember which tool call produced which block (refine + live widgets)
         if bl:
             for i, b in enumerate(bl):

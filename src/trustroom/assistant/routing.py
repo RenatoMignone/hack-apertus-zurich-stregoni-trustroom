@@ -157,11 +157,13 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
         action = route.get("action") if isinstance(route, dict) else None
         names = route.get("tools") if isinstance(route, dict) else None
         if not isinstance(action, str) or action not in ROUTE_ACTIONS or not isinstance(names, list):
-            return ("allow", list(dict.fromkeys(picked + CORE_TOOLS)), forced) if forced else ("unverified", [], None)
+            return ("allow", list(dict.fromkeys(picked + CORE_TOOLS)), forced) if forced or has_attachment else ("unverified", [], None)
     except (OpenAIError, ValueError, IndexError):
-        return ("allow", list(dict.fromkeys(picked + CORE_TOOLS)), forced) if forced else ("unverified", [], None)
+        return ("allow", list(dict.fromkeys(picked + CORE_TOOLS)), forced) if forced or has_attachment else ("unverified", [], None)
     if action in ("clarify", "unverified", "document") and forced:
         action, names = "allow", []   # a deterministic hint already knows the tool («can I afford …» → afford_plan)
+    if action in ("clarify", "unverified", "document") and has_attachment:
+        action = "allow"   # the attached document is the missing detail: its check runs in code on the selected files
     if action != "allow" and prevs and len(question.split()) <= 7 and FOLLOW_UP.search(question) and action in ("advisor", "clarify", "off_topic", "unverified"):
         action, names = "allow", []   # a short follow-up to a banking answer («remove the first one») stays on that answer
     if action != "allow":

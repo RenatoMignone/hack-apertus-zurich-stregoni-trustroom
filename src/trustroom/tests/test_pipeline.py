@@ -154,3 +154,31 @@ def test_upload_uses_signature_instead_of_client_mime():
     with pytest.raises(HTTPException) as exc:
         uploads.file_type("fake.pdf", b"not a PDF")
     assert exc.value.status_code == 415
+
+
+def test_document_key_figures_are_found_in_any_number_or_date_style():
+    assert analysis.mentions("a partner's pension of CHF 38'534.40 per year", "38534.40")
+    assert analysis.mentions("it pays 50% up to CHF 250 per year", "50 %") and analysis.mentions("CHF 250", "250.00")
+    assert analysis.mentions("notice must arrive by 31 December 2026", "31.12.2026")
+    assert not analysis.mentions("a 3-month notice period", "3 months")
+    assert analysis.mentions("Yes, your share is covered.", "^yes") and not analysis.mentions("Your share. " * 30 + "Yes", "^yes")
+
+
+def test_policy_premium_change_is_computed_in_code():
+    text = ("| Versicherung | Prämie 2026 | Prämie 2027 |\n| Grundversicherung | 300.00 | 320.00 |\n"
+            "| Zusatz | 50.00 | 52.50 |\n| Total Monatsprämie | 350.00 | 372.50 |")
+    ledger = Ledger(dt.date(2026, 11, 27), {"customer_id": "CUST-TEST"}, [], [], [], [], [])
+    out = analysis.policy(text, ledger, "How much more will my health insurance cost next year?")
+    assert out["facts"]["change_per_month"] == 22.5 and out["facts"]["change_per_year"] == 270.0
+    assert "22.50 more per month" in out["verdict"] and "270.00 more per year" in out["verdict"]
+    assert out["verdict_keys"] == ["22.50"]
+
+
+def test_an_attachment_is_the_missing_detail_for_a_clarify_route(monkeypatch):
+    async def completion(**kwargs):
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='{"action":"clarify","tools":[]}'))])
+
+    monkeypatch.setattr(model.llm.chat.completions, "create", completion)
+    action, tools, _ = asyncio.run(routing.route_tools("Is my partner covered if something happens to me?", [], False, has_attachment=True))
+    assert action == "allow" and "read_document" in tools
+    assert asyncio.run(routing.route_tools("Is my partner covered if something happens to me?", [], False))[0] == "clarify"
