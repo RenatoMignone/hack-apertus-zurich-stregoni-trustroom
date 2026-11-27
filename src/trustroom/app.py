@@ -502,6 +502,12 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any l
     (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|giornalier)", re.I), ["daily_balance"]),
     (re.compile(r"steuer|tax|tasse|impôt|imposte", re.I), ["tax_dossier", "tax_set_aside"]),
     (re.compile(r"hypothek|mortgage|ipoteca|hypothèque|saron", re.I), ["mortgage_interest_paid", "mortgage_maturities", "saron_scenario", "saron_rate_history"]),
+    # single, unambiguous intents (found failing in the final reference run) → forced
+    (re.compile(r"(house|haus)\w* saving|sparkonto haus|repair|reparatur|riparazion", re.I), ["house_reserve_check"]),
+    (re.compile(r"(eating|going) out.*(per|a|each) month|pro monat.*(ausgehen|restaurant)|(ausgehen|restaurant).*pro monat", re.I), ["eating_out_per_month"]),
+    (re.compile(r"fixed costs?.*(income|einkommen)|fixkosten|costi fissi|frais fixes", re.I), ["fixed_costs_vs_income"]),
+    (re.compile(r"save (chf )?\d+|where could i save|wo (könnte|kann) ich .*sparen|dove (potrei|posso) risparmiare", re.I), ["saving_candidates"]),
+    (re.compile(r"saron.*(rate|zins|tasso|taux).*(year|jahr|anni|ans)|interest rate of my saron", re.I), ["saron_rate_history"]),
 ]
 
 

@@ -880,7 +880,7 @@ def saving_candidates(led: Ledger, a: dict):
                + "; ".join(f"({i + 1}) {c['idea']}" for i, c in enumerate(cands)) + ".")
     if grew:
         verdict += (f" If the categories that grew went back to last year's level, that alone would be CHF {fmt(_chf(grew_c))} per month"
-                    + (" – more than enough for the target." if grew_c >= _c(target) else "."))
+                    + (" – together these could cover the target, step by step; there is no extra money today, it would come from spending a bit less in these categories." if grew_c >= _c(target) else "."))
     rows = [{"idea": c["idea"][:110], "now": c["per_month_now"] if c["per_month_now"] is not None else c.get("one_off"),
              "possible": c["possible_per_month"], "_booking_ids": c["ids"][:100]} for c in cands]
     blocks = [_table(f"Where CHF {fmt(target)} per month could come from", [{"key": "idea", "label": "Idea"}, {"key": "now", "label": "Now per month", "format": "currency"},
