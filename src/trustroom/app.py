@@ -47,6 +47,8 @@ STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="TrustRoom Stregoni")
 from trustroom import tax_export  # noqa: E402
 app.include_router(tax_export.router)
+from trustroom import documents  # noqa: E402
+app.include_router(documents.router)
 llm = AsyncOpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY, timeout=90)
 
 
@@ -532,7 +534,29 @@ async def chat(req: ChatRequest, request: Request) -> dict:
     made: list[tuple[str, dict, list[dict]]] = []   # (tool, args, blocks) for the tool-call memory
     reply = ""  # if the model keeps calling tools until MAX_ROUNDS, the wording is asked for below without tools
     forced = FORCED.pop(last_user, None)
-    for rnd in range(MAX_ROUNDS):
+    # attached document (paperclip): read it in code, as if the model had called read_document, and let the model
+    # answer from it in one call without tools (short prompt, no tool-call loops). Falls back to the normal loop.
+    doc_answered = False
+    att = [a for a in (req.context.get("attachments") or []) if isinstance(a, str)]
+    if att and "read_document" in PLUGINS:
+        res, bl = run_tool(led, "read_document", {"doc_id": att[-1], "question": last_user})
+        for b in bl:
+            b["id"] = uuid.uuid4().hex[:10]
+        blocks += bl
+        brief = L.dumps(_brief_ids(res))
+        sources.append(brief)
+        msgs += [{"role": "assistant", "content": "", "tool_calls": [{"id": "call_doc0", "type": "function", "function": {
+                     "name": "read_document", "arguments": json.dumps({"doc_id": att[-1]})}}]},
+                 {"role": "tool", "tool_call_id": "call_doc0", "content": brief[:12000]}]
+        try:
+            resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, temperature=0.2, max_tokens=700)
+            reply = resp.choices[0].message.content or reply
+            doc_answered = bool(resp.choices[0].message.content)
+            if doc_answered and res.get("must_mention") and res.get("must_mention_key", "") not in reply:
+                reply = reply.rstrip() + "\n\n" + res["must_mention"]   # e.g. free debt counselling on a reminder
+        except OpenAIError:
+            pass
+    for rnd in range(0 if doc_answered else MAX_ROUNDS):
         try:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
             resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, tools=tools, temperature=0.2, max_tokens=700, **extra)
