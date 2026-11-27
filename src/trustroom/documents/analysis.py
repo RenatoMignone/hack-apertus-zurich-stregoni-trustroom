@@ -1232,7 +1232,8 @@ def mortgage(text: str, led, q: str) -> dict:
                  f"of CHF {_chf(lending)} = CHF {_chf(f.get('running_costs'))}, amortisation CHF {_chf(f['amortisation_per_year'])}). That is {f['ratio_pct']} % of a gross household "
                  f"income of CHF {_chf(house)} (your CHF {_chf(own)}" + (f" + approx. CHF {_chf(partner)} for your partner" if partner else "") + ", from your customer profile), "
                  f"{'below' if ok else 'above'} the one-third limit of CHF {_chf(f['one_third_limit'])}. This is a calculation by the contract's rule, not a credit decision of the bank.")
-        return {"facts": f, "verdict": v,
+        keys = [f"{f['imputed_costs_per_year']:.2f}", f"{f['ratio_pct']} %"] if v and f.get("imputed_costs_per_year") is not None else []
+        return {"facts": f, "verdict": v, "verdict_keys": keys,
                 "_table": ("Affordability by the contract's rule", [{"item": "Imputed interest", "amount": f.get("imputed_interest")},
                                                                      {"item": "Running costs", "amount": f.get("running_costs")},
                                                                      {"item": "Amortisation", "amount": f["amortisation_per_year"]},

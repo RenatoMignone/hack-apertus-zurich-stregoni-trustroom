@@ -182,6 +182,16 @@ async def chat_turn(req: ChatRequest) -> dict:
                 pre.append(plan)
     # follow-up that only changes the period («and in September?») or picks an item («the first one»):
     # the same tool as the previous answer, with the period / item resolved in code
+    first_day = led.entries[0].date if getattr(led, "entries", None) else None
+    asked = periods.resolve(last_user, led.today)
+    if first_day and asked and asked[1] < first_day and not att:
+        # a period entirely before the data starts («spending in 2019»): answer in code, never guess
+        pre_answer = (f"There is no data for that period: your bookings in the e-banking start on {first_day}, "
+                      f"so nothing before {first_day} can be shown or counted.")
+        store.add_message(conv, "assistant", pre_answer, blocks=[], guard={"ok": True, "blocked_numbers": []}, model="rule", cid=cid)
+        return {"reply": pre_answer, "conversation_id": conv, "blocks": [], "guard": {"ok": True, "blocked_numbers": []},
+                "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": False,
+                "model": "rule", "seconds": round(time.time() - t0, 1)}
     followup = pick_item = False
     thr = re.search(r"(?:above|over|more than|at least|über|mehr als|ab|sopra|oltre|più di|plus de|au-dessus de)\s*(?:chf|fr\.?)?\s*(\d[\d'’]*)", last_user, re.I)
     if not pre and prevs and thr:
