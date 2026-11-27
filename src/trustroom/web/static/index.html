@@ -162,6 +162,11 @@
   .clip.busy { opacity: .5; cursor: progress; }
   .attach { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
   .attach:empty { display: none; }
+  .upload-bar { display: flex; flex-direction: column; gap: 4px; width: 100%; font-size: 12px; color: var(--teal); }
+  .upload-bar .track { height: 4px; border-radius: 999px; background: var(--teal-soft); overflow: hidden; position: relative; }
+  .upload-bar .fill { position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: 999px; background: var(--teal); animation: upmove 1.1s ease-in-out infinite; }
+  @keyframes upmove { 0% { left: -35%; } 100% { left: 100%; } }
+  @media (prefers-reduced-motion: reduce) { .upload-bar .fill { animation: none; width: 100%; opacity: .5; } }
   .attach span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--teal-soft); color: var(--teal); max-width: 100%; }
   .attach span b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .attach button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 4px; }
@@ -1378,6 +1383,18 @@ $("closeBtn").addEventListener("click", () => send("close"));
 const MAX_ATTACHMENTS = 4;
 let attachments = [];
 let uploading = false;
+// visible progress while a document is uploaded and read by OCR (can take several seconds for a scanned PDF)
+function showUploadBar(label) {
+  let bar = document.getElementById("uploadBar");
+  if (!label) { bar?.remove(); return; }
+  if (!bar) {
+    bar = document.createElement("div"); bar.id = "uploadBar"; bar.className = "upload-bar"; bar.setAttribute("role", "status");
+    const t = document.createElement("span"); const track = document.createElement("div"); track.className = "track";
+    const fill = document.createElement("div"); fill.className = "fill"; track.append(fill); bar.append(t, track);
+    $("attach").after(bar);
+  }
+  bar.firstChild.textContent = label;
+}
 let attachmentRevision = 0;
 function clearAttachments() {
   attachmentRevision++;
@@ -1412,6 +1429,7 @@ $("fileIn").addEventListener("change", async () => {
     for (const file of files) {
       if (attachmentRevision !== revision || currentContext().access_token !== token) return;
       hint("Reading " + file.name + "…");
+      showUploadBar(`Reading ${file.name}… (${files.indexOf(file) + 1}/${files.length})`);
       const fd = new FormData();
       fd.append("file", file);
       if (window.__trConv) fd.append("conversation_id", window.__trConv);
@@ -1430,6 +1448,7 @@ $("fileIn").addEventListener("change", async () => {
     q.focus();
   } finally {
     uploading = false;
+    showUploadBar(null);
     $("clipBtn").classList.remove("busy");
     $("clipBtn").removeAttribute("aria-busy");
     updateSend();
