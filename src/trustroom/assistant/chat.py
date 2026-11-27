@@ -42,6 +42,13 @@ WHAT_IF = re.compile(r"\b(what (would|will) happen|what if|if .{0,30}(went|goes|
                      r"que se passe(rait)?-il si|si .{0,30}(mont|baiss)\w*)\b.{0,60}(\d|percent|prozent|per ?cent|%)", re.I)
 
 
+OWN_FAMILY = re.compile(r"\b(my|our|mein\w*|unser\w*|mi[oae]|nostr[oaie]|ma|mon|mes|notre|nos)\s+(ex[- ]?)?(daughter|son|kids?|child(ren)?|wife|husband|partner|ex|mother|mum|mom|father|dad|"
+                        r"tochter|sohn|kinder?|frau|mann|partner\w*|mutter|vater|figli[oae]?|bambin[oi]|moglie|marito|madre|padre|"
+                        r"fille|fils|enfants?|femme|mari|mère|père)\b", re.I)
+FAMILY_ACCOUNT = re.compile(r"\b(daughter|son|wife|husband|partner|tochter|sohn|frau|mann|figli[oa]|moglie|marito|fille|fils|femme|mari)(\'s|’s|s)?\s+"
+                            r"(own )?(balance|account|konto|kontostand|saldo|conto|solde|compte|card|karte|carta|carte)\b", re.I)
+
+
 def _names_own_people(text: str, identity) -> bool:
     """True if every capitalised first name in the question belongs to the customer's own profile or bookings."""
     names = set(re.findall(r"\b([A-ZÄÖÜ][a-zäöüéè]{2,})(?:'s|’s)\b", text or ""))
@@ -145,6 +152,8 @@ async def chat_turn(req: ChatRequest) -> dict:
         action = "allow"   # a question about the customer's own uploaded document (policy, pension, offer) is in scope
     if action == "advisor" and WHAT_IF.search(last_user):
         action = "allow"   # «what would happen to our costs if SARON rose 1 %»: a computed scenario on own data, not advice or a forecast
+    if action == "private" and OWN_FAMILY.search(last_user) and not FAMILY_ACCOUNT.search(last_user):
+        action = "allow"   # «has my daughter's child support arrived»: money in the customer's own accounts, not the daughter's account
     if action == "private" and _names_own_people(last_user, await authorized_ledger(token, req.context)):
         action = "allow"   # «Lina's child support»: a person from the customer's own profile/bookings, not another customer
     if action == "allow" and not chosen:
