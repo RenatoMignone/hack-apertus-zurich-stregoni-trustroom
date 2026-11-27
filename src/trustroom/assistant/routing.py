@@ -52,6 +52,9 @@ def replay_args(name: str, arguments: str | None) -> str:
 # catalogue (multilingual, ~1.5k tokens). Step 2: the real call gets only those + a small core set.
 CORE_TOOLS = ["financial_overview", "purchases_at", "search_bookings", "aggregate_bookings", "get_accounts"]  # overview = safety net
 ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any language)
+    (re.compile(r"(last|enough|reach|get me|stretch).{0,30}(until|till|to).{0,15}(next )?(salary|pay ?day|paycheck)|"
+                r"(reicht|langt).{0,30}bis.{0,15}(lohn|zahltag|gehalt)|bast(a|ano).{0,30}fino.{0,15}(stipendio)|"
+                r"suffi\w*.{0,30}jusqu.{0,15}(salaire|paie)|left.{0,30}(until|before).{0,15}(next )?salary", re.I), ["left_until_next_salary"]),
     (re.compile(r"(can i|could i|can we|kann ich|können wir|posso|possiamo|puis-je|pouvons).{0,30}(afford|do it|spend|buy|go|leisten|kaufen|ausgeben|permett|comprare|spendere|permettre|acheter|dépenser)|"
                 r"(want|plan|planning|möchte|will|voglio|vorrei|veux|voudrais).{0,60}(spend|buy|trip|travel|reise|kaufen|ausgeben|viaggio|comprare|spendere|voyage|acheter|dépenser).{0,60}\d|"
                 r"when (can|could|will) i (afford|buy|go|do)|wann kann ich|quando potr|quand pourr|"
