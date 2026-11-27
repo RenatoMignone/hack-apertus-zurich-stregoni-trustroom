@@ -441,6 +441,7 @@ def system_prompt(led: Ledger, ctx: dict) -> str:
         f"You are the TrustRoom, the customer's own assistant inside the e-banking of ti&m Demo Bank. Today is {led.today:%A, %d.%m.%Y} ({led.today.isoformat()}). "
         f"Customer: {c.get('first_name')} {c.get('last_name')}, {c.get('city', '')}. Accounts: {accs}. The customer is on page '{page}'.\n"
         "Rules:\n"
+        "- Taxes: say an amount «belongs in the tax return as …»; never say «deductible», «you can deduct» or what it saves in tax.\n"
         "- Write amounts in full exactly as in the tool results (e.g. CHF 114'599.33), never abbreviated (no «k», «Mio»).\n"
         "- Get every fact from the tools. Only state numbers that appear exactly in a tool result. Never add, subtract or estimate amounts yourself; the tools compute everything.\n"
         "- Charts and tables are shown automatically under your answer, with links to the transactions. Do not repeat long lists; summarise the 2–3 most important points.\n"
@@ -645,6 +646,9 @@ async def chat(req: ChatRequest, request: Request) -> dict:
             doc_answered = bool(resp.choices[0].message.content)
             if doc_answered and res.get("must_mention") and res.get("must_mention_key", "") not in reply:
                 reply = reply.rstrip() + "\n\n" + res["must_mention"]   # e.g. free debt counselling on a reminder
+            for key, txt in (res.get("must_mention_more") or []) if doc_answered else []:
+                if key.lower() not in reply.lower():   # e.g. «Lina's youth account stays untouched»
+                    reply = reply.rstrip() + "\n\n" + txt
         except OpenAIError:
             pass
     for rnd in range(0 if doc_answered else MAX_ROUNDS):

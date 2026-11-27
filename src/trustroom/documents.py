@@ -55,6 +55,7 @@ TYPES = [  # (type, label, patterns on filename + first part of the text)
     ("rental_contract", "Rental contract", r"mietvertrag|bail à loyer"),
     ("pension_certificate", "Pension fund certificate", r"vorsorgeausweis|pensionskassenausweis"),
     ("insurance_policy", "Insurance policy", r"versicherungspolice|police\b"),
+    ("travel_offer", "Travel offer", r"reiseofferte|reiseverlauf|reisebüro|reisen ag"),
     ("offer", "Offer", r"offerte|angebot"),
 ]
 LABEL = {t: l for t, l, _ in TYPES} | {"other": "Document"}

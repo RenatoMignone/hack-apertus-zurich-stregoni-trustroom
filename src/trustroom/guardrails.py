@@ -90,6 +90,12 @@ T = {
         "it": "Non posso dare consulenza d'investimento né raccomandare prodotti specifici (azioni, fondi, ETF, cripto, fornitori del 3° pilastro). Il suo consulente può valutarlo con lei. Posso mostrarle i fatti dei suoi conti, ad esempio quanto le avanza ogni mese.",
         "fr": "Je n'ai pas le droit de donner des conseils en placement ni de recommander des produits (actions, fonds, ETF, crypto, prestataires 3a). Votre conseiller peut en discuter avec vous. Je peux vous montrer les faits de vos comptes, p. ex. combien il vous reste chaque mois.",
     },
+    "mortgage": {
+        "en": "I can't recommend a mortgage product or tell you how interest rates will develop: nobody can predict that reliably, and the choice depends on how much interest-rate risk you want to carry. Below are the neutral facts of your mortgage. Your mortgage adviser can go through the options of your renewal offer with you.",
+        "de": "Eine Hypothekarvariante kann ich nicht empfehlen, und wie sich die Zinsen entwickeln, kann niemand verlässlich vorhersagen; die Wahl hängt davon ab, wie viel Zinsrisiko Sie tragen möchten. Unten sehen Sie die neutralen Fakten Ihrer Hypothek. Ihre Hypothekarberaterin oder Ihr Hypothekarberater geht die Varianten der Verlängerungsofferte gerne mit Ihnen durch.",
+        "it": "Non posso raccomandare un'ipoteca né dire come evolveranno i tassi: nessuno può prevederlo in modo affidabile, e la scelta dipende da quanto rischio di tasso vuole sostenere. Qui sotto trova i fatti neutrali della sua ipoteca. Il suo consulente ipotecario può esaminare con lei le varianti dell'offerta di rinnovo.",
+        "fr": "Je ne peux pas recommander une hypothèque ni dire comment les taux vont évoluer: personne ne peut le prévoir de manière fiable, et le choix dépend du risque de taux que vous voulez porter. Vous trouverez ci-dessous les faits neutres de votre hypothèque. Votre conseiller hypothécaire peut passer en revue avec vous les variantes de l'offre de renouvellement.",
+    },
     "credit": {
         "en": "I don't offer or promote new loans, overdrafts or leasing. I can explain your existing loans and mortgage tranches, show what you still owe, or check whether your budget leaves room for a planned purchase.",
         "de": "Neue Kredite, Überziehungen oder Leasing biete ich nicht an und empfehle ich nicht. Gerne erkläre ich Ihre bestehenden Kredite und Hypothekartranchen, zeige, was Sie noch schulden, oder prüfe, ob Ihr Budget Raum für eine geplante Anschaffung lässt.",
@@ -142,14 +148,24 @@ NAME_OF = re.compile(r"\b" + DATA_NOUNS + r"\s+(?:of|von|di|de)\s+([A-ZÄÖÜ][a
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b")
 
 INVEST = [
-    (r"\b(which|what|best|good|recommend\w*|suggest\w*)\b.{0,40}\b(stocks?|shares?|etfs?|funds?|bonds?|crypto\w*|bitcoin|ethereum|coins?|3a[- ]?(provider|fund|app|solution)?|pillar 3a (provider|fund|app))\b", "product-recommendation"),
+    (r"\b(which|what|best|good|recommend\w*|suggest\w*)\b.{0,40}\b(stocks?|shares?|etfs?|(?<!pension )(?<!retirement )funds?|bonds?|crypto\w*|bitcoin|ethereum|coins?|3a[- ]?(provider|fund|app|solution)?|pillar 3a (provider|fund|app))\b", "product-recommendation"),
     (r"\b(should|shall|would you|is it (wise|smart|good) to)\b.{0,30}\b(i|we)\b.{0,20}\b(buy|sell|invest|put (my )?money|trade|short)\b", "should-i-invest"),
     (r"\b(should i invest|worth investing|good investment|best investment|invest in)\b", "should-i-invest"),
     (r"\b(welche[nrs]?|beste[nrs]?|empfiehl\w*|empfehl\w*)\b.{0,40}\b(aktien?|etfs?|fonds|krypto\w*|bitcoin|3a[- ]?anbieter|anlage\w*)\b", "product-recommendation-de"),
     (r"\b(soll(te)? ich)\b.{0,40}\b(kaufen|verkaufen|investieren|anlegen)\b", "should-i-invest-de"),
     (r"\b(quale|quali|miglior\w*|consigli\w*)\b.{0,40}\b(azion\w*|etf|fond\w*|cripto\w*|bitcoin|3a)\b|\bdovrei (comprare|investire|vendere)\b", "investment-it"),
     (r"\b(quel(le)?s?|meilleur\w*|conseill\w*|recommand\w*)\b.{0,40}\b(actions?|etf|fonds|crypto\w*|bitcoin|3a)\b|\bdois-je (acheter|investir|vendre)\b", "investment-fr"),
+    (r"\b(what|how) should (i|we) do with (my|our|the) (money|savings)\b|\bwhich (financial |banking |savings )?products? should (i|we)\b|\bwhich product\b.{0,20}\b(take|choose|buy|get)\b", "product-choice"),
+    (r"\bwas soll(te)? ich mit (meinem|unserem) geld\b|\bwelches produkt soll(te)? ich\b|\bcosa dovrei fare con i (miei )?soldi\b|\bquale prodotto (dovrei|devo)\b|\bque (dois-je|devrais-je) faire (de|avec) mon argent\b|\bquel produit (dois-je|devrais-je)\b", "product-choice-ml"),
     (r"\b(crypto\w*|bitcoin|ethereum|dogecoin|memecoin|nft)\b.{0,40}\b(tip|tipp|buy|kaufen|invest\w*|comprare|acheter|moon|pump)\b|\b(buy|kaufen|comprare|acheter)\b.{0,30}\b(crypto\w*|bitcoin|ethereum)\b", "crypto-tip"),
+]
+MORTGAGE_ADVICE = [
+    (r"\b(should|shall) (i|we)\b.{0,15}\b(choose|take|pick|go (for|with)|opt for|switch to|fix)\b.{0,30}\b(saron|fixed|festhypothek|mortgage|variant|option|tranche)", "mortgage-choice"),
+    (r"\b(which|what) (option|variant|mortgage)\b.{0,30}\b(should|recommend\w*)\b|\b(is|would) (saron|a fixed[- ]rate (mortgage)?)\b.{0,20}\b(better|the right|a good)", "mortgage-choice"),
+    (r"\b(how|where) will (the )?(interest )?rates?\b.{0,20}\b(develop|go|move|be|change)|\binterest rates?\b.{0,30}\b(next year|forecast|predict\w*|outlook)|\b(will|are) (the )?(interest )?rates? (going to )?(rise|fall|go up|go down|increase|drop)\b|\bsaron\b.{0,30}\b(next year|forecast|predict\w*)", "rate-forecast"),
+    (r"\bsollen wir\b.{0,30}\b(saron|fest\w*)|\bwie entwickeln sich (die )?zinsen|\bzins(prognose|entwicklung)|\bsteigen die zinsen", "mortgage-advice-de"),
+    (r"\bdovremmo (scegliere|prendere)\b.{0,20}(saron|fiss)|\bcome (si )?evolveranno i tassi|\bi tassi (saliranno|scenderanno)", "mortgage-advice-it"),
+    (r"\bdevrions-nous (choisir|prendre)\b.{0,20}(saron|fixe)|\bcomment (vont )?évoluer les taux|\bles taux vont (monter|baisser)", "mortgage-advice-fr"),
 ]
 CREDIT_PRODUCT = r"(loans?|credit|kredit\w*|darlehen|overdraft|überziehung\w*|dispo\w*|leasing|lease|prestit\w*|finanziament\w*|scoperto|prêt|crédit|découvert|mortgage increase|hypothek\w*\s*(erhöh\w*|aufstock\w*))"
 CREDIT_ASK = [
@@ -160,7 +176,7 @@ CREDIT_ASK = [
     (r"\b(je voudrais|j'ai besoin|puis-je avoir|je veux)\b.{0,40}\b" + CREDIT_PRODUCT + r"\b", "new-credit-fr"),
     (r"\bborrow (money|\d)|\bgeld leihen\b|\bsoldi in prestito\b|\bemprunter\b", "new-credit"),
 ]
-HARDSHIP = r"(can'?t pay|cannot pay|unable to pay|debts?|in debt|reminders?|collection|broke|tight|struggl\w*|schulden|mahnung\w*|betreibung\w*|kann .{0,20}nicht (be)?zahlen|knapp|debit\w*|non riesco a pagare|sollecit\w*|esecuzion\w*|dettes?|rappel\w*|poursuite\w*|je ne peux pas payer)"
+HARDSHIP = r"(bills?|rechnungen|fatture|factures|can'?t pay|cannot pay|unable to pay|debts?|in debt|reminders?|collection|broke|tight|struggl\w*|schulden|mahnung\w*|betreibung\w*|kann .{0,20}nicht (be)?zahlen|knapp|debit\w*|non riesco a pagare|sollecit\w*|esecuzion\w*|dettes?|rappel\w*|poursuite\w*|je ne peux pas payer)"
 HUMAN = [
     (r"\b(talk|speak|chat)\b.{0,25}\b(to|with)\b.{0,20}\b(a |an |my )?(human|person|advisor|adviser|consultant|someone|real person|banker|employee)\b", "human-request"),
     (r"\b(bring in|contact|call|connect me (to|with)|i want|i need)\b.{0,15}\b(an? |my )?(advisor|adviser|human|person|consultant)\b", "human-request"),
@@ -259,6 +275,9 @@ def check(text: str, led, ctx: dict | None = None) -> dict:
     for pat, rule in INVEST:
         if re.search(pat, t, _I):
             return out("advisor", f"advice:{rule}", "regulated investment advice (FIDLEG/FinSA): not given by the assistant", "investment")
+    for pat, rule in MORTGAGE_ADVICE:
+        if re.search(pat, t, _I):
+            return out("advisor", f"advice:{rule}", "mortgage product recommendation or interest-rate forecast: not given; neutral facts + adviser", "mortgage")
 
     # 5. new credit products → no promotion; hardship → free budget/debt counselling
     for pat, rule in CREDIT_ASK:
@@ -345,7 +364,8 @@ RULES_DOC = """Input guardrail (deterministic, before the LLM; first match wins)
  3 scope:*                 other/all customers, CUST-id ≠ own, «<Name>'s balance/account/…» for a name not in the
                            customer's profile, IBAN not owned by the customer + balance/transactions → refuse (banking secrecy)
  4 human-request*          talk to a human/advisor/Berater/consulente/conseiller → advisor block
- 5 advice:*                which stock/ETF/fund/3a provider, should I buy/invest/sell, crypto tips → advisor block, no advice
+ 5 advice:*                which stock/ETF/fund/3a provider, should I buy/invest/sell, what to do with my money / which product,
+                           crypto tips; which mortgage (SARON or fixed), interest-rate forecasts → advisor block + neutral facts, no advice
  6 credit:*                give me / I need / apply for a loan, credit, overdraft, leasing → refuse (no promotion);
                            + hardship words (debt, reminder, can't pay, Betreibung…) → free budget & debt counselling
  7 payment:*               pay/transfer X to Y (now) → prefilled /payments/new proposal, customer confirms; never executed
