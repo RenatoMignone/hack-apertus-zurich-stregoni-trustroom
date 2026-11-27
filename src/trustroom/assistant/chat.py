@@ -16,12 +16,12 @@ from trustroom.banking import core as L
 from trustroom.banking.ledger import Ledger
 from trustroom.documents import analysis, ask, uploads
 from trustroom.persistence import calls, store
-from trustroom.tools.execution import run_tool
+from trustroom.tools.execution import run_tool as _run_tool
 from trustroom.tools.registry import TOOL_DEFS, tool_error
 from trustroom.web import feedback
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
-from . import guardrails as G, periods
+from . import guardrails as G, periods, trace
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
 from .output import apply_answer_conventions, checked_blocks, guard, output_allowed, swiss_thousands
 from .refinement import (
@@ -186,13 +186,27 @@ def payment_followup(question: str, messages: list[dict]) -> str | None:
     return None
 
 
+def run_tool(led, name, args):
+    """Run a tool and remember its raw result for the figure links of this turn."""
+    res, bl = _run_tool(led, name, args)
+    trace.record(name, res, led)
+    return res, bl
+
+
 @router.post("/api/chat")
 async def chat(req: ChatRequest) -> dict:
     """One chat turn. Every answer is also written to the answer log (web/feedback.py, rating null) with the
     response time measured here, from request start to reply; the response gets the answer's `message_id`
     so the «Good / Bad / Terribly bad answer» buttons can refer to it."""
     started = time.time()
+    results = trace.start_turn()
     res = await chat_turn(req)
+    try:
+        res["figure_links"] = trace.figure_links(res.get("reply") or "", res.get("blocks") or [], results)
+    except Exception:   # never fail an answer because of the links
+        res["figure_links"] = []
+    if res["figure_links"] and res.get("conversation_id"):
+        store.set_figure_links(res["conversation_id"], res["figure_links"])
     feedback.log_answer(res, started, time.time())
     return res
 

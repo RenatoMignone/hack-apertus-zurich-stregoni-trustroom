@@ -716,14 +716,23 @@ def left_until_next_salary(led: Ledger, a: dict):
     if missing:
         m = missing[0]
         verdict += f" Not counted: {m['source']} CHF {fmt(m['usual_amount'])}, which usually arrives by day {m['usually_by_day']} and has not come in yet this month."
+    past = _past(led)
+
+    def _paid_before(payee: str) -> list[str]:
+        """The last payments to the same payee: the evidence behind a scheduled fixed cost."""
+        return _ids([e for e in past if e.amount < 0 and e.counterparty == payee][-3:])
     rows = [{"date": u["due_date"], "payee": u["payee_name"], "what": (u.get("description") or "")[:60], "amount": float(u.get("amount_chf") or u["amount"]),
-             "_booking_ids": []} for u in sched]
+             "_booking_ids": _paid_before(u["payee_name"])} for u in sched]
     rows += [{"date": x["date"], "payee": x["payee"], "what": "regular payment (usually around this day)", "amount": x["amount"], "_booking_ids": x["ids"]} for x in extra]
     rows.sort(key=lambda r: r["date"])
-    blocks = [{"kind": "kpi", "title": "Left until next salary", "pinnable": True, "booking_ids": [i for x in extra for i in x["ids"]],
+    kpi_ids = list(dict.fromkeys(_ids(sal[-1:]) + [i for r_ in rows for i in r_["_booking_ids"]]))   # last salary + the fixed costs
+    blocks = [{"kind": "kpi", "title": "Left until next salary", "pinnable": True, "booking_ids": kpi_ids,
                "spec": {"type": "kpi", "title": "Left until next salary", "value": _chf(left), "currency": "CHF",
                         "subtitle": f"Balance CHF {fmt(_chf(bal))} − fixed costs CHF {fmt(_chf(sched_c + extra_c))} until {dmy(nxt)}",
-                        "footnote": f"About CHF {fmt(_chf(max(per_day, 0)))} per day for {days} days. Your usual day-to-day spending: CHF {fmt(_chf(daily))} per day."}},
+                        "footnote": f"About CHF {fmt(_chf(max(per_day, 0)))} per day for {days} days. Your usual day-to-day spending: CHF {fmt(_chf(daily))} per day.",
+                        # the bookings behind the figures in the subtitle and footnote (figure links in the answer)
+                        "evidence": [{"label": "Fixed costs until the salary", "value": _chf(sched_c + extra_c), "booking_ids": [i for r_ in rows for i in r_["_booking_ids"]]},
+                                     {"label": "Usual day-to-day spending per day", "value": _chf(daily), "booking_ids": list(fc.get("daily_spending_ids") or [])[:200]}]}},
               _table(f"Fixed costs until {dmy(nxt)}", [{"key": "date", "label": "Date", "format": "date"}, {"key": "payee", "label": "To"},
                                                       {"key": "what", "label": ""}, {"key": "amount", "label": "Amount", "format": "currency"}], rows, pinnable=False)]
     res = {"verdict": verdict, "balance_today": _chf(bal), "next_salary_expected": nxt.isoformat(), "days_until_salary": days,

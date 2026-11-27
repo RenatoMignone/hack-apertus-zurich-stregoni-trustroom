@@ -135,6 +135,14 @@
   .msg.user { margin-left: auto; width: fit-content; background: var(--teal); color: #fff; border-bottom-right-radius: var(--s1); padding: var(--s2) var(--s4); }
   /* answers: one readable measure, comfortable leading; "- " and "1. " lines keep their line breaks (pre-wrap) */
   .msg.assistant { background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: var(--s1); margin-top: var(--s3); font-size: 14.5px; line-height: 1.6; color: var(--text); }
+  /* figure links: every amount in an answer that has evidence opens the bookings (or the document passage) behind it */
+  .fig-link { color: var(--teal); font-weight: 600; text-decoration: underline; text-decoration-style: dotted; text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: pointer; border-radius: 3px; white-space: nowrap; }
+  .fig-link:hover { background: var(--teal-soft); text-decoration-style: solid; }
+  .fig-link:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+  .fig-pop { position: absolute; z-index: 40; max-width: 340px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(16,32,43,.18); padding: 10px 12px; font-size: 13px; line-height: 1.45; white-space: normal; }
+  .fig-pop b { display: block; margin-bottom: 2px; }
+  .fig-pop .sec { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .fig-pop q { display: block; border-left: 3px solid var(--teal-line); padding-left: 8px; font-style: italic; }
   .msg.error { background: var(--red-soft); color: var(--red); margin-top: var(--s3); border: 1px solid #f2c9c6; }
   .msg.note { background: transparent; color: var(--muted); font-size: 12px; padding: var(--s1) 2px; }
   .guard-note {
@@ -649,6 +657,53 @@ function safePath(path) {
 function navigate(path) {
   if (!safePath(path)) return toast("This link is not a valid e-banking page.");
   if (DEMO || !send("navigate", { path })) toast("In the e-banking this opens: " + path);
+}
+
+// The answer text with every figure that has evidence (server: figure_links) as a link. Figures without evidence stay plain.
+function replyParts(t) {
+  const text = plain(t.reply);
+  const links = (Array.isArray(t.figureLinks) ? t.figureLinks : [])
+    .filter((l) => l && typeof l.text === "string" && l.text && ((Array.isArray(l.ids) && l.ids.length) || l.source === "document"))
+    .sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+  const out = [];
+  let pos = 0;
+  for (const l of links) {
+    const at = text.indexOf(l.text, pos);
+    if (at < 0) continue;
+    if (at > pos) out.push(text.slice(pos, at));
+    out.push(figureLink(l));
+    pos = at + l.text.length;
+  }
+  out.push(text.slice(pos));
+  return out;
+}
+function figureLink(l) {
+  const n = (l.ids || []).length;
+  const label = l.source === "document"
+    ? `${l.text}: from your document ${l.document || ""}${l.section ? ", section " + l.section : ""}`
+    : `${l.text}: ${n} transaction${n === 1 ? "" : "s"}`;
+  const open = (e) => { e.preventDefault(); e.stopPropagation(); l.source === "document" ? docPopover(e.currentTarget, l) : showBookings(l.ids); };
+  return h("span", { class: "fig-link", role: "button", tabindex: "0", "aria-label": label, title: l.source === "document" ? "Show the passage in your document" : `Show the ${n} transaction${n === 1 ? "" : "s"} behind this figure`,
+    onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") open(e); }, text: l.text });
+}
+function docPopover(anchor, l) {
+  document.querySelectorAll(".fig-pop").forEach((x) => x.remove());
+  const pop = h("div", { class: "fig-pop", role: "dialog", "aria-label": "Source of " + l.text, tabindex: "-1" },
+    h("b", { text: l.document || "Your document" }),
+    l.section ? h("div", { class: "sec", text: "Section «" + l.section + "»" }) : null,
+    l.passage ? h("q", { text: l.passage }) : null);
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8)) + "px";
+  pop.style.top = (window.scrollY + r.bottom + 6) + "px";
+  pop.focus();
+  const close = (e) => {
+    if (e.type === "keydown" && e.key !== "Escape") return;
+    if (e.type === "mousedown" && pop.contains(e.target)) return;
+    pop.remove(); document.removeEventListener("mousedown", close, true); document.removeEventListener("keydown", close, true);
+    if (e.type === "keydown") anchor.focus();
+  };
+  setTimeout(() => { document.addEventListener("mousedown", close, true); document.addEventListener("keydown", close, true); });
 }
 
 function showBookings(ids) {
@@ -1641,7 +1696,7 @@ function renderTurn(t, i) {
   if (t.files && t.files.length) el.append(h("div", { class: "msg-files", text: "📎 " + t.files.join(" · ") }));
   if (t.error) el.append(h("div", { class: "msg error", text: t.error }));
   if (t.note) el.append(h("div", { class: "msg note", text: t.note }));
-  if (t.reply != null) el.append(barryWrap(h("div", { class: "msg assistant", text: plain(t.reply) }), t));
+  if (t.reply != null) el.append(barryWrap(h("div", { class: "msg assistant" }, ...replyParts(t)), t));
   if (t.reply != null) { const seal = trustSeal(t); if (seal) el.append(seal); }
   if (t.reply != null && (t.messageId != null || DEMO)) el.append(feedbackRow(t));
   conv.append(el);
@@ -1793,6 +1848,7 @@ async function ask(question) {
     turn.reply = typeof body.reply === "string" ? body.reply : "";
     turn.blocks = Array.isArray(body.blocks) ? body.blocks : [];
     turn.guard = body.guard || null;
+    turn.figureLinks = Array.isArray(body.figure_links) ? body.figure_links : [];
     turn.guardrail = body.guardrail || null;
     turn.model = body.model || null;
     turn.seconds = typeof body.response_seconds === "number" ? body.response_seconds : (typeof body.seconds === "number" ? body.seconds : null);
@@ -2450,6 +2506,7 @@ async function loadConversation(id, trigger) {
         cur.reply = typeof m.content === "string" ? m.content : "";
         cur.blocks = Array.isArray(m.blocks) ? m.blocks : [];
         cur.guard = m.guard || null;
+        cur.figureLinks = Array.isArray(m.figure_links) ? m.figure_links : [];
         cur.model = m.model || null;
         cur.messageId = m.id ?? null;
         cur.convId = conv.id ?? id;
@@ -2556,7 +2613,7 @@ async function demoAnswer() {
     if (!r.ok) throw new Error(`Fixture ${fx} not found`);
     const d = await r.json();
     $("demoBanner").textContent = "Demo mode: recorded TrustRoom answer for a demo persona (fixture " + fx + "), replayed without a backend.";
-    return { reply: d.reply, blocks: d.blocks || [], guard: d.guard || { ok: true }, model: /apertus/i.test(d.model || "") ? d.model : null, seconds: d.seconds };
+    return { reply: d.reply, blocks: d.blocks || [], figure_links: d.figure_links || [], guard: d.guard || { ok: true }, model: /apertus/i.test(d.model || "") ? d.model : null, seconds: d.seconds };
   }
   await new Promise((r) => setTimeout(r, 900));
   return {
