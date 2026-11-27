@@ -241,6 +241,26 @@ def eating_out_per_month(led: Ledger, a: dict):
     tbl = _table("Eating out by type (average per month)", [{"key": "kind", "label": "Type"}, {"key": "per_month", "label": "Per month", "format": "currency"},
                                                             {"key": "count", "label": "Payments"}],
                  [{"kind": r["kind"], "per_month": r["per_month"], "count": r["count"], "_booking_ids": r["ids"][:100]} for r in krows], pinnable=False)
+    if a.get("date_from") and a.get("date_to"):
+        # a period named in the question («in Q3», «im Summer», «Q3 vs Q3 last year»): exactly that period (and the reference period)
+        eat = [e for e in _past(led) if e.amount < 0 and _eat_kind(e)]
+        f1, t1 = a["date_from"], a["date_to"]
+        es1 = [e for e in eat if f1 <= e.date <= t1]
+        verdict = f"From {dmy(f1)} to {dmy(t1)} you spent CHF {fmt(_chf(tot(es1)))} on eating out and going out ({len(es1)} payments)."
+        res = {"date_from": f1, "date_to": t1, "total": _chf(tot(es1)), "count": len(es1)}
+        data = [{"label": f"{dmy(f1)}–{dmy(t1)}", "value": _chf(tot(es1)), "booking_ids": _ids(es1)[:200]}]
+        if a.get("compare_from") and a.get("compare_to"):
+            f2, t2 = a["compare_from"], a["compare_to"]
+            es2 = [e for e in eat if f2 <= e.date <= t2]
+            diff = tot(es1) - tot(es2)
+            pct_ = round(diff / tot(es2) * 100) if tot(es2) else None
+            verdict += (f" From {dmy(f2)} to {dmy(t2)}: CHF {fmt(_chf(tot(es2)))} ({len(es2)} payments), so CHF {fmt(_chf(abs(diff)))} "
+                        f"{'more' if diff >= 0 else 'less'}" + (f" ({'+' if diff >= 0 else '−'}{abs(pct_)} %)" if pct_ is not None else "") + ".")
+            res |= {"compare_from": f2, "compare_to": t2, "compare_total": _chf(tot(es2)), "compare_count": len(es2), "difference": _chf(diff)}
+            data.append({"label": f"{dmy(f2)}–{dmy(t2)}", "value": _chf(tot(es2)), "booking_ids": _ids(es2)[:200]})
+        block = _bar("Eating out and going out", data, [i for d in data for i in d["booking_ids"]],
+                     footnote="Restaurants, bars, cafés, canteen, delivery and takeaway, plus TWINT shares to friends marked for food, drinks or cinema.")
+        return {"verdict": verdict, **res}, [block]
     if a.get("compare_last_year"):
         # «compared to last year»: the same calendar period one year earlier (this year so far vs. the same months last year)
         y = led.today.year
@@ -1023,7 +1043,11 @@ TOOL_DEFS = {
                                    {"since": {"type": "string", "description": "optional YYYY-MM-DD, leave empty"}}),
     "eating_out_per_month": _p("«What do I spend on eating out and going out per month?» Restaurants, bars, delivery, TWINT shares; average and bars per month.",
                                {"months": {"type": "integer"},
-                                "compare_last_year": {"type": "boolean", "description": "true for «compared to last year»: same period this year vs. last year"}}),
+                                "compare_last_year": {"type": "boolean", "description": "true for «compared to last year»: same period this year vs. last year"},
+                                "date_from": {"type": "string", "description": "YYYY-MM-DD, only if the customer named a period"},
+                                "date_to": {"type": "string", "description": "YYYY-MM-DD"},
+                                "compare_from": {"type": "string", "description": "YYYY-MM-DD, start of the reference period of a comparison"},
+                                "compare_to": {"type": "string", "description": "YYYY-MM-DD"}}),
     "instalments_owed": _p("«How much do I still owe on instalments, when are they paid off?» Instalment plans (Rate x/y), leasing, repayment standing orders.", {}),
     "monthly_budget": _p("«Build me a simple monthly budget» from the last 3 months: income, fixed costs, taxes, variable, saving, left over.",
                          {"months": {"type": "integer"}}),

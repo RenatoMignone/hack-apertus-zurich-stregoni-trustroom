@@ -131,6 +131,9 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"\b(targets?|goals?|ziele?|sparziel\w*|obiettiv\w*|objectifs?)\b", re.I), ["savings_goals_status"]),
     (re.compile(r"saron.*(rate|zins|tasso|taux).*(year|jahr|anni|ans)|interest rate of my saron", re.I), ["saron_rate_history"]),
     # multilingual intents without a dedicated hint before (offered, not forced: several tools)
+    (re.compile(r"net worth|nettoverm[öo]gen|verm[öo]gen.{0,40}(abz[üu]g|abgezogen|minus|ohne|nach)|reinverm[öo]gen|patrimonio netto|patrimoine net|fortune nette|"
+                r"(after|minus|less|net of) (deducting |subtracting )?(the |my |our )?(mortgage|loans?|debts?)|(hypoth[eè]que|ipoteca|hypothek|schulden|dettes?|debiti) (déduite?s?|dedott[ao]|abgezogen)|"
+                r"(déduction|dedotto|dedotta|abzüglich|abzueglich).{0,30}(hypoth|ipotec|hypothek|schuld|dett|debit)", re.I), ["net_worth"]),
     (re.compile(r"net worth|total (assets|wealth|balance)|how much (money )?do i have (in total|altogether|overall)|all my (money|accounts)|"
                 r"vermögen|wie ?vie?l+ (gäld |geld )?(habe|hab|han|hani|hend|händ)( ich| i| mir)? (insgesamt|total|im ganzen?|alles zusammen|zäme|alles)|gesamtsaldo|"
                 r"quant[oi] (denaro |soldi )?(ho|abbiamo) in (totale|tutto)|patrimonio|saldo (totale|complessivo)|tutti i (miei )?conti|"

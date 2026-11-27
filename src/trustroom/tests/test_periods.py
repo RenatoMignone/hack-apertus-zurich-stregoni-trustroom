@@ -1,0 +1,116 @@
+"""Periods named in the customer's words are resolved in code (assistant/periods.py), in every language."""
+
+import datetime as dt
+
+import pytest
+
+from trustroom.assistant import periods as P
+
+T = dt.date(2026, 11, 27)
+
+
+@pytest.mark.parametrize("q,exp", [
+    # quarters
+    ("restaurants in Q3", ("2026-07-01", "2026-09-30")),
+    ("Ausgaben im dritten Quartal", ("2026-07-01", "2026-09-30")),
+    ("im 3. Quartal 2025", ("2025-07-01", "2025-09-30")),
+    ("spese nel terzo trimestre", ("2026-07-01", "2026-09-30")),
+    ("dépenses du troisième trimestre", ("2026-07-01", "2026-09-30")),
+    ("Q4", ("2026-10-01", "2026-11-27")),
+    ("Q1 last year", ("2025-01-01", "2025-03-31")),
+    # last / past N months, weeks, days
+    ("phone and internet the last 12 month", ("2025-11-28", "2026-11-27")),
+    ("in den letzten 12 Monaten", ("2025-11-28", "2026-11-27")),
+    ("i de letschte 3 Mönet", ("2026-08-28", "2026-11-27")),
+    ("negli ultimi 3 mesi", ("2026-08-28", "2026-11-27")),
+    ("les 6 derniers mois", ("2026-05-28", "2026-11-27")),
+    ("au cours des derniers 2 semaines", ("2026-11-14", "2026-11-27")),
+    ("the past 2 weeks", ("2026-11-14", "2026-11-27")),
+    ("die letzten 2 Wochen", ("2026-11-14", "2026-11-27")),
+    ("past 30 days", ("2026-10-29", "2026-11-27")),
+    ("ultimi 10 giorni", ("2026-11-18", "2026-11-27")),
+    # explicit ranges
+    ("biggest 5 expenses between 15 Dec 2025 and 15 Jan 2026", ("2025-12-15", "2026-01-15")),
+    ("from Dec 15, 2025 to Jan 15, 2026", ("2025-12-15", "2026-01-15")),
+    ("vom 1.3. bis 15.4.", ("2026-03-01", "2026-04-15")),
+    ("vom 15.12.2025 bis 15.01.2026", ("2025-12-15", "2026-01-15")),
+    ("dal 1 marzo al 15 aprile", ("2026-03-01", "2026-04-15")),
+    ("du 1er mars au 15 avril", ("2026-03-01", "2026-04-15")),
+    ("von März bis Mai", ("2026-03-01", "2026-05-31")),
+    ("15 Dec – 15 Jan", ("2025-12-15", "2026-01-15")),
+    # months
+    ("in October", ("2026-10-01", "2026-10-31")),
+    ("im Dezember", ("2025-12-01", "2025-12-31")),
+    ("a marzo 2025", ("2025-03-01", "2025-03-31")),
+    ("en février", ("2026-02-01", "2026-02-28")),
+    # seasons: the latest complete season
+    ("im Summer für Ferie", ("2026-06-01", "2026-08-31")),
+    ("im Sommer", ("2026-06-01", "2026-08-31")),
+    ("in estate", ("2026-06-01", "2026-08-31")),
+    ("cet été", ("2026-06-01", "2026-08-31")),
+    ("summer 2025", ("2025-06-01", "2025-08-31")),
+    ("last winter", ("2025-12-01", "2026-02-28")),
+    ("im Winter", ("2025-12-01", "2026-02-28")),
+    ("in autunno", ("2025-09-01", "2025-11-30")),
+    ("au printemps", ("2026-03-01", "2026-05-31")),
+    # years
+    ("this year", ("2026-01-01", "2026-11-27")),
+    ("dieses Jahr", ("2026-01-01", "2026-11-27")),
+    ("l'anno scorso", ("2025-01-01", "2025-12-31")),
+    ("l'année dernière", ("2025-01-01", "2025-12-31")),
+    ("in 2025", ("2025-01-01", "2025-12-31")),
+    ("last month", ("2026-10-01", "2026-10-31")),
+])
+def test_resolve(q, exp):
+    assert P.resolve(q, T) == exp
+
+
+@pytest.mark.parametrize("q", ["send me the mail", "real estate costs", "in 3 months", "how much is my rent"])
+def test_no_period(q):
+    assert P.resolve(q, T) is None
+
+
+@pytest.mark.parametrize("q,exp", [
+    ("restaurants in Q3 vs Q3 last yaer", (("2026-07-01", "2026-09-30"), ("2025-07-01", "2025-09-30"))),
+    ("Restaurants im 3. Quartal im Vergleich zum Vorjahr", (("2026-07-01", "2026-09-30"), ("2025-07-01", "2025-09-30"))),
+    ("ristoranti nel terzo trimestre rispetto al terzo trimestre dell'anno scorso", (("2026-07-01", "2026-09-30"), ("2025-07-01", "2025-09-30"))),
+    ("restaurants au troisième trimestre par rapport à l'année dernière", (("2026-07-01", "2026-09-30"), ("2025-07-01", "2025-09-30"))),
+    ("October vs September", (("2026-10-01", "2026-10-31"), ("2026-09-01", "2026-09-30"))),
+    ("Sommer 2025 im Vergleich zum Sommer 2024", (("2025-06-01", "2025-08-31"), ("2024-06-01", "2024-08-31"))),
+])
+def test_compare(q, exp):
+    assert P.compare(q, T) == exp
+    assert P.resolve(q, T) == exp[0]
+
+
+def test_compare_needs_a_period():
+    assert P.compare("going out compared to last year", T) is None
+
+
+def test_fill_overrides_model_dates():
+    params = {"properties": {"date_from": {}, "date_to": {}}}
+    out = P.fill(params, {"date_from": "2026-01-01", "date_to": "2026-11-27"}, "restaurants in Q3", T)
+    assert (out["date_from"], out["date_to"]) == ("2026-07-01", "2026-09-30")
+    params = {"properties": {"date_from": {}, "date_to": {}, "compare_from": {}, "compare_to": {}}}
+    out = P.fill(params, {}, "Q3 vs Q3 last year", T)
+    assert (out["compare_from"], out["compare_to"]) == ("2025-07-01", "2025-09-30")
+
+
+def test_period_post_check():
+    ran = [("2026-07-01", "2026-09-30")]
+    assert P.period_mismatch("From 1 January to 27.11.2026 you spent CHF 5", ran, "") == "27.11.2026"
+    assert P.period_mismatch("In July 2026 to September 2026 you spent", ran, "") is None
+    assert P.period_mismatch("Highest: October 2026", ran, '{"months": ["2026-10"]}') is None   # the tool itself named it
+    assert P.period_mismatch("between 15 Dec 2025 and 15 Jan 2026", [("2025-12-15", "2026-01-15")], "") is None
+
+
+def test_param_followups():
+    from trustroom.assistant.chat import param_followup
+    prev = {"tool": "afford_plan", "args": {"amount": 12000, "what": "Japan trip"}}
+    assert param_followup("and if I also want to keep 10'000 as emergency buffer?", prev)[1]["buffer"] == 10000
+    assert param_followup("und wenn ich 5'000 als Notgroschen behalten will?", prev)[1]["buffer"] == 5000
+    assert param_followup("und wenn ich es in 12 Raten zahle?", prev)[1]["instalments"] == 12
+    assert param_followup("e se lo pago in 10 rate?", prev)[1]["instalments"] == 10
+    assert param_followup("et en 6 mensualités?", prev)[1]["instalments"] == 6
+    assert param_followup("and if Sara pays half?", prev)[1]["amount"] == 6000
+    assert param_followup("and in October?", prev) is None

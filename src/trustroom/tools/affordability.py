@@ -59,7 +59,8 @@ def afford_plan(led: Ledger, a: dict):
         cf = A.monthly_cashflow(led, 6)
         left = cf["net_average"]
         spend_avg = sum(m["spending"] for m in cf["months"]) / max(len(cf["months"]), 1)
-        usable_c = max(free_c - A._c(spend_avg), 0)
+        extra_c = A._c(float(a.get("buffer") or 0))
+        usable_c = max(free_c - A._c(spend_avg) - extra_c, 0)
         if left > 0:
             build = (f"In the last 6 full months on average CHF {_fmt(left)} per month was left over. Moving that amount to a savings account "
                      f"each month (for example with a standing order right after payday) builds up CHF {_fmt(A._chf(A._c(left) * 12))} in 12 months.")
@@ -81,8 +82,23 @@ def afford_plan(led: Ledger, a: dict):
     left = cf["net_average"]
     # a safety buffer of one month of spending stays untouched
     spend_avg = sum(m["spending"] for m in cf["months"]) / max(len(cf["months"]), 1)
-    usable_c = max(free_c - A._c(spend_avg), 0)
+    extra_c = A._c(float(a.get("buffer") or 0))   # «keep 10'000 as an emergency buffer»: on top of one month of spending
+    usable_c = max(free_c - A._c(spend_avg) - extra_c, 0)
     need_c = max(A._c(cost) - usable_c, 0)
+    keep = (f"one month of spending (CHF {_fmt(spend_avg)}) plus your extra buffer of CHF {_fmt(A._chf(extra_c))}" if extra_c
+            else f"one month of spending (CHF {_fmt(spend_avg)})")
+    n_inst = int(a.get("instalments") or 0)
+    if n_inst > 1:
+        # «and if I pay it in 12 instalments?»: the instalment against what is left over per month (no interest assumed or suggested)
+        per_c = -(-A._c(cost) // n_inst)
+        fits = left > 0 and per_c <= A._c(left)
+        verdict = (f"In {n_inst} instalments CHF {_fmt(cost)} for {what} would be CHF {_fmt(A._chf(per_c))} per month (without any interest or fees). "
+                   + (f"That is within your average left over of the last 6 months (CHF {_fmt(left)} per month)." if fits else
+                      (f"That is more than your average left over of the last 6 months (CHF {_fmt(left)} per month)." if left > 0 else
+                       f"In the last 6 months on average CHF {_fmt(-left)} more went out than came in, so a monthly instalment would have to come from savings."))
+                   + f" Paying at once: you can use CHF {_fmt(A._chf(usable_c))} today after keeping {keep}.")
+        return {"verdict": verdict, "per_instalment": A._chf(per_c), "instalments": n_inst, "left_over_per_month_6m": left,
+                "usable_today": A._chf(usable_c), "note": "Never suggest a loan, credit or financing; this only splits the amount."}, []
     rows = []
     by = int(a.get("months") or 0)
     if by > 0 and need_c:
@@ -104,8 +120,9 @@ def afford_plan(led: Ledger, a: dict):
                    "so keep an eye on bigger expenses until the next salary.")
         return {"verdict": verdict, "missing": 0, "everyday_amount": True}, []
     if need_c == 0:
-        verdict = (f"Yes: CHF {_fmt(cost)} for {what} is covered today. After keeping one month of spending (CHF {_fmt(spend_avg)}) "
-                   f"as a buffer you can still use CHF {_fmt(A._chf(usable_c))}, so no saving plan is needed.")
+        verdict = (f"Yes: CHF {_fmt(cost)} for {what} is covered today. After keeping {keep} "
+                   f"as a buffer you can still use CHF {_fmt(A._chf(usable_c))}, so no saving plan is needed"
+                   + (f"; after paying for it CHF {_fmt(A._chf(usable_c - A._c(cost)))} of usable money is left." if extra_c else "."))
         return {"verdict": verdict, "missing": 0, "usable_today": A._chf(usable_c)}, [
             {"kind": "kpi", "title": f"{what[:1].upper() + what[1:]}: affordable today", "pinnable": False,
              "booking_ids": [i for m in cf["months"] for i in m["ids"]][:300],
@@ -121,8 +138,8 @@ def afford_plan(led: Ledger, a: dict):
                     if by > 0 else "")
         if need_c > A._c(max(left, 0)) * 120 and need_c // 120 > 200000:   # > CHF 2'000 a month for 10 years
             pass
-        verdict = (f"Not yet: CHF {_fmt(cost)} for {what} is more than you can use today (CHF {_fmt(A._chf(usable_c))} after keeping one month "
-                   f"of spending, CHF {_fmt(spend_avg)}, as a buffer); CHF {_fmt(A._chf(need_c))} are missing. " + pace +
+        verdict = (f"Not yet: CHF {_fmt(cost)} for {what} is more than you can use today (CHF {_fmt(A._chf(usable_c))} after keeping {keep} "
+                   f"as a buffer); CHF {_fmt(A._chf(need_c))} are missing. " + pace +
                    deadline + " The table shows when you would be ready if you put aside a fixed amount each month.")
     blocks = [{"kind": "table", "title": f"When {what} is possible", "pinnable": True, "booking_ids": [i for m in cf["months"] for i in m["ids"]][:300],
                "spec": {"type": "table", "title": f"When {what} is possible (CHF {_fmt(cost)})", "currency": "CHF",
@@ -143,7 +160,9 @@ TOOL_DEFS = {
         "parameters": {"type": "object", "properties": {
             "amount": {"type": "number", "description": "the cost in CHF, exactly as the customer said it; leave it out if no cost was given (the tool then asks for it)"},
             "what": {"type": "string", "description": "short name in the customer's words, e.g. «the trip», «the car»"},
-            "months": {"type": "integer", "description": "months until the customer wants to be ready, if they said a date"}}},   # no amount → the tool asks for the cost
+            "months": {"type": "integer", "description": "months until the customer wants to be ready, if they said a date"},
+            "buffer": {"type": "number", "description": "an extra emergency buffer in CHF the customer wants to keep untouched, if they said one"},
+            "instalments": {"type": "integer", "description": "number of instalments, if the customer asks about paying in instalments"}}},   # no amount → the tool asks for the cost
     }
 }
 

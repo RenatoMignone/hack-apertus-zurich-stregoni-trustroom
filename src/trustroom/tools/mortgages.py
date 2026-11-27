@@ -516,6 +516,37 @@ def total_debt(led: Ledger) -> tuple[dict, list]:
     return res, blocks
 
 
+def net_worth(led: Ledger) -> tuple[dict, list]:
+    """Net worth computed in code: all accounts + securities depot − mortgages/loans − remaining lease and instalments."""
+    acc_rows = [{"item": a.get("name") or a.get("account_id"), "kind": "Account", "amount": float(a.get("current_balance_chf") or a.get("current_balance") or 0), "ids": []}
+                for a in led.accounts]
+    pf = led.portfolio or {}
+    dep = float(pf.get("total_value_chf") or 0)
+    debt, _ = total_debt(led)
+    debts = debt.get("debts") or []
+    acc_c = sum(_c(r["amount"]) for r in acc_rows)
+    dep_c = _c(dep)
+    debt_c = sum(_c(d["amount"]) for d in debts)
+    net = _chf(acc_c + dep_c - debt_c)
+    rows = acc_rows + ([{"item": "Securities depot" + (f" (as of {_ddmmyyyy(pf.get('as_of'))})" if pf.get("as_of") else ""), "kind": "Depot", "amount": dep, "ids": []}] if dep else [])
+    rows += [{"item": d["debt"], "kind": "Debt", "amount": -float(d["amount"]), "ids": []} for d in debts]
+    parts = [f"accounts CHF {_fmt(_chf(acc_c))}"] + ([f"securities depot CHF {_fmt(dep)}"] if dep else [])
+    minus = [f"{d['debt']} CHF {_fmt(d['amount'])}" for d in debts]
+    verdict = (f"Your net worth is CHF {_fmt(net)}: " + " + ".join(parts)
+               + (" minus " + ", ".join(minus) + f" (debts in total CHF {_fmt(_chf(debt_c))})" if debts else " (no mortgage, loan or lease found)") + "."
+               + (" The house itself is not included: its market value is not in your banking data." if led.loans else ""))
+    res = {"verdict": verdict, "net_worth_chf": net, "accounts_chf": _chf(acc_c), "depot_chf": dep, "debts_chf": _chf(debt_c),
+           "debts": [{k: d[k] for k in ("debt", "amount")} for d in debts],
+           "note": "State the net worth and how it is made up. Never add the value of a house or anything not listed."}
+    blocks = [{"kind": "table", "title": "Net worth", "pinnable": True, "booking_ids": [],
+               "spec": {"type": "table", "title": "Net worth", "currency": "CHF",
+                        "columns": [{"key": "item", "label": ""}, {"key": "kind", "label": "Type"}, {"key": "amount", "label": "Amount", "format": "currency"}],
+                        "rows": [{k: r[k] for k in ("item", "kind", "amount")} for r in rows],
+                        "footer": {"item": "Net worth", "amount": net},
+                        "footnote": "Accounts and depot today minus mortgages, loans and remaining lease/instalments. Property value not included."}}]
+    return res, blocks
+
+
 # ------------------------------------------------------------------------------------------------ 7 house reserve
 def house_reserve_check(led: Ledger) -> tuple[dict, list]:
     house = _house_account(led)
@@ -633,6 +664,10 @@ TOOL_DEFS = {
         "Everything the customer owes: mortgage tranches at our bank plus external leases and instalment contracts found in the debits "
         "(remaining instalments). Use for «how much do we owe in total», «including the car lease».",
         {}),
+    "net_worth": _p(
+        "Net worth: all accounts + securities depot minus mortgages, loans and remaining lease/instalments. Use for «net worth», «Nettovermögen», "
+        "«patrimonio netto», «patrimoine net», «total wealth after deducting the mortgage».",
+        {}),
     "house_reserve_check": _p(
         "Is the house savings account enough? Balance vs. its reserve target, past bigger repairs from the bookings, regular house "
         "bills and the monthly standing order. Use for «is our house savings account enough for the next repair».",
@@ -645,6 +680,7 @@ _FUN = {"mortgage_interest_paid": lambda led, a: mortgage_interest_paid(led, a.g
         "saron_scenario": lambda led, a: saron_scenario(led, a.get("change_pct", 1.0)),
         "house_costs_per_year": lambda led, a: house_costs_per_year(led),
         "total_debt": lambda led, a: total_debt(led),
+        "net_worth": lambda led, a: net_worth(led),
         "house_reserve_check": lambda led, a: house_reserve_check(led)}
 
 

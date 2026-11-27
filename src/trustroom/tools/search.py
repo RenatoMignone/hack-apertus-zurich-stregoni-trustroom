@@ -54,7 +54,7 @@ CATEGORY_WORDS = {  # customer word → booking category of banking/core.py
     r"\bhealth\b|gesundheit|salute|santé": "Gesundheit",
     r"\bmobility\b|transport|mobilität|trasport\w*": "Mobilität",
     r"restaurant\w*|eating out|ausgang|ristorant\w*": "Restaurant & Ausgang",
-    r"\bleisure\b|freizeit|holiday\w*|ferien|vacanz\w*|vacances|tempo libero|loisirs": "Freizeit & Ferien",
+    r"\bleisure\b|freizeit|holiday\w*|ferien|\bferie\b|vacanz\w*|vacances|tempo libero|loisirs": "Freizeit & Ferien",
     r"\bhousing\b|nebenkosten|wohnen|abitazione|logement": "Wohnen & Nebenkosten",
 }
 EXTRA_STOP = set("""how much what did do does i we our us was were is are did cost costs paid pay spend spent money total in last month
@@ -226,6 +226,23 @@ def find_bookings(led: Ledger, a: dict) -> tuple[dict, list[dict]]:
         kind = "net"
     total = A._chf(total_c)
     sel = sel or hits
+    if a.get("largest") and direction == "out":
+        # «my biggest 5 expenses (excluding rent)»: the single largest payments of the period, computed in code
+        nbig = max(1, min(int(a["largest"]), 20))
+        ex_pred = _matcher(led, str(a["exclude"]))[0] if a.get("exclude") else (lambda e: False)
+        big = sorted([e for e in hits if e.amount < 0 and not ex_pred(e)], key=lambda e: e.amount)[:nbig]
+        if big:
+            lst = "; ".join(f"{i}. {e.date} {e.counterparty or e.text[:40]} CHF {_fmt(-e.amount)}" for i, e in enumerate(big, 1))
+            verdict = (widened + f"Your {len(big)} biggest single expenses {period}" + (f" (without «{a['exclude']}»)" if a.get("exclude") else "")
+                       + f": {lst}.")
+            rows = [{"date": e.date, "text": (e.counterparty or "") + " · " + e.text[:60], "amount": e.amount, "_booking_ids": e.link_ids} for e in big]
+            return {"verdict": verdict, "period": period, "count": len(big), "items": [{"date": e.date, "counterparty": e.counterparty, "amount": e.amount,
+                                                                                      "booking_id": e.id} for e in big]}, [
+                {"kind": "table", "title": f"Biggest {len(big)} expenses", "pinnable": True, "booking_ids": A._ids(big),
+                 "spec": {"type": "table", "title": f"Biggest {len(big)} expenses", "currency": "CHF",
+                          "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "text", "label": ""},
+                                      {"key": "amount", "label": "Amount", "format": "currency"}],
+                          "rows": rows, "footnote": f"{period}; transfers between your own accounts and card settlements are not counted."}}]
     top = sorted(sel, key=lambda e: -abs(e.amount))[:8]
     items = [{"date": e.date, "counterparty": e.counterparty, "text": e.text[:70], "amount": e.amount, "account": e.account,
               "category": e.category, "booking_id": e.id} for e in top]
@@ -260,6 +277,8 @@ TOOL_DEFS = {
                         "account ID or booking ID. Returns total, count, the biggest items and the booking IDs."),
         "parameters": {"type": "object", "properties": {
             "q": {"type": "string", "description": "what to look for, in the customer's words (shop, payee, category, concept)"},
+            "largest": {"type": "integer", "description": "only for «my N biggest expenses»: N"},
+            "exclude": {"type": "string", "description": "with largest: what to leave out, e.g. «rent»"},
             "amount": {"type": "number", "description": "exact amount in CHF (matched ± 0.50)"},
             "min_amount": {"type": "number"}, "max_amount": {"type": "number"},
             "date_from": DATE, "date_to": DATE,
