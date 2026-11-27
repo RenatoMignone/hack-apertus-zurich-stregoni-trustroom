@@ -12,6 +12,7 @@ services:
     environment:
       BANKING_API_URL: "http://banking-api:8000/api"
       OCR_URL: "http://ocr:8002"
+      STT_FAST_URL: "${STT_FAST_URL:-}"   # optional faster Whisper (GPU) tried first; the local container stays the fallback
       STT_URL: "${STT_URL:-http://whisper:18030/transcribe}"   # local Whisper container; override to use a GPU server
     env_file:
       - path: ../src/trustroom/.env

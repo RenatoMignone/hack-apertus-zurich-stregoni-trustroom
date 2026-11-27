@@ -64,7 +64,8 @@ def pick_language(audio: np.ndarray) -> str:
 
 def run(audio: np.ndarray) -> tuple[str, str]:
     lang = pick_language(audio)
-    segs, _ = model.transcribe(audio, language=lang, beam_size=BEAM, vad_filter=True,
+    # VAD only for long recordings: on a short question it cut off the first, quieter words («How much …»)
+    segs, _ = model.transcribe(audio, language=lang, beam_size=BEAM, vad_filter=len(audio) > 30 * 16000,
                                condition_on_previous_text=False, hotwords=HOTWORDS)
     return " ".join(s.text.strip() for s in segs).strip(), lang
 
@@ -88,6 +89,10 @@ async def transcribe(audio: UploadFile = File(...)) -> dict:
             f.write(data)
         del data
         pcm = await asyncio.to_thread(decode, path)
+        print(f"STT clip {len(pcm) / 16000:.2f} s, peak {float(np.abs(pcm).max()) if len(pcm) else 0:.3f}, "
+              f"first 0.5 s peak {float(np.abs(pcm[:8000]).max()) if len(pcm) else 0:.3f}", flush=True)
+        if os.environ.get("STT_KEEP_LAST"):   # debugging only: keep the last decoded clip (16 kHz float32)
+            np.save("/tmp/last.npy", pcm)
     finally:
         try:
             os.unlink(path)

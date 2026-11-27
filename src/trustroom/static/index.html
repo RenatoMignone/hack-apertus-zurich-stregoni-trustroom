@@ -1437,6 +1437,18 @@ function stopRec() {
   micIdle = setTimeout(releaseMic, 60000);   // close the microphone after a minute without use
 }
 let micIdle = null;
+// open the microphone ahead of time when access was already granted, so the first word of the first question is not lost
+async function warmMic() {
+  try {
+    if (stream || !navigator.mediaDevices?.getUserMedia) return;
+    const st = await navigator.permissions?.query({ name: "microphone" }).catch(() => null);
+    if (st && st.state !== "granted") return;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    clearTimeout(micIdle); micIdle = setTimeout(releaseMic, 60000);
+  } catch (_) {}
+}
+mic.addEventListener("pointerenter", warmMic);
+q.addEventListener("focus", warmMic);
 function releaseMic() { stream?.getTracks().forEach((t) => t.stop()); stream = null; }
 function stopStream() { /* the stream stays open for the next recording; releaseMic() closes it */ }
 
