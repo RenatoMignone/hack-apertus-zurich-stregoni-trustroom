@@ -303,15 +303,14 @@ async def chat(req: ChatRequest) -> dict:
         # the 8B reviewer says UNSAFE whenever it is unsure; a text whose every figure is traced to the bookings and that
         # contains no action claim, credit or investment advice is safe by the deterministic checks
         reviewed = True
-    if not reviewed and used_document:
-        text = G.T["review_failed"][lang]
-    elif not reviewed:
+    if not reviewed:
         # the reviewer rejected the model's wording: fall back to the verdicts computed in code by the tools
         # (fixed sentences, no model text); only if there are none, show the generic notice
         vs = []
         for src in sources:
             try:
-                v = json.loads(src).get("verdict") if isinstance(src, str) and src.lstrip().startswith("{") else None
+                # only verdicts computed by banking tools (fixed sentences); document text never comes back this way
+                v = json.loads(src).get("verdict") if isinstance(src, str) and src.lstrip().startswith("{") and '"document' not in src[:200] else None
             except ValueError:
                 v = None
             if isinstance(v, str) and v not in vs:

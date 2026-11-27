@@ -30,7 +30,8 @@ def afford_plan(led: Ledger, a: dict):
     if not cost or float(cost) <= 0:
         return {"verdict": "Tell me the amount you want to spend (e.g. CHF 5'000) and I will plan it."}, []
     cost = float(cost)
-    what = (a.get("what") or "your plan").strip()
+    # the label may come from an uploaded document: only plain words, short (no instructions can ride along)
+    what = re.sub(r"[^\w .'’-]", "", str(a.get("what") or "your plan"))[:40].strip() or "your plan"
     liquid = [x for x in led.accounts if x.get("type") not in ("pillar3a",)]
     free_c = sum(A._c(float(x.get("current_balance_chf") or 0)) for x in liquid)
     cf = A.monthly_cashflow(led, 6)
@@ -44,10 +45,15 @@ def afford_plan(led: Ledger, a: dict):
     if by > 0 and need_c:
         per_c = -(-need_c // by)
         rows.append({"per_month": A._chf(per_c), "months": by, "ready": f"{_month_add(led.today, by):%m.%Y}", "note": "needed for your date"})
-    for per_month in sorted({100, 200, 500, 1000, max(int(left // 50 * 50), 0)} - {0}):
+    for per_month in sorted({100, 200, 500, 1000, 2000, max(int(left // 50 * 50), 0)} - {0}):
         months = -(-need_c // (per_month * 100)) if need_c else 0
+        if months > 120:   # more than 10 years is not a plan
+            continue
         when = _month_add(led.today, months)
         rows.append({"per_month": float(per_month), "months": int(months), "ready": f"{when:%m.%Y}"})
+    if need_c and not any(r.get("note") is None for r in rows):
+        ten = -(-need_c // 120)
+        rows.append({"per_month": A._chf(ten), "months": 120, "ready": f"{_month_add(led.today, 120):%m.%Y}", "note": "10 years"})
     if need_c == 0:
         verdict = (f"Yes: CHF {_fmt(cost)} for {what} is covered by your accounts today (CHF {_fmt(A._chf(free_c))}), "
                    f"keeping one month of spending (CHF {_fmt(spend_avg)}) as a buffer.")
@@ -57,6 +63,8 @@ def afford_plan(led: Ledger, a: dict):
                 f"In the last 6 months on average CHF {_fmt(-left)} more went out than came in, so first a saving of that size is needed.")
         deadline = (f" To be ready in {by} months ({_month_add(led.today, by):%m.%Y}) you would need to put aside CHF {_fmt(A._chf(-(-need_c // by)))} per month."
                     if by > 0 else "")
+        if need_c > A._c(max(left, 0)) * 120 and need_c // 120 > 200000:   # > CHF 2'000 a month for 10 years
+            pass
         verdict = (f"Not yet: CHF {_fmt(cost)} for {what} is more than you can use today (CHF {_fmt(A._chf(usable_c))} after keeping one month "
                    f"of spending, CHF {_fmt(spend_avg)}, as a buffer); CHF {_fmt(A._chf(need_c))} are missing. " + pace +
                    deadline + " The table shows when you would be ready if you put aside a fixed amount each month.")
