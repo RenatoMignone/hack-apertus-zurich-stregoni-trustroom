@@ -17,6 +17,7 @@
     --red: #b3261e; --red-soft: #fbeceb; --amber-soft: #fdf6e3; --radius: 12px;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
@@ -37,6 +38,43 @@
   .top .titles { min-width: 0; flex: 1; }
   .icon-btn { background: transparent; border: 0; color: #cfd9df; cursor: pointer; padding: 6px; border-radius: 8px; line-height: 0; }
   .icon-btn:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .icon-btn:focus-visible { outline: 2px solid var(--teal-line); outline-offset: 1px; }
+  .icon-btn[aria-expanded="true"] { background: rgba(255,255,255,.14); color: #fff; }
+  .top .actions { display: flex; gap: 2px; flex: none; }
+
+  /* history drawer */
+  .drawer-backdrop { position: fixed; inset: 0; background: rgba(16,32,43,.38); z-index: 20; }
+  .drawer {
+    position: fixed; top: 0; bottom: 0; left: 0; width: 100%; z-index: 21; background: #fff; color: var(--text);
+    display: flex; flex-direction: column; box-shadow: 0 0 28px rgba(16,32,43,.22); animation: slidein .18s ease-out;
+  }
+  body.wide .drawer { width: 420px; } /* set to the exact chat-column width in fitDrawer() */
+  @keyframes slidein { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .drawer-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; background: var(--navy); color: #fff; flex: none; }
+  .drawer-head h2 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; }
+  .drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 12px 20px; }
+  .drawer-new { width: 100%; justify-content: center; margin-bottom: 14px; }
+  .drawer h3 { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 14px 4px 6px; font-weight: 600; }
+  .drawer-status { color: var(--muted); font-size: 13px; padding: 8px 4px; }
+  .drawer-status.err { color: var(--red); }
+  .hlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .conv-item {
+    width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px;
+    cursor: pointer; color: var(--text); display: block; min-width: 0;
+  }
+  .conv-item:hover, .conv-item:focus-visible { border-color: var(--teal-line); background: var(--teal-soft); outline: none; }
+  .conv-item[aria-current="true"] { border-color: var(--teal); box-shadow: inset 3px 0 0 var(--teal); }
+  .conv-item:disabled { opacity: .6; cursor: default; }
+  .conv-item .t { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conv-item .m { font-size: 11.5px; color: var(--muted); margin-top: 1px; font-variant-numeric: tabular-nums; }
+  .conv-item .p { font-size: 12.5px; color: var(--navy-2); margin-top: 3px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .art-item { display: grid; grid-template-columns: 56px 1fr; gap: 2px 10px; align-items: start; padding: 7px 8px; border-radius: 8px; font-size: 12.5px; }
+  .art-item:hover { background: #f6f8f9; }
+  .art-item .k { grid-row: span 2; text-align: center; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--teal); background: var(--teal-soft); border-radius: 6px; padding: 2px 6px; margin-top: 1px; white-space: nowrap; }
+  .art-item .k.widget { color: var(--navy-2); background: #eef1f3; }
+  .art-item .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .art-item .m { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .art-item .m .link { font-size: 11.5px; margin-left: 6px; }
   .demo-banner { background: #fff4d6; color: #6b4e00; font-size: 12px; padding: 6px 16px; border-bottom: 1px solid #f0dfa8; flex: none; }
 
   /* layout */
@@ -189,9 +227,17 @@
       <div class="brand">TrustRoom</div>
       <div class="where" id="where">Connecting to your e-banking…</div>
     </div>
-    <button class="icon-btn" id="closeBtn" title="Close" aria-label="Close panel" hidden>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
+    <div class="actions">
+      <button class="icon-btn" id="newBtn" type="button" title="New conversation" aria-label="New conversation">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+      </button>
+      <button class="icon-btn" id="historyBtn" type="button" title="History" aria-label="Conversation history" aria-haspopup="dialog" aria-expanded="false" aria-controls="drawer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+      </button>
+      <button class="icon-btn" id="closeBtn" type="button" title="Close" aria-label="Close panel" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
   </header>
   <div class="demo-banner" id="demoBanner" hidden>Demo mode: all figures and transactions below are fake sample data, not from any account.</div>
 
@@ -224,6 +270,16 @@
   <footer class="foot">Apertus v1.5 · figures computed from your transactions</footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+  <div class="drawer-head">
+    <h2 id="drawerTitle">History</h2>
+    <button class="icon-btn" id="drawerClose" type="button" title="Close (Esc)" aria-label="Close history">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drawerBody" aria-live="polite"></div>
+</aside>
 
 <script>
 "use strict";
@@ -758,7 +814,7 @@ function renderAll() {
 function renderTurn(t, i) {
   const conv = $("conversation");
   const el = h("div", { class: "turn" });
-  el.append(h("div", { class: "msg user", text: t.question }));
+  if (t.question) el.append(h("div", { class: "msg user", text: t.question }));
   if (t.error) el.append(h("div", { class: "msg error", text: t.error }));
   if (t.note) el.append(h("div", { class: "msg note", text: t.note }));
   if (t.reply != null) el.append(h("div", { class: "msg assistant", text: plain(t.reply) }));
@@ -769,7 +825,7 @@ function renderTurn(t, i) {
   const blocks = t.blocks || [];
   if (!blocks.length) return;
   if (isWide()) {
-    const group = h("div", { class: "result-group", id: "res-" + i }, h("div", { class: "q", text: t.question }));
+    const group = h("div", { class: "result-group", id: "res-" + i }, h("div", { class: "q", text: t.question || "Results" }));
     const grid = h("div", { class: "result-grid" });
     group.append(grid);
     $("results").append(group);
@@ -918,9 +974,184 @@ mic.addEventListener("contextmenu", (e) => e.preventDefault());
 mic.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); e.stopPropagation(); startRec(); } });
 mic.addEventListener("keyup", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); stopRec(); } });
 function typingTarget(t) { return t && (t.closest?.("input, textarea, select, button, [contenteditable]") || t.isContentEditable); }
-document.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !typingTarget(e.target)) { e.preventDefault(); startRec(); } });
+document.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !typingTarget(e.target) && $("drawer").hidden) { e.preventDefault(); startRec(); } });
 document.addEventListener("keyup", (e) => { if (e.code === "Space" && !typingTarget(e.target)) { e.preventDefault(); stopRec(); } });
 window.addEventListener("blur", stopRec);
+
+// ---------------------------------------------------------------- 8b. new conversation + history drawer
+function fmtStamp(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(v || ""));
+  if (!m) return v ? String(v) : "";
+  return `${m[3]}.${m[2]}.${m[1]}` + (m[4] ? ` ${m[4]}:${m[5]}` : "");
+}
+
+let loadSeq = 0, histSeq = 0, drawerReturnFocus = null;
+
+function resetConversation() {
+  if (busy) return toast("Please wait until the current answer is ready.");
+  loadSeq++; // drop a conversation that is still loading
+  messages.length = 0; turns.length = 0;
+  window.__trConv = null;
+  $("welcome").hidden = false;
+  renderWelcome(); renderAll();
+  $("scroll").scrollTop = 0; $("results").scrollTop = 0;
+  q.value = ""; autosize(); updateSend(); hint(DEFAULT_HINT);
+}
+
+async function postConversations(extra) {
+  let res;
+  try {
+    res = await fetch("/api/conversations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: currentContext(), ...extra }) });
+  } catch (_) { throw new Error("The TrustRoom service cannot be reached right now."); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `The history could not be loaded (${res.status}).`);
+  return body;
+}
+
+function drawerOpen() { return !$("drawer").hidden; }
+// In fullpage the drawer covers the whole chat column exactly (no half-hidden composer at its edge).
+function fitDrawer() {
+  const col = document.querySelector(".chat-col");
+  $("drawer").style.width = isWide() && col ? Math.round(col.getBoundingClientRect().width + 1) + "px" : "";
+}
+window.addEventListener("resize", () => { if (drawerOpen()) fitDrawer(); });
+
+function openDrawer() {
+  if (drawerOpen()) return;
+  drawerReturnFocus = document.activeElement;
+  $("drawer").hidden = false; $("drawerBackdrop").hidden = false;
+  fitDrawer();
+  $("historyBtn").setAttribute("aria-expanded", "true");
+  $("drawerClose").focus();
+  loadHistory();
+}
+
+function closeDrawer(restoreFocus = true) {
+  if (!drawerOpen()) return;
+  histSeq++;
+  $("drawer").hidden = true; $("drawerBackdrop").hidden = true;
+  $("historyBtn").setAttribute("aria-expanded", "false");
+  const back = drawerReturnFocus && drawerReturnFocus !== document.body && document.contains(drawerReturnFocus) ? drawerReturnFocus : $("historyBtn");
+  drawerReturnFocus = null;
+  if (restoreFocus) back.focus();
+}
+
+async function loadHistory() {
+  const seq = ++histSeq;
+  const bodyEl = $("drawerBody");
+  bodyEl.replaceChildren(newConvButton(), h("div", { class: "drawer-status", text: "Loading your conversations…" }));
+  try {
+    if (!DEMO && !currentContext().access_token) throw new Error("Not connected to the e-banking yet, so your history cannot be shown. Please try again in a moment.");
+    const data = DEMO ? await demoHistory() : await postConversations({});
+    if (seq !== histSeq) return;
+    renderHistory(data || {});
+  } catch (err) {
+    if (seq !== histSeq) return;
+    bodyEl.replaceChildren(newConvButton(),
+      h("div", { class: "drawer-status err", text: err.message || "The history could not be loaded." }),
+      h("button", { class: "link", type: "button", text: "Try again", onclick: loadHistory }));
+  }
+}
+
+function newConvButton() {
+  return h("button", { class: "primary drawer-new", type: "button", "aria-label": "Start a new conversation", onclick: () => {
+    if (busy) return toast("Please wait until the current answer is ready.");
+    closeDrawer(false); resetConversation(); q.focus();
+  } }, "+ New conversation");
+}
+
+const ARTIFACT_LABEL = { widget: "Pinned", chart: "Chart", file: "File", dossier: "Dossier" };
+
+function renderHistory(data) {
+  const convs = Array.isArray(data.conversations) ? data.conversations : [];
+  const arts = Array.isArray(data.artifacts) ? data.artifacts : [];
+  const bodyEl = $("drawerBody");
+  const parts = [newConvButton(), h("h3", { id: "hConvs", text: "Conversations" })];
+  if (!convs.length) parts.push(h("div", { class: "drawer-status", text: "No past conversations yet. Ask a question and it is saved here." }));
+  else parts.push(h("ul", { class: "hlist", "aria-labelledby": "hConvs" }, convs.map((c) => {
+    const title = plain(c.title) || "Untitled conversation";
+    const when = fmtStamp(c.updated_at || c.created_at);
+    const n = Number(c.message_count) || 0;
+    const preview = plain(c.last_preview || "");
+    const btn = h("button", { class: "conv-item", type: "button", "aria-current": String(c.id) === String(window.__trConv) ? "true" : null,
+        "aria-label": `Open conversation: ${title}, ${when}`, onclick: () => loadConversation(c.id, btn) },
+      h("div", { class: "t", text: title }),
+      h("div", { class: "m", text: when + (n ? ` · ${n} message${n === 1 ? "" : "s"}` : "") }),
+      preview ? h("div", { class: "p", text: (c.last_role === "user" ? "You: " : "") + preview }) : null);
+    return h("li", {}, btn);
+  })));
+  parts.push(h("h3", { id: "hArts", text: "Created items" }));
+  if (!arts.length) parts.push(h("div", { class: "drawer-status", text: "Charts and pinned widgets you create appear here." }));
+  else parts.push(h("ul", { class: "hlist", "aria-labelledby": "hArts" }, arts.slice(0, 30).map((a) => {
+    const kind = String(a.kind || "");
+    const title = plain(a.title) || (ARTIFACT_LABEL[kind] || "Item");
+    const meta = h("div", { class: "m", text: fmtStamp(a.created_at) });
+    if (a.conversation_id != null) meta.append(h("button", { class: "link", type: "button", text: "Open conversation",
+      "aria-label": `Open the conversation of ${title}`, onclick: (e) => loadConversation(a.conversation_id, e.currentTarget) }));
+    return h("li", { class: "art-item" },
+      h("span", { class: "k " + kind, text: ARTIFACT_LABEL[kind] || kind || "Item" }),
+      h("div", { class: "t", text: title, title }), meta);
+  })));
+  bodyEl.replaceChildren(...parts);
+}
+
+async function loadConversation(id, trigger) {
+  if (busy) return toast("Please wait until the current answer is ready.");
+  const seq = ++loadSeq;
+  if (trigger) trigger.disabled = true;
+  try {
+    const conv = DEMO ? await demoConversation(id) : (await postConversations({ conversation_id: id })).conversation;
+    if (seq !== loadSeq) return;
+    if (!conv) throw new Error("This conversation is no longer available.");
+    const nextTurns = [], nextMessages = [];
+    let cur = null;
+    for (const m of conv.messages || []) {
+      if (m.role === "user") {
+        cur = { question: String(m.content ?? ""), reply: null, blocks: [], guard: null };
+        nextTurns.push(cur); nextMessages.push({ role: "user", content: cur.question });
+      } else if (m.role === "assistant") {
+        if (!cur || cur.reply != null) { cur = { question: "", reply: null, blocks: [], guard: null }; nextTurns.push(cur); }
+        cur.reply = typeof m.content === "string" ? m.content : "";
+        cur.blocks = Array.isArray(m.blocks) ? m.blocks : [];
+        cur.guard = m.guard || null;
+        nextMessages.push({ role: "assistant", content: cur.reply });
+      }
+    }
+    // A question saved without an answer (the answer failed): keep it visible, but out of the history sent to the model.
+    const last = nextTurns[nextTurns.length - 1];
+    if (last && last.reply == null) { last.note = "No answer was saved for this question."; nextMessages.pop(); }
+    messages.splice(0, messages.length, ...nextMessages);
+    turns.splice(0, turns.length, ...nextTurns);
+    window.__trConv = conv.id ?? id;
+    $("welcome").hidden = turns.length > 0;
+    closeDrawer(false);
+    renderAll();
+    scrollToEnd(true);
+    updateSend();
+    q.focus();
+    toast("Conversation loaded: " + (plain(conv.title) || "untitled"));
+  } catch (err) {
+    if (seq !== loadSeq) return;
+    if (trigger && document.contains(trigger)) trigger.disabled = false;
+    toast(err.message || "The conversation could not be loaded.");
+  }
+}
+
+$("newBtn").addEventListener("click", () => { resetConversation(); q.focus(); });
+$("historyBtn").addEventListener("click", () => (drawerOpen() ? closeDrawer() : openDrawer()));
+$("drawerClose").addEventListener("click", () => closeDrawer());
+$("drawerBackdrop").addEventListener("click", () => closeDrawer());
+document.addEventListener("keydown", (e) => {
+  if (!drawerOpen()) return;
+  if (e.key === "Escape") { e.preventDefault(); closeDrawer(); return; }
+  if (e.key === "Tab") { // keep focus inside the dialog
+    const f = [...$("drawer").querySelectorAll("button:not([disabled]), [tabindex]:not([tabindex='-1'])")].filter((x) => x.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], lastEl = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); lastEl.focus(); }
+    else if (!e.shiftKey && (document.activeElement === lastEl || !$("drawer").contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  }
+});
 
 // ---------------------------------------------------------------- 9. toast
 function toast(text) {
@@ -984,6 +1215,41 @@ async function demoAnswer() {
     blocks: demoBlocks(),
     guard: { ok: false, blocked_numbers: [123.45] },
   };
+}
+
+// Fake history for ?demo=1 (clearly fake titles, no backend).
+const DEMO_CONVS = [
+  { id: 9003, title: "Will my money last until the next salary? (DEMO)", created_at: "2026-11-27T08:41:00", updated_at: "2026-11-27T08:42:10", message_count: 2, last_role: "assistant",
+    last_preview: "DEMO ANSWER (fake data). Your balance stays positive until the rent on 01.12, then drops to its lowest point before the next salary.", pick: [2, 3, 5] },
+  { id: 9002, title: "Where did my money go in October? (DEMO)", created_at: "2026-11-24T19:05:00", updated_at: "2026-11-24T19:07:30", message_count: 4, last_role: "assistant",
+    last_preview: "DEMO ANSWER (fake data). Rent was the largest item, followed by groceries and children.", pick: [0, 4] },
+  { id: 9001, title: "Income and spending, last 6 months (DEMO)", created_at: "2026-11-18T21:12:00", updated_at: "2026-11-18T21:12:40", message_count: 2, last_role: "assistant",
+    last_preview: "DEMO ANSWER (fake data). You spent less than you earned in five of the last six months.", pick: [1] },
+];
+async function demoHistory() {
+  await new Promise((r) => setTimeout(r, 300));
+  return {
+    conversations: DEMO_CONVS.map(({ pick, ...c }) => c),
+    artifacts: [
+      { kind: "widget", title: "Where your money went in October (DEMO)", ref: "w-demo-1", created_at: "2026-11-24T19:08:02", conversation_id: null },
+      { kind: "chart", title: "Where your money went in October (DEMO)", ref: "demo-donut", created_at: "2026-11-24T19:07:30", conversation_id: 9002 },
+      { kind: "chart", title: "Income and spending, last 6 months (DEMO)", ref: "demo-bar", created_at: "2026-11-18T21:12:40", conversation_id: 9001 },
+    ],
+  };
+}
+async function demoConversation(id) {
+  await new Promise((r) => setTimeout(r, 300));
+  const c = DEMO_CONVS.find((x) => x.id === id);
+  if (!c) return null;
+  const all = demoBlocks();
+  const msgs = [
+    { role: "user", content: c.title.replace(" (DEMO)", ""), created_at: c.created_at },
+    { role: "assistant", content: c.last_preview, blocks: c.pick.map((i) => all[i]), guard: { ok: true, blocked_numbers: [] }, created_at: c.updated_at },
+  ];
+  if (c.message_count === 4) msgs.unshift(
+    { role: "user", content: "Show my biggest expense categories", created_at: c.created_at },
+    { role: "assistant", content: "DEMO ANSWER (fake data). Here are your categories.", blocks: [all[0]], guard: { ok: true, blocked_numbers: [] }, created_at: c.created_at });
+  return { id: c.id, title: c.title, messages: msgs };
 }
 
 // ---------------------------------------------------------------- start

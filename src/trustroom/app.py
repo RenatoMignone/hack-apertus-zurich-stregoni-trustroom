@@ -127,11 +127,13 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         accs = [{"account_id": x["account_id"], "name": x["name"], "type": x["type"], "balance": x["current_balance_chf"],
                  **({"savings_goal": x["savings_goal"]} if x.get("savings_goal") else {})} for x in led.accounts]
         total = A._chf(sum(A._c(x["balance"]) for x in accs))
+        as_of = max((x.get("balance_date") or "") for x in led.accounts) or today.isoformat()
         blocks.append({"kind": "table", "title": "Your accounts", "booking_ids": [], "pinnable": False,
                        "spec": {"type": "table", "title": "Your accounts", "currency": "CHF",
-                                "columns": [{"key": "name", "label": "Account"}, {"key": "balance", "label": "Balance", "format": "chf"}],
+                                "footnote": f"Balances as shown in your e-banking, booked up to {as_of}.",
+                                "columns": [{"key": "name", "label": "Account"}, {"key": "balance", "label": "Balance", "format": "currency"}],
                                 "rows": [{"name": x["name"], "balance": x["balance"]} for x in accs] + [{"name": "Total", "balance": total}]}})
-        return {"as_of": today.isoformat(), "accounts": accs, "total_balance": total}, blocks
+        return {"balances_booked_up_to": as_of, "accounts": accs, "total_balance": total}, blocks
     if name == "get_upcoming_payments":
         f, t = a.get("date_from") or today.isoformat(), a.get("date_to") or (today + dt.timedelta(days=30)).isoformat()
         it = [{"due_date": u["due_date"], "payee": u["payee_name"], "amount": float(u.get("amount_chf") or u["amount"]),
@@ -170,7 +172,7 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         blocks.append({"kind": "table", "title": "Recurring payments", "pinnable": True,
                        "booking_ids": [i for x in r["recurring"] for i in x["ids"]][:400],
                        "spec": {"type": "table", "title": "Recurring payments", "currency": "CHF",
-                                "columns": [{"key": "counterparty", "label": "To"}, {"key": "monthly_average", "label": "Per month (avg.)", "format": "chf"},
+                                "columns": [{"key": "counterparty", "label": "To"}, {"key": "monthly_average", "label": "Per month (avg.)", "format": "currency"},
                                             {"key": "last_date", "label": "Last"}],
                                 "rows": [{"counterparty": x["counterparty"], "monthly_average": x["monthly_average"], "last_date": x["last_date"],
                                           "_booking_ids": x["ids"][:50]} for x in r["recurring"]]}})
@@ -193,7 +195,7 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         if pts:
             blocks.append({"kind": "table", "title": "What is coming", "pinnable": False, "booking_ids": [],
                            "spec": {"type": "table", "title": "What is coming", "currency": "CHF",
-                                    "columns": [{"key": "date", "label": "Date"}, {"key": "label", "label": ""}, {"key": "amount", "label": "Amount", "format": "chf"},
+                                    "columns": [{"key": "date", "label": "Date"}, {"key": "label", "label": ""}, {"key": "amount", "label": "Amount", "format": "currency"},
                                                 {"key": "layer", "label": "Certainty"}],
                                     "rows": [{"date": p["date"], "label": p["label"], "amount": p["amount"], "layer": p["layer"]} for p in pts[:25]]}})
         # The model sees a short summary with a verdict computed in code, not 40 forecast points it could misread.
@@ -229,8 +231,8 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
             blocks.append({"kind": "table", "title": f"Split: {r['booking']['counterparty'] or r['booking']['text']}", "pinnable": True,
                            "booking_ids": [i for x in r["rows"] for i in x["ids"]],
                            "spec": {"type": "table", "title": "Who owes what", "currency": "CHF",
-                                    "columns": [{"key": "from", "label": "Friend"}, {"key": "owed", "label": "Share", "format": "chf"},
-                                                {"key": "received", "label": "Paid back", "format": "chf"}, {"key": "open", "label": "Open", "format": "chf"}],
+                                    "columns": [{"key": "from", "label": "Friend"}, {"key": "owed", "label": "Share", "format": "currency"},
+                                                {"key": "received", "label": "Paid back", "format": "currency"}, {"key": "open", "label": "Open", "format": "currency"}],
                                     "rows": [{**{k: x[k] for k in ("from", "owed", "received", "open")}, "_booking_ids": x["ids"]} for x in r["rows"]],
                                     "footnote": "Payment requests are a mock-up: nothing is sent."}})
         return r, blocks
@@ -249,7 +251,7 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                        "booking_ids": [x for i in items for x in i.get("ids", [])][:400],
                        "spec": {"type": "table", "title": f"Tax dossier {r.get('year')} ({r.get('canton')})", "currency": "CHF",
                                 "columns": [{"key": "item", "label": "Item"}, {"key": "line", "label": "Form / line"},
-                                            {"key": "total", "label": "From your transactions", "format": "chf"}, {"key": "status", "label": "Status"}],
+                                            {"key": "total", "label": "From your transactions", "format": "currency"}, {"key": "status", "label": "Status"}],
                                 "rows": [{"item": i["item_key"].replace("_", " "), "line": f"{i.get('form', '')} {i.get('line', '')}".strip(),
                                           "total": i["total"], "status": i["status"], "_booking_ids": i.get("ids", [])[:100]} for i in items],
                                 "footnote": r.get("note", "No tax is calculated.")}})
@@ -393,6 +395,8 @@ async def pin(req: PinRequest) -> dict:
 
 @app.post("/api/conversations")
 async def conversations(req: CtxRequest) -> dict:
+    if not req.context.get("access_token"):
+        raise HTTPException(400, "no access_token in context")
     led = await ledger_for(req.context.get("access_token"), req.context.get("today"))
     cid = store._cid(led)
     if req.conversation_id:
