@@ -772,7 +772,7 @@ function groupSeries(data) {
 
 function chartWidth(container) { return Math.max(300, Math.min(760, Math.round(container?.clientWidth || 320))); }
 
-function axes(g, { W, H, m, y, ticks, labels, xAt, everyN }) {
+function axes(g, { W, H, m, y, ticks, labels, xAt, everyN, labelText = shortLabel }) {
   for (const t of ticks) {
     const yy = y(t);
     g.append(s("line", { x1: m.l, x2: W - m.r, y1: yy, y2: yy, stroke: t === 0 ? "#9aa5ad" : "#edf0f2", "stroke-width": 1 }));
@@ -780,27 +780,33 @@ function axes(g, { W, H, m, y, ticks, labels, xAt, everyN }) {
   }
   labels.forEach((lab, i) => {
     if (i % everyN !== 0 && i !== labels.length - 1) return;
-    g.append(s("text", { x: xAt(i), y: H - m.b + 16, "text-anchor": "middle", "font-size": 10.5, fill: "#63727c", text: shortLabel(lab) }));
+    g.append(s("text", { x: xAt(i), y: H - m.b + 16, "text-anchor": "middle", "font-size": 10.5, fill: "#63727c", text: labelText(lab) }));
   });
 }
 
-function drawBar(spec, width) {
+function drawBar(spec, width, histogram = false) {
   const data = (spec.data || []).filter((d) => typeof d.value === "number");
   const { labels, series } = groupSeries(data);
-  const W = width, H = 220, m = { l: 48, r: 8, t: 10, b: 28 };
+  const W = width, H = 220, m = { l: 48, r: 8, t: 10, b: histogram ? 44 : 28 };
   const vals = data.map((d) => d.value);
-  const { lo, hi, ticks } = niceTicks(Math.min(0, ...vals), Math.max(0, ...vals));
+  const { lo, hi, ticks } = niceTicks(Math.min(0, ...vals), Math.max(histogram ? 4 : 0, ...vals));
   const y = (v) => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
   const gw = (W - m.l - m.r) / Math.max(1, labels.length);
-  const bw = Math.min(28, gw * 0.72 / Math.max(1, series.length));
+  const bw = histogram ? gw : Math.min(28, gw * 0.72 / Math.max(1, series.length));
   const svg = s("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": spec.title || "Bar chart" });
-  axes(svg, { W, H, m, y, ticks, labels, xAt: (i) => m.l + gw * (i + .5), everyN: Math.ceil(labels.length / Math.max(3, Math.floor(W / 70))) });
+  axes(svg, { W, H, m, y, ticks, labels, xAt: (i) => m.l + gw * (i + .5),
+    everyN: Math.ceil(labels.length / Math.max(3, Math.floor(W / 70))),
+    labelText: histogram ? (label) => label.split("–")[0] : shortLabel });
+  if (histogram) svg.append(s("text", { x: (m.l + W - m.r) / 2, y: H - 7, "text-anchor": "middle", "font-size": 10.5, fill: "#63727c", text: spec.x_label }));
   data.forEach((d) => {
     const i = labels.indexOf(d.label), si = series.indexOf(d.series ?? "");
     const x = m.l + gw * i + (gw - bw * series.length) / 2 + bw * si;
     const y0 = y(0), y1 = y(d.value);
-    const rect = s("rect", { x: x + 1, y: Math.min(y0, y1), width: Math.max(1, bw - 2), height: Math.max(1, Math.abs(y1 - y0)), rx: 3, fill: seriesColor(d.series, si) },
-      tip(`${d.series ? d.series + " · " : ""}${longLabel(d.label)}: ${fmtValue(d.value, spec)}${d.booking_ids?.length ? ` · ${d.booking_ids.length} transactions (click)` : ""}`));
+    const description = histogram ? `CHF ${d.label}: ${fmtValue(d.value, spec)} transactions`
+      : `${d.series ? d.series + " · " : ""}${longLabel(d.label)}: ${fmtValue(d.value, spec)}`;
+    const hint = histogram ? " · Show transactions" : ` · ${d.booking_ids?.length} transactions (click)`;
+    const rect = s("rect", { x: x + 1, y: Math.min(y0, y1), width: Math.max(1, bw - 2), height: Math.max(histogram ? 0 : 1, Math.abs(y1 - y0)), rx: histogram ? 0 : 3, fill: seriesColor(d.series, si) },
+      tip(description + (d.booking_ids?.length ? hint : "")));
     svg.append(clickable(rect, d.booking_ids, `${d.series || ""} ${longLabel(d.label)}`));
   });
   return { svg, series };
@@ -1385,7 +1391,7 @@ function renderBlock(block, container, opts = {}) {
       body.append(drawDonut(spec));
       if ((spec.data || []).some((d) => d.booking_ids?.length)) clickHint = "Click a slice or a line of the legend to see its transactions.";
     } else if (kind === "chart" && spec.type === "bar") {
-      const { svg, series } = drawBar(spec, width);
+      const { svg, series } = drawBar(spec, width, block.view === "histogram");
       body.append(svg); const lg = seriesLegend(series); if (lg) body.append(lg);
       if ((spec.data || []).some((d) => d.booking_ids?.length)) clickHint = "Click a bar to see its transactions.";
     } else if (kind === "chart" && spec.type === "line") {

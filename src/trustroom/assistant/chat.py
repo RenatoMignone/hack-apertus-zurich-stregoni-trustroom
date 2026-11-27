@@ -16,6 +16,7 @@ from trustroom.banking import core as L
 from trustroom.banking.ledger import Ledger
 from trustroom.documents import analysis, ask, uploads
 from trustroom.persistence import calls, store
+from trustroom.tools.charts import requested_chart
 from trustroom.tools.execution import run_tool
 from trustroom.tools.registry import TOOL_DEFS, tool_error
 from trustroom.web import feedback
@@ -25,8 +26,8 @@ from . import guardrails as G, periods
 from .model import LANG_NAME, LLM_NAME, enforce_language, llm
 from .output import apply_answer_conventions, checked_blocks, guard, output_allowed, swiss_thousands
 from .refinement import (
-    DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX, REFINE_RX,
-    enforce_refine, preview_previous, refine_category, refine_context,
+    DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX,
+    enforce_refine, prepare_widget_args, preview_previous, refine_category, refine_context, wants_refinement,
 )
 from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
 
@@ -247,7 +248,7 @@ async def chat_turn(req: ChatRequest) -> dict:
 
     prev = calls.by_block(cid, req.refine_block_id) if req.refine_block_id else None
     prevs = [prev] if prev else calls.last_calls(cid, conv, 2)
-    is_refine = bool(req.refine_block_id) or bool(prevs and REFINE_RX.search(last_user))
+    is_refine = bool(req.refine_block_id) or bool(prevs and wants_refinement(last_user))
     target_widget = next((p for p in prevs if p.get("widget_id")), None) if is_refine else None
     live_wanted = bool(MONTHLY_RX.search(last_user)) or bool(target_widget and target_widget.get("live_key"))
     if DASHBOARD_RX.search(last_user) and PIN_REF_RX.search(last_user) and PIN_VERB_RX.match(last_user) and not NEW_DATA_RX.search(last_user) and not req.refine_block_id:
@@ -265,7 +266,8 @@ async def chat_turn(req: ChatRequest) -> dict:
     action, chosen, forced = await route_tools(last_user, prevs, is_refine, history, has_attachment=bool(att))
     if FAMILY_ACCOUNT.search(last_user) and not OWN_SAVINGS_FOR_CHILD.search(last_user) and not att:
         action = "private"   # «what is my daughter's account balance»: her own account, banking secrecy (not off-topic)
-    elif action in ("private", "advisor", "off_topic", "clarify", "unverified") and not att and hinted_tools(last_user, strong_only=True):
+    elif (action in ("private", "advisor", "off_topic", "clarify", "unverified") and not att
+          and not requested_chart(last_user) and hinted_tools(last_user, strong_only=True)):
         # G.check (deterministic: other customers, foreign IBAN, investment/mortgage advice, injection) already allowed
         # the message and a multilingual ROUTE_HINT names the banking tools: the 8B router's scope label does not win
         hinted = hinted_tools(last_user)
@@ -431,8 +433,11 @@ async def chat_turn(req: ChatRequest) -> dict:
                 if c.function.name not in chosen or not isinstance(args, dict):
                     res, bl = {"error": "This tool is not permitted for the request."}, []
                 else:
-                    args = enforce_refine(c.function.name, args, prevs[0] if (is_refine and prevs) else None, last_user, cat_hint)
-                    if not is_refine:
+                    previous = prevs[0] if is_refine and prevs else None
+                    args = enforce_refine(c.function.name, args, previous, last_user, cat_hint)
+                    if c.function.name == "create_widget":
+                        args = prepare_widget_args(args, last_user, led.today, previous)
+                    elif not is_refine:
                         args = periods.fill(TOOL_DEFS[c.function.name]["parameters"], args, last_user, led.today)
                         per = periods.resolve(last_user, led.today) if c.function.name == "monthly_spending_chart" else None
                         if per and per[0][:7] == per[1][:7]:   # «how much did I spend last month»: that one month (not in the schema)

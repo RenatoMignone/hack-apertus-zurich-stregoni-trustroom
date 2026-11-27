@@ -10,6 +10,7 @@ from trustroom.banking import analytics as A, core as L
 from trustroom.banking.ledger import Ledger
 from trustroom.persistence import store
 
+from .charts import CHART_TYPES, amount_histogram, with_other
 from .registry import PLUGINS, tool_error
 
 
@@ -42,12 +43,16 @@ def _links(led: Ledger) -> dict:
     return {e.id: e.link_ids for e in led.entries}
 
 
-def aggregate_with_ids(led: Ledger, a: dict) -> dict:
-    """aggregate_bookings, plus the booking IDs behind every group (for clickable charts)."""
-    P = _legacy(led)
-    hits = L._filter(P, led.today, a)
+def _matching_bookings(led: Ledger, a: dict) -> list[dict]:
+    hits = L._filter(_legacy(led), led.today, a)
     if a.get("direction") == "debit" and not a.get("category"):
-        hits = [b for b in hits if b["category"] != "Sparen & Übertrag"]
+        return [b for b in hits if b["category"] != "Sparen & Übertrag"]
+    return hits
+
+
+def aggregate_with_ids(led: Ledger, a: dict, *, limit: int | None = 12) -> dict:
+    """aggregate_bookings, plus the booking IDs behind every group (for clickable charts)."""
+    hits = _matching_bookings(led, a)
     links = _links(led)
     g = a.get("group_by") or "none"
     k = {"category": "category", "counterparty": "counterparty_name", "account": "account_id"}.get(g)
@@ -60,15 +65,29 @@ def aggregate_with_ids(led: Ledger, a: dict) -> dict:
     tot = sum(A._c(float(b["amount"])) for b in hits)
     ranked = sorted(items, key=lambda x: x["total"])
     extra = {"highest_group": {"key": ranked[-1]["key"], "total": ranked[-1]["total"]}, "lowest_group": {"key": ranked[0]["key"], "total": ranked[0]["total"]}} if len(items) > 1 else {}
-    return {**extra, "total": A._chf(abs(tot) if a.get("direction") else tot), "count": len(hits), "groups": items[:12],
+    return {**extra, "total": A._chf(abs(tot) if a.get("direction") else tot), "count": len(hits), "groups": items[:limit],
             "ids": list(dict.fromkeys(i for b in hits for i in links.get(b["booking_id"], [])))}
+
+
+def _histogram_block(led: Ledger, title: str, args: dict, bins: int) -> dict:
+    bookings = _matching_bookings(led, args)
+    if not bookings:
+        return {"pinnable": False, "_result": {"error": "No transactions match the histogram filters."}}
+    buckets = amount_histogram(bookings, _links(led), bins)
+    period = f"{args['date_from']} – {args['date_to']}"
+    spec = {"type": "bar", "title": title, "subtitle": period, "x_label": "Transaction amount (CHF)",
+            "y_label": "Transactions", "footnote": "Bars count transactions in each CHF amount range.", "data": buckets}
+    ids = list(dict.fromkeys(booking_id for bucket in buckets for booking_id in bucket["booking_ids"]))
+    return {"kind": "chart", "view": "histogram", "title": title, "spec": spec, "pinnable": True,
+            "booking_ids": ids[:400], "_result": {"count": len(bookings), "period": period,
+            "ranges": [{"amount_range_chf": bucket["label"], "transaction_count": bucket["value"]} for bucket in buckets]}}
 
 
 def widget_block(led: Ledger, a: dict) -> dict:
     """create_widget: run the data tool in code and turn its result into a declarative widget spec."""
     wtype, title = a.get("type", "table"), a.get("title") or "My widget"
     tool, args = a.get("data_tool"), dict(a.get("data_args") or {})
-    chart = {"pie_chart": "donut", "bar_chart": "bar", "line_chart": "line"}.get(wtype)
+    chart = CHART_TYPES.get(wtype)
     if tool == "spending_by_category":
         # refine «as a bar chart» / «only restaurants» of a category chart: same data through aggregate_bookings,
         # which honours category, q and group_by (spending_by_category ignores them)
@@ -77,13 +96,31 @@ def widget_block(led: Ledger, a: dict) -> dict:
         args.setdefault("group_by", "month" if args.get("category") or args.get("q") else "category")
         args.setdefault("date_to", led.today.isoformat())
         args.setdefault("date_from", led.today.replace(day=1).isoformat() if args["group_by"] == "category" else (led.today - dt.timedelta(days=365)).isoformat())
+    top_n = a.get("top_n")
+    histogram = wtype == "histogram"
+    if histogram and tool != "aggregate_bookings":
+        return {"pinnable": False, "_result": {"error": "A histogram needs individual bookings from aggregate_bookings."}}
+    if top_n is not None and (tool != "aggregate_bookings" or wtype not in ("pie_chart", "bar_chart")):
+        return {"pinnable": False, "_result": {"error": "Top groups are available for pie and bar charts of bookings."}}
+    if chart and tool == "aggregate_bookings":
+        defaults = {"date_from": led.today.replace(day=1).isoformat(), "date_to": led.today.isoformat(),
+                    "group_by": "none" if histogram else "category" if chart == "donut" or top_n is not None else "month",
+                    "direction": "debit"}
+        for key, value in defaults.items():
+            if args.get(key) is None:
+                args[key] = value
     if err := tool_error(led, tool, args):
         return {"pinnable": False, "_result": {"error": err}}
     if tool == "aggregate_bookings":
         args.setdefault("direction", "debit")  # a widget about «spending» shows positive amounts spent
+        if histogram:
+            return _histogram_block(led, title, args, a.get("bins") or 8)
         if chart and (args.get("group_by") in (None, "none")):
-            args["group_by"] = "month" if chart != "donut" else "category"
-        r = aggregate_with_ids(led, args)
+            args["group_by"] = "category" if chart == "donut" or top_n is not None else "month"
+        combine = top_n is not None or chart == "donut"
+        r = aggregate_with_ids(led, args, limit=None if combine else 12)
+        if top_n is not None or (chart == "donut" and len(r["groups"]) > 12):
+            r["groups"] = with_other(r["groups"], top_n or 11)
         if wtype == "kpi" or not r["groups"]:
             spec = {"type": "kpi", "title": title, "value": r["total"], "currency": "CHF", "subtitle": f"{r['count']} transactions"}
         elif chart:

@@ -8,13 +8,20 @@ import re
 import time
 
 from trustroom.persistence import calls, store
+from trustroom.tools.charts import BINS_RX, TOP_N_RX, requested_chart, requested_count
+from trustroom.tools.registry import TOOL_DEFS
 
+from . import periods
 from .output import PINNABLE_KINDS
 
 
 REFINE_RX = re.compile(r"^\s*refine\b|\b(instead|as an? (bar|line|pie|donut)|bar chart|line chart|pie chart|donut|as a table|only (the )?\w+|compare|vergleich\w*|"
                        r"stattdessen|als (balken|linien|torten|tabelle)\w*|nur (die |den )?\w+|invece|solo (i |le )?\w+|come (grafico|tabella)|confronta\w*|"
                        r"plutôt|seulement|uniquement|compar\w*|en (barres|tableau)|last \d+ months|letzten \d+ monate|ultimi \d+ mesi|derniers \d+ mois)\b", re.I)
+CHART_REFINE_RX = re.compile(
+    r"^\s*(as|invece|come|als|en)\b|\b(it|that chart|this chart|instead|stattdessen|invece|ce graphique|plutôt)\b|"
+    r"\b(?:mach\w* (?:das|daraus)|fammelo|fallo|trasformalo|fais-en)\b", re.I)
+TOP_GROUPS_RX = re.compile(rf"{TOP_N_RX.pattern}.*\b(?:other|rest|remaining|übrige\w*|resto|autres?)\b", re.I)
 DASHBOARD_RX = re.compile(r"\b(on|to|onto) (my |the )?dashboard|\bpin (it|this|that)|aufs? (mein )?dashboard|sulla (mia )?dashboard|sul (mio )?dashboard|nella (mia )?dashboard|sur (mon |le )?tableau de bord|add to dashboard", re.I)
 MONTHLY_RX = re.compile(r"\b(update[sd]? (it |itself )?(every month|monthly)|(refresh|recompute)\w* (it )?(every month|monthly)|keep (it )?(up to date|updated)|"
                         r"aktualisier\w* (sie |es |ihn |das )?(jeden monat|monatlich)|à jour (chaque mois|tous les mois|mensuellement)|"
@@ -94,6 +101,8 @@ def enforce_refine(name: str, args: dict, prev: dict | None, text: str, cat_hint
         return args
     args = dict(args)
     tgt = args.setdefault("data_args", {}) if name == "create_widget" else args
+    if not isinstance(tgt, dict):
+        return args
     if cat_hint and not tgt.get("category"):
         tgt["category"] = cat_hint
     if prev:
@@ -112,6 +121,50 @@ def enforce_refine(name: str, args: dict, prev: dict | None, text: str, cat_hint
     return args
 
 
+def wants_refinement(text: str) -> bool:
+    if requested_chart(text):
+        return bool(CHART_REFINE_RX.search(text))
+    return bool(REFINE_RX.search(text) or TOP_GROUPS_RX.search(text))
+
+
+def prepare_widget_args(args: dict, text: str, today: dt.date, prev: dict | None = None) -> dict:
+    options, previous_options = dict(args), (prev or {}).get("args", {})
+    previous_tool = (prev or {}).get("tool")
+    previous_filters = previous_options
+    if previous_tool == "create_widget":
+        previous_tool = previous_options.get("data_tool")
+        for key in ("type", "title", "data_tool"):
+            if key in previous_options:
+                options.setdefault(key, previous_options[key])
+        previous_filters = previous_options.get("data_args", {})
+    chart = requested_chart(text)
+    if chart:
+        options["type"] = chart
+    args = options.get("data_args", {})
+    if not isinstance(args, dict):
+        return options
+    tool = options.get("data_tool")
+    if options.get("type") == "histogram":
+        tool = options["data_tool"] = "aggregate_bookings"
+        options.setdefault("title", "Transaction amount histogram")
+        args = {**args, "group_by": "none"}
+        if (bins := requested_count(BINS_RX, text)) is not None:
+            options["bins"] = bins
+        elif "bins" in previous_options:
+            options.setdefault("bins", previous_options["bins"])
+    elif options.get("type") in ("bar_chart", "pie_chart"):
+        if (top_n := requested_count(TOP_N_RX, text)) is not None:
+            options["top_n"] = top_n
+        elif "top_n" in previous_options:
+            options.setdefault("top_n", previous_options["top_n"])
+    if tool == previous_tool or (tool in ("aggregate_bookings", "spending_by_category")
+                                 and previous_tool in ("aggregate_bookings", "spending_by_category", "search_bookings")):
+        args = {**previous_filters, **args}
+    params = TOOL_DEFS.get(tool, {}).get("parameters") if isinstance(tool, str) else None
+    options["data_args"] = periods.fill(params, args, text, today)
+    return options
+
+
 def refine_context(prevs: list[dict], is_refine: bool) -> str:
     """The previous tool call(s) of this conversation, so a follow-up can re-call the tool with changed arguments."""
     if not prevs:
@@ -121,6 +174,7 @@ def refine_context(prevs: list[dict], is_refine: bool) -> str:
     return ("\nPrevious result(s) in this conversation, newest first:\n" + "\n".join(lines) + "\n"
             + ("The customer now wants to REFINE the first one. Call a tool again with the same arguments, changing only what the customer asks: "
                "another period → change date_from/date_to; a filter (e.g. only restaurants) → add category or q; «compare with 2025» → group_by month over both periods; "
-               "another chart type → create_widget with type bar_chart/line_chart/pie_chart/table and data_tool/data_args from the previous call. "
+               "another chart type → create_widget with type bar_chart/line_chart/pie_chart/histogram/table and the previous filters. "
+               "Use aggregate_bookings for histograms. If the customer asks for the biggest groups plus Other, use top_n on create_widget. "
                "Do not ask a question back; make the change." if is_refine else
                "If the customer refers to «it», «that chart» or asks for a change, re-call that tool with modified arguments."))
