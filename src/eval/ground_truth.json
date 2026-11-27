@@ -241,15 +241,46 @@
       "subscriptions_more_expensive": {
         "Netflix": {
           "from": 17.9,
-          "to": 21.9
+          "to": 21.9,
+          "steps": [
+            17.9,
+            18.9,
+            21.9
+          ]
         },
         "Spotify": {
           "from": 12.95,
-          "to": 13.95
+          "to": 13.95,
+          "steps": [
+            12.95,
+            13.95
+          ]
         },
         "Tages-Anzeiger Digital": {
           "from": 22.0,
-          "to": 24.0
+          "to": 24.0,
+          "steps": [
+            22.0,
+            24.0
+          ]
+        },
+        "Fitnesspark Zürich Stadelhofen": {
+          "from": 99.0,
+          "to": 119.0,
+          "steps": [
+            99.0,
+            109.0,
+            119.0
+          ]
+        },
+        "Swisscom (Schweiz) AG": {
+          "from": 85.0,
+          "to": 94.0,
+          "steps": [
+            85.0,
+            89.0,
+            94.0
+          ]
         }
       },
       "going_out": {
@@ -362,16 +393,17 @@
   },
   "jana": {
     "A1_online_shops_oct_2026": {
-      "value": 413.45,
+      "value": 494.65,
       "currency": "CHF",
       "ids": [
         "BK-02103",
         "BK-02122",
+        "BK-02127",
         "BK-02136",
         "BK-02156",
         "BK-02123"
       ],
-      "count": 5
+      "count": 6
     },
     "A2_rent_last_3_months": {
       "value": true,
@@ -919,8 +951,8 @@
           "count": 43
         },
         "2026-06": {
-          "value": 15843.2,
-          "count": 35
+          "value": 17093.2,
+          "count": 36
         },
         "2026-07": {
           "value": 9324.49,
@@ -931,8 +963,8 @@
           "count": 45
         },
         "2026-09": {
-          "value": 8771.12,
-          "count": 46
+          "value": 10021.12,
+          "count": 47
         },
         "2026-10": {
           "value": 8515.29,
