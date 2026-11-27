@@ -107,9 +107,8 @@ def daily_balance(led: Ledger, days_back: int = 90, days_ahead: int = 0, account
     entry_by_id = {e.id: e for e in led.entries}
     purchases_by_settle: dict[str, list] = {}
     for e in led.entries:
-        if e.type == "credit_card":
-            for i in e.link_ids:
-                purchases_by_settle.setdefault(i, []).append(e)
+        if e.type == "credit_card" and e.settlement_id:
+            purchases_by_settle.setdefault(e.settlement_id, []).append(e)
 
     if not exact:   # fallback (no token found): Ledger entries, balance walked back from today's balance
         raw = [{"booking_id": e.id, "account_id": e.account, "booking_date": e.date, "amount": e.amount, "balance_after": None,

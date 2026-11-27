@@ -6,7 +6,7 @@ import datetime as dt
 import re
 
 from trustroom.assistant import guardrails as G
-from trustroom.banking import analytics as A, core as L
+from trustroom.banking import analytics as A, core as L, trace
 from trustroom.banking.ledger import Ledger
 from trustroom.persistence import store
 
@@ -152,7 +152,13 @@ def widget_block(led: Ledger, a: dict) -> dict:
 
 
 def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
-    """Run a tool in code. Returns (result for the model, UI blocks)."""
+    """Run a tool in code. Returns (result for the model, UI blocks). Every block gets its account booking IDs and
+    card purchase IDs as two lists, plus the e-banking links (banking/trace.py)."""
+    res, blocks = _run_tool(led, name, a)
+    return res, [trace.enrich(led, b) for b in blocks]
+
+
+def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     if err := tool_error(led, name, a):
         G.log({"action": "refuse", "rule": "tool-policy"}, layer="tool")
         return {"error": err}, []

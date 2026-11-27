@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from trustroom.assistant import guardrails as G
-from trustroom.banking import analytics as A
+from trustroom.banking import analytics as A, trace
 from trustroom.persistence import store
 
 from .sessions import authenticated_customer, authorized_ledger
@@ -28,6 +28,7 @@ def _ch(n: float) -> str:
     return f"{float(n):,.2f}".replace(",", "'")
 
 
+<<<<<<< HEAD
 @router.post("/api/suggestions")
 async def suggestions(req: CtxRequest) -> dict:
     """Up to 4 starter questions for the welcome screen, chosen in code from what the signed-in customer actually has
@@ -52,6 +53,21 @@ async def suggestions(req: CtxRequest) -> dict:
     out += ["Where did my money go last month?", "Which bills are due in the next 30 days?",
             "Show my income and spending for the last 6 months"]
     return {"questions": list(dict.fromkeys(out))[:4]}
+=======
+class TraceRequest(BaseModel):
+    context: dict
+    ids: list[str] = []
+
+
+@router.post("/api/trace")
+async def trace_items(req: TraceRequest) -> dict:
+    """«Show transactions»: the exact items behind a result (account bookings and card purchases), their total and the
+    e-banking pages that show them. Only IDs in the signed-in customer's own ledger are resolved."""
+    token = req.context.get("access_token")
+    await authenticated_customer(token)
+    led = await authorized_ledger(token, req.context)
+    return trace.items(led, [i for i in req.ids[:2000] if isinstance(i, str)])
+>>>>>>> 37824ad (lukas transactios debit vs credit)
 
 
 @router.post("/api/alerts")

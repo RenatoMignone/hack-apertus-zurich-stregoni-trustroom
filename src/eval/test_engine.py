@@ -127,13 +127,48 @@ def test_merchant_last_month_lukas_zalando():
     assert round(r["total"] - r["refunds"], 2) == pytest.approx(gt["value"], abs=CENT)
 
 
-@pytest.mark.xfail(reason="known bug: «Show transactions» links card purchases to the monthly Visa bill booking, "
-                          "so the link opens ~2 bookings instead of the individual purchases", strict=False)
+def _behind(block: dict) -> list[str]:
+    """Every ID a result block offers behind «Show transactions»: account bookings and card purchases."""
+    return [*block.get("booking_ids", []), *block.get("card_transaction_ids", [])]
+
+
 def test_online_shops_link_opens_each_purchase_lukas():
+    """«Show transactions» reaches each purchase itself: account bookings as booking_ids, card purchases as
+    card_transaction_ids (never the monthly card bill), and every card statement gets its own e-banking link."""
+    led = ledger("lukas")
     _, blocks = run("lukas", "online_shopping", **OCT)
-    linked = set(blocks[0]["booking_ids"])
-    missing = set(GT["lukas"]["A1_online_shops_oct_2026"]["ids"]) - linked
+    b = blocks[0]
+    expected = set(GT["lukas"]["A1_online_shops_oct_2026"]["ids"])
+    missing = expected - set(_behind(b))
     assert not missing, f"{len(missing)} purchases not reachable from the link: {sorted(missing)}"
+    entries = {e.id: e for e in led.entries}
+    assert all(not entries[i].card_id for i in b["booking_ids"] if i in entries), "a card purchase ended up in booking_ids"
+    assert all(entries[i].card_id for i in b["card_transaction_ids"]), "an account booking ended up in card_transaction_ids"
+    assert not {e.settlement_id for e in led.entries if e.card_id} & set(_behind(b)), "the card bill is linked instead of the purchases"
+    statements = {(entries[i].card_id, entries[i].statement_id) for i in b["card_transaction_ids"]}
+    card_links = [l for l in b["ebanking_links"] if l["source"] == "card"]
+    assert {(l["card_id"], l["statement_id"]) for l in card_links} == statements, "one e-banking link per card statement"
+    assert all(l["path"] == f"/cards?card={l['card_id']}&statement={l['statement_id']}" for l in card_links)
+    assert all(l["path"].startswith("/movements?ids=") for l in b["ebanking_links"] if l["source"] == "account")
+
+
+@pytest.mark.parametrize("label, tool, args, truth", [
+    ("online shops", "online_shopping", OCT, ("lukas", "A1_online_shops_oct_2026")),
+    ("Zalando", "purchases_at", {"merchant": "Zalando", **OCT}, ("lukas", "extra", "zalando_oct_2026")),
+    ("credit card", "card_spending", {"card": "credit", **OCT}, ("lukas", "card_purchases_oct_2026")),
+])
+def test_listed_items_add_up_to_the_figure_lukas(label, tool, args, truth):
+    """The list behind «Show transactions» (POST /api/trace) adds up to exactly the figure the answer states."""
+    from trustroom.banking import trace
+    led = ledger("lukas")
+    _, blocks = run("lukas", tool, **args)
+    t = trace.items(led, _behind(blocks[0]))
+    gt = GT
+    for k in truth:
+        gt = gt[k]
+    assert t["unknown_ids"] == 0
+    assert set(i["id"] for i in t["items"]) == set(gt["ids"]), f"{label}: listed items differ from the ground truth"
+    assert -t["total"] == pytest.approx(gt["value"], abs=CENT), f"{label}: listed items add up to {-t['total']}, figure {gt['value']}"
 
 
 # ------------------------------------------------------------------------------- B. persona questions
