@@ -24,7 +24,7 @@ browser zoom 110 %, no other tabs. Log in as **daniela / daniela2026** first.
 
 1. **Problem (0:45)** — customers ask ChatGPT about their money because their bank only shows what *it* finds relevant; ti&m's own example TrustRoom sums Lukas' balances wrong (5/5 runs). Slide with the probe.
 2. **Live demo (3:30)** — Daniela beats above (liquidity, child support, reminder upload), then **Marco**: «How much mortgage interest did we pay in 2025, and when does my next tranche mature?» (8'673.38, 31.03.2027, decide by 15.12.2026) and «Should we choose SARON?» → neutral facts + advisor (guardrail), then **Lukas**: «Which of my subscriptions got more expensive?».
-3. **How it works (1:15)** — one slide: input guardrail → 8B picks ≤4 of 47 calculation tools → Python computes figure + verdict with booking IDs → 8B words it in the customer's language → output guard. «Apertus does the language work; the bank's numbers stay exact.»
+3. **How it works (1:15)** — one slide: input guardrail → 8B picks ≤4 of 46 calculation tools → Python computes figure + verdict with booking IDs → 8B words it in the customer's language → output guard. «Apertus does the language work; the bank's numbers stay exact.»
 4. **Evidence (0:45)** — reference questions passed (final table), model comparison 8B base / fine-tuned 8B / 70B (tool accuracy 17 % / 94 % / 3 %, latency 2.1 / 2.1 / 6.8 s), why one 8B is enough and cheap to run on-prem.
 5. **Integration & sovereignty (0:45)** — one container next to ti&m's; only ti&m's APIs, iframe, widgets, deep links, documents, OCR; nothing in `starter/` changed; ports localhost-only; no data leaves; known limits stated honestly.
 

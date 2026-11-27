@@ -92,8 +92,7 @@ TOOL_DEFS = {
                              {"days": {"type": "integer", "description": "horizon in days, default 60"}}),
     "savings_goal_plan": _p("Plan for a savings goal: monthly amount needed vs. what was left over in the last 6 months, and a standing-order proposal (never executed).",
                             {"target_chf": {"type": "number"}, "months": {"type": "integer"}, "name": {"type": "string", "description": "goal name, e.g. Greece holiday"}}, ["target_chf", "months"]),
-    "split_bill": _p("Split one payment equally with friends. First find the booking with search_bookings to get its id. Returns each person's share and who has already paid back (incoming TWINT).",
-                     {"booking_id": {"type": "string"}, "people": {"type": "array", "items": {"type": "string"}}}, ["booking_id", "people"]),
+    # bill splitting removed on ti&m's request (27.11: out of the challenge's functional focus, payment module)
     "search_past_conversations": _p("Search the customer's earlier TrustRoom conversations (questions, answers, created charts and widgets). Use when the customer refers to something discussed before.",
                                     {"query": {"type": "string", "description": "keyword(s)"}}, ["query"]),
     "tax_dossier": _p("Collect the items of the customer's own transactions that belong in the Swiss tax return (commute, childcare, pillar 3a, medical costs, premiums, donations, debt interest, child support), with the form line of the canton. Never computes tax.",
@@ -418,7 +417,7 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                           "total": i.get("total") or 0, "to_confirm": i.get("total_to_confirm") or 0,
                                           "status": "✓ found" if i["status"] == "found" else "please check",
                                           "_booking_ids": i.get("ids", [])[:100]} for i in items],
-                                "footnote": "No tax is calculated. «To check»: bookings that may be private (e.g. single tickets, pharmacy purchases)."}})
+                                "footnote": "Indication only: the bank does not provide tax advice. No tax is calculated; please check every item. «To check»: bookings that may be private (e.g. single tickets, pharmacy purchases)."}})
         blocks.append({"kind": "download", "title": "Export", "pinnable": False, "booking_ids": [],
                        "spec": {"text": "Readable dossier for your tax return, with every booking as evidence. It is also saved in your e-banking documents.",
                                 "files": [{"label": "Download PDF dossier", "endpoint": "/api/tax/pdf", "body": {"year": r.get("year")}},
@@ -441,7 +440,8 @@ def system_prompt(led: Ledger, ctx: dict) -> str:
         f"You are the TrustRoom, the customer's own assistant inside the e-banking of ti&m Demo Bank. Today is {led.today:%A, %d.%m.%Y} ({led.today.isoformat()}). "
         f"Customer: {c.get('first_name')} {c.get('last_name')}, {c.get('city', '')}. Accounts: {accs}. The customer is on page '{page}'.\n"
         "Rules:\n"
-        "- Taxes: say an amount «belongs in the tax return as …»; never say «deductible», «you can deduct» or what it saves in tax.\n"
+        "- Taxes: always add that this is an indication only and the bank does not provide tax advice. Say an amount «belongs in the tax return as …»; never say «deductible», «you can deduct» or what it saves in tax.\n"
+        "- Never add your own estimates or round example amounts (like «CHF 500»); only figures from the tool results.\n"
         "- Write amounts in full exactly as in the tool results (e.g. CHF 114'599.33), never abbreviated (no «k», «Mio»).\n"
         "- Get every fact from the tools. Only state numbers that appear exactly in a tool result. Never add, subtract or estimate amounts yourself; the tools compute everything.\n"
         "- Charts and tables are shown automatically under your answer, with links to the transactions. Do not repeat long lists; summarise the 2–3 most important points.\n"
@@ -507,6 +507,8 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any l
     (re.compile(r"(eating|going) out.*(per|a|each) month|pro monat.*(ausgehen|restaurant)|(ausgehen|restaurant).*pro monat", re.I), ["eating_out_per_month"]),
     (re.compile(r"fixed costs?.*(income|einkommen)|fixkosten|costi fissi|frais fixes", re.I), ["fixed_costs_vs_income"]),
     (re.compile(r"save (chf )?\d+|where could i save|wo (könnte|kann) ich .*sparen|dove (potrei|posso) risparmiare", re.I), ["saving_candidates"]),
+    (re.compile(r"(subscription|abo)\w*.*(more expensive|teurer|rincar|plus cher)|(more expensive|teurer|rincar|plus cher).*(subscription|abo)", re.I), ["subscription_price_changes"]),
+    (re.compile(r"(answer|antwort|rispond|répond).*(offer|angebot|offerta|offre)|(offer|angebot|offerta|offre).*(15\.? ?dec|15\.? ?dez|15 dic)", re.I), ["mortgage_maturities"]),
     (re.compile(r"saron.*(rate|zins|tasso|taux).*(year|jahr|anni|ans)|interest rate of my saron", re.I), ["saron_rate_history"]),
 ]
 
