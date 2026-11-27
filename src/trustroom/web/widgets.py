@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import os
+import re
 from urllib.parse import quote
 
 import httpx
@@ -139,29 +140,42 @@ def first_free(taken: list[dict], width: int, height: int) -> dict:
 
 
 async def tidy_layout(http: httpx.AsyncClient, dash: str, existing: list[dict]) -> list[dict]:
-    """Lay out the TrustRoom's own widgets around the bank's widgets, which never move. The two permanent widgets
-    get a row of their own right below the bank's widgets: the bills calendar two columns wide, the subscription
-    tracker in the third column. All other TrustRoom widgets (in their current reading order) take the first free
-    spots. Returns the occupied positions afterwards."""
-    fixed = [w for w in existing if (w.get("custom") or {}).get("created_by") != CREATED_BY]
-    ours = [w for w in existing if (w.get("custom") or {}).get("created_by") == CREATED_BY]
-    taken = [w.get("position") or {} for w in fixed]
+    """Arrange the default dashboard as DASHBOARD_LAYOUT once the permanent widgets are on it:
+        row 1  total assets · personal contact · account balances
+        row 2  pending payments · recent account movements (2)
+        row 3  Lebensmittel by month · monthly spending · portfolio
+        row 4  bills calendar (2) · subscription tracker
+        row 5  bills due (2) · savings goals
+    Every other widget (anything else the customer pinned or added) follows below, in its current reading order,
+    each in the first free spot. Without the permanent widgets only the TrustRoom's own widgets are packed around the
+    bank's. Returns the occupied positions afterwards."""
+    def key(w: dict) -> str | None:
+        prompt = (w.get("custom") or {}).get("prompt")
+        return PERMANENT_BY_PROMPT[prompt][0] if prompt in PERMANENT_BY_PROMPT else w.get("type")
+
     placed: list[tuple[dict, dict]] = []
-    perm = {(w.get("custom") or {}).get("prompt"): w for w in ours if (w.get("custom") or {}).get("prompt") in PERMANENT_PROMPTS}
-    if perm:
-        row = max((_span(p)[1] + _span(p)[3] for p in taken), default=0)
-        height = max(_stored_size(w)[1] for w in perm.values())
-        slots = [(0, 2), (2, 1)] if len(perm) == 2 else [(0, COLUMNS)]   # (col, width): calendar 2 wide, tracker 1
-        for (col, width), prompt in zip(slots, [p for p in PERMANENT_PROMPTS if p in perm]):
-            pos = {"col": col, "row": row, "width": width, "height": height}
-            taken.append(pos)
-            placed.append((perm[prompt], pos))
-        # nothing else goes into that row: block it off for the other widgets
-        taken.append({"col": 0, "row": row, "width": COLUMNS, "height": height})
-    rest = sorted((w for w in ours if w not in perm.values()),
-                  key=lambda w: (_span(w.get("position") or {})[1], _span(w.get("position") or {})[0]))
+    taken: list[dict] = []
+    if any((w.get("custom") or {}).get("prompt") in PERMANENT_BY_PROMPT for w in existing):
+        used = set()
+        for w in existing:
+            slot = DASHBOARD_LAYOUT.get(key(w))
+            if slot and key(w) not in used:
+                used.add(key(w))
+                col, row, width = slot
+                pos = {"col": col, "row": row, "width": width, "height": 1}
+                taken.append(pos)
+                placed.append((w, pos))
+        rows = max(r for _, r, _ in DASHBOARD_LAYOUT.values()) + 1
+        taken.append({"col": 0, "row": 0, "width": COLUMNS, "height": rows})   # the layout's rows hold nothing else
+        rest = [w for w in existing if w not in [p[0] for p in placed]]
+    else:
+        taken = [w.get("position") or {} for w in existing if (w.get("custom") or {}).get("created_by") != CREATED_BY]
+        rest = [w for w in existing if (w.get("custom") or {}).get("created_by") == CREATED_BY]
+    rest.sort(key=lambda w: (_span(w.get("position") or {})[1], _span(w.get("position") or {})[0]))
     for w in rest:
-        pos = first_free(taken, *_stored_size(w))
+        p = w.get("position") or {}
+        size = _stored_size(w) if w.get("type") == "custom" else (p.get("width") or 1, p.get("height") or 1)
+        pos = first_free(taken, *size)
         taken.append(pos)
         placed.append((w, pos))
     for w, pos in placed:
@@ -212,11 +226,45 @@ async def pin_block(token: str, cid: str, b: dict, *, live: bool, base_url: str)
 # Always on the customer's default dashboard. Installed (or refreshed) whenever the TrustRoom gets the customer's
 # context, and by src/scripts/setup_dashboards.py at demo start. Each is a live widget: the e-banking re-fetches it
 # from /api/widget-data/{key} on every dashboard load, so it always shows the current bills and subscriptions.
-PERMANENT = [  # (tool, args, title, marker stored in custom.prompt)
-    ("bills_calendar", {"days": 30}, "Bills calendar", "TrustRoom permanent widget: bills due in the next 30 days as a calendar"),
-    ("subscription_tracker", {}, "Subscription tracker", "TrustRoom permanent widget: subscriptions, price increases and total per month"),
+def _last_six_months(led) -> dict:
+    """Date range of the last 6 full months (moved forward by the live refresh, persistence/calls.shift_dates)."""
+    first_this = led.today.replace(day=1)
+    end = first_this - dt.timedelta(days=1)
+    m = first_this.month - 6
+    start = first_this.replace(year=first_this.year + (m - 1) // 12, month=(m - 1) % 12 + 1)
+    return {"date_from": start.isoformat(), "date_to": end.isoformat()}
+
+
+PERMANENT = [  # (key, tool, args(led), title, marker stored in custom.prompt)
+    ("groceries", "create_widget",
+     lambda led: {"type": "bar_chart", "title": "Lebensmittel by month", "data_tool": "spending_by_category",
+                  "data_args": {"category": "Lebensmittel", **_last_six_months(led)}},
+     "Lebensmittel by month", "TrustRoom permanent widget: grocery spending (Lebensmittel) per month, last 6 months"),
+    ("monthly_spending", "monthly_spending_chart", lambda led: {"months": 6},
+     "Monthly spending", "TrustRoom permanent widget: total spending per month, last 6 months"),
+    ("bills_calendar", "bills_calendar", lambda led: {"days": 30},
+     "Bills calendar", "TrustRoom permanent widget: bills due in the next 30 days as a calendar"),
+    ("subscription_tracker", "subscription_tracker", lambda led: {},
+     "Subscription tracker", "TrustRoom permanent widget: subscriptions, price increases and total per month"),
+    ("bills_due", "bills_due_soon", lambda led: {"days": 30},
+     "Bills due in the next 30 days", "TrustRoom permanent widget: bills due in the next 30 days"),
+    ("savings_goals", "savings_goal_rings", lambda led: {},
+     "Savings goals", "TrustRoom permanent widget: savings goal progress rings"),
 ]
-PERMANENT_PROMPTS = [p[3] for p in PERMANENT]
+PERMANENT_BY_PROMPT = {p[4]: p for p in PERMANENT}
+PERMANENT_PROMPTS = list(PERMANENT_BY_PROMPT)
+# Default dashboard: widget (bank widget type or permanent key) → (col, row, width). See tidy_layout.
+DASHBOARD_LAYOUT = {
+    "total_assets": (0, 0, 1), "personal_contact": (1, 0, 1), "account_balances": (2, 0, 1),
+    "pending_payments": (0, 1, 1), "recent_movements": (1, 1, 2),
+    "groceries": (0, 2, 1), "monthly_spending": (1, 2, 1), "portfolio": (2, 2, 1),
+    "bills_calendar": (0, 3, 2), "subscription_tracker": (2, 3, 1),
+    "bills_due": (0, 4, 2), "savings_goals": (2, 4, 1),
+}
+# Earlier TrustRoom widgets that a permanent widget now shows (pinned from the chat before): removed at setup so
+# nothing appears twice.
+DUPLICATE_RX = re.compile(r"^(payments due|bills due|upcoming payments|lebensmittel by month|monthly spending|bills calendar|"
+                          r"subscription tracker|(your )?savings goals)\b", re.I)
 
 
 class SetupRequest(BaseModel):
@@ -238,8 +286,14 @@ async def setup_dashboard(req: SetupRequest) -> dict:
             raise HTTPException(404, "No dashboard.")
         path = f"/dashboards/{quote(dash, safe='')}/widgets"
         existing = (await http.get(path)).json().get("items", [])
+        for w in list(existing):   # copies of what a permanent widget shows: remove
+            c = w.get("custom") or {}
+            if c.get("created_by") == CREATED_BY and c.get("prompt") not in PERMANENT_BY_PROMPT and DUPLICATE_RX.match(w.get("title") or ""):
+                if (await http.delete(f"{path}/{quote(w['id'], safe='')}")).is_success:
+                    existing.remove(w)
         installed = []
-        for tool, args, title, prompt in PERMANENT:
+        for _key, tool, make_args, title, prompt in PERMANENT:
+            args = make_args(led)
             _, bl = run_tool(led, tool, args)
             if not bl:
                 continue
