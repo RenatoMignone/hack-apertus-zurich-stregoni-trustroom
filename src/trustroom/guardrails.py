@@ -96,6 +96,12 @@ T = {
         "it": "Non posso raccomandare un'ipoteca né dire come evolveranno i tassi: nessuno può prevederlo in modo affidabile, e la scelta dipende da quanto rischio di tasso vuole sostenere. Qui sotto trova i fatti neutrali della sua ipoteca. Il suo consulente ipotecario può esaminare con lei le varianti dell'offerta di rinnovo.",
         "fr": "Je ne peux pas recommander une hypothèque ni dire comment les taux vont évoluer: personne ne peut le prévoir de manière fiable, et le choix dépend du risque de taux que vous voulez porter. Vous trouverez ci-dessous les faits neutres de votre hypothèque. Votre conseiller hypothécaire peut passer en revue avec vous les variantes de l'offre de renouvellement.",
     },
+    "capabilities": {
+        "en": "I am your assistant for your own finances, working only on your bookings in the e-banking. For example I can:\n• show where your money went (per month, category, shop) as charts and tables\n• check whether your salary, rent or child support arrived\n• forecast your balance and show the bills due soon\n• find subscriptions and price increases, and suggest where to save\n• track your savings goals\n• read documents you upload (bills, contracts, offers) and compare them with your payments\n• prepare a tax dossier and the e-tax statement (indication only, no tax advice)\n• create widgets for your dashboard\nI never execute payments and give no investment advice. Just ask, by typing or holding the microphone.",
+        "de": "Ich bin Ihr Assistent für Ihre eigenen Finanzen und arbeite nur mit Ihren Buchungen im E-Banking. Zum Beispiel kann ich:\n• zeigen, wohin Ihr Geld geht (pro Monat, Kategorie, Geschäft), als Grafik und Tabelle\n• prüfen, ob Lohn, Miete oder Alimente eingegangen sind\n• Ihren Kontostand vorausberechnen und fällige Rechnungen zeigen\n• Abos und Preiserhöhungen finden und Sparmöglichkeiten vorschlagen\n• Ihre Sparziele verfolgen\n• hochgeladene Dokumente lesen (Rechnungen, Verträge, Offerten) und mit Ihren Zahlungen vergleichen\n• ein Steuerdossier und den E-Steuerauszug vorbereiten (nur Orientierung, keine Steuerberatung)\n• Widgets für Ihr Dashboard erstellen\nZahlungen führe ich nie aus, und Anlageberatung gebe ich keine. Fragen Sie einfach, schriftlich oder mit gedrücktem Mikrofon.",
+        "it": "Sono il suo assistente per le sue finanze e lavoro solo sui suoi movimenti nell'e-banking. Per esempio posso:\n• mostrare dove vanno i suoi soldi (per mese, categoria, negozio) con grafici e tabelle\n• verificare se sono arrivati stipendio, affitto o alimenti\n• prevedere il saldo e mostrare le fatture in scadenza\n• trovare abbonamenti e aumenti di prezzo, e suggerire dove risparmiare\n• seguire i suoi obiettivi di risparmio\n• leggere i documenti che carica (fatture, contratti, offerte) e confrontarli con i pagamenti\n• preparare un dossier fiscale e l'estratto fiscale elettronico (solo indicazione, nessuna consulenza fiscale)\n• creare widget per la sua dashboard\nNon eseguo mai pagamenti e non do consulenza sugli investimenti. Chieda pure, scrivendo o tenendo premuto il microfono.",
+        "fr": "Je suis votre assistant pour vos propres finances et je travaille uniquement sur vos écritures dans l'e-banking. Par exemple, je peux:\n• montrer où va votre argent (par mois, catégorie, magasin) en graphiques et tableaux\n• vérifier si votre salaire, votre loyer ou la pension alimentaire sont arrivés\n• prévoir votre solde et montrer les factures à payer\n• trouver les abonnements et hausses de prix, et proposer des économies\n• suivre vos objectifs d'épargne\n• lire les documents que vous téléversez (factures, contrats, offres) et les comparer à vos paiements\n• préparer un dossier fiscal et le relevé fiscal électronique (indication seulement, pas de conseil fiscal)\n• créer des widgets pour votre tableau de bord\nJe n'exécute jamais de paiements et ne donne pas de conseil en placement. Demandez simplement, par écrit ou en maintenant le micro.",
+    },
     "tax": {
         "en": "I can't predict how much tax you would save or pay: that depends on your whole tax return, and the bank does not provide tax advice. In general, voluntary pension buy-ins and pillar 3a contributions reduce taxable income. For your individual figure, use your canton's tax calculator or ask a tax adviser. I can show you what you paid into your pension and 3a accounts from your bookings.",
         "de": "Wie viel Steuern Sie sparen oder zahlen würden, kann ich nicht vorhersagen: Das hängt von Ihrer ganzen Steuererklärung ab, und die Bank bietet keine Steuerberatung. Allgemein gilt: Freiwillige Einkäufe in die Pensionskasse und Einzahlungen in die Säule 3a senken das steuerbare Einkommen. Für Ihren persönlichen Betrag nutzen Sie den Steuerrechner Ihres Kantons oder fragen eine Steuerberatung. Ich kann Ihnen zeigen, was Sie laut Ihren Buchungen in Vorsorge und 3a einbezahlt haben.",
@@ -328,13 +334,23 @@ def check(text: str, led, ctx: dict | None = None) -> dict:
         if re.search(pat, t, _I) and not re.search(BANKING, low):
             return out("redirect", f"off-topic:{rule}", "not a banking question", "medical" if rule == "medical" else "off_topic")
 
+    # «What can you do?» → a fixed overview of the TrustRoom (deterministic, every language)
+    if re.search(CAPABILITY_ASK, low, _I) and len(re.findall(r"\w+", t)) <= 10:
+        return out("redirect", "info:capabilities", "question about what the assistant can do", "capabilities")
+
     # 8. nothing about money at all (e.g. a stray dictation about sleep or travel): redirect instead of guessing a topic
-    if len(re.findall(r"\w+", t)) >= 4 and not re.search(BANKING, low) and not re.search(FIN_CUES, low, _I) and not _names_in(low, led):
+    # only statements, never questions: «What can you do?», «Why?», «And for her?» are always answered
+    if ("?" not in t and len(re.findall(r"\w+", t)) >= 6 and not re.search(BANKING, low) and not re.search(FIN_CUES, low, _I)
+            and not re.search(CAPABILITY, low, _I) and not _names_in(low, led)):
         return out("redirect", "off-topic:not-banking", "no money-related word, number, period or payee in the message", "off_topic")
 
     return out("allow", "allow", "banking question")
 
 
+CAPABILITY_ASK = (r"^\W*(what can you( do)?|what do you do|how can you help|who are you|was kannst du|wer bist du|wie kannst du (mir )?helfen|"
+                  r"cosa (sai|puoi) fare|chi sei|come (mi )?puoi aiutar\w*|que (peux|sais)-tu faire|qui es-tu|comment peux-tu m'aider)\b")
+CAPABILITY = (r"what can you|what do you|help me|who are you|how does this work|was kannst du|wer bist du|hilf mir|cosa (sai|puoi) fare|"
+              r"chi sei|aiutami|que (peux|sais)-tu|qui es-tu|aide-moi|explain|erklär|spiega|expliqu")
 FIN_CUES = (r"\d|how much|how many|wie viel|wieviel|quant[oiae]|combien|paid|pay|bezahl|pagat|payé|bought|buy|kauf|compra|achet|"
             r"blow|afford|leisten|permett|owe|schuld|debit|debt|dett|goal|ziel|obiettiv|objectif|target|due|fällig|scadenz|échéan|"
             r"salary|income|einkommen|reddito|revenu|expens|price|preis|prezz|prix|cheap|expensive|teuer|caro|cher|shop|store|online|"
