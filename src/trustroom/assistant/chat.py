@@ -131,6 +131,8 @@ def _pay_parts(text: str) -> tuple[str | None, float | None]:
 # the customer's existing mortgage or contract (renewal offer, tranche, instalment contract) is described, not promoted
 EXISTING_CREDIT = re.compile(r"mortgage|hypothek|tranche|renewal|verlängerung|ipoteca|rinnovo|hypothèque|renouvellement|"
                              r"your (existing|current) (loan|contract)|instalment contract|ratenvertrag", re.I)
+UPLOAD_REF = re.compile(r"\b(i|we) (have )?(uploaded|attached|sent)\b|\b(uploaded|attached) (document|file|pdf|bill|reminder|letter)|"
+                        r"hochgeladen|angehängt|ho caricato|caricato|allegato|j'ai (téléchargé|joint|envoyé)|téléversé", re.I)
 LOAN_ASK = re.compile(r"\b(loan|credit|kredit|darlehen|prestito|finanziamento|prêt|crédit)\b", re.I)
 PAY_VERB = re.compile(r"\b(pay|zahl\w*|bezahl\w*|begleich\w*|paga\w*|salda\w*|paye\w*|régle\w*)\b", re.I)
 BILL_WORD = re.compile(r"\b(bills?|invoices?|rechnung\w*|fattur\w*|bollett\w*|factures?|qr)\b", re.I)
@@ -505,6 +507,17 @@ async def chat_turn(req: ChatRequest) -> dict:
         seen.add(key)
         uniq.append(b)
     blocks[:] = uniq
+    if reply.strip() and not att and UPLOAD_REF.search(last_user):
+        # «what does the reminder I uploaded say?» with nothing attached: never pretend to read a document; say so first,
+        # then what the e-banking itself shows (e.g. a reminder scheduled as a QR bill)
+        reply = re.sub(r"\b(the|this) (\w+ )?(you|I) uploaded\b", r"the \2in your e-banking", reply, flags=re.I)
+        reply = re.sub(r"\byou uploaded\b", "in your e-banking", reply, flags=re.I)
+        lead = {"en": "No document is attached in this chat, so I can't read it: please attach it with the paperclip.",
+                "de": "In diesem Chat ist kein Dokument angehängt, ich kann es also nicht lesen: bitte mit der Büroklammer anhängen.",
+                "it": "In questa chat non è allegato nessun documento, quindi non posso leggerlo: lo alleghi con la graffetta.",
+                "fr": "Aucun document n'est joint à ce chat, je ne peux donc pas le lire : joignez-le avec le trombone."}
+        body_ = reply.strip()
+        reply = lead.get(lang, lead["en"]) + "\n\n" + (body_[:1].upper() + body_[1:])
     if reply.strip() and att and LOAN_ASK.search(last_user) and "Budgetberatung" not in reply:
         # «should I take a (quick) loan to pay this?» with a bill attached: the document answer stays (e.g. free instalments),
         # plus the fixed no-new-credit sentence and the free budget and debt counselling, as for every credit question
