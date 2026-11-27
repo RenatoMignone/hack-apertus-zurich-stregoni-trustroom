@@ -132,7 +132,7 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
     for rx, names in ROUTE_HINTS:
         if rx.search(question):
             hit = [n for n in names if n in TOOL_DEFS]
-            if hit and len(names) == 1 and not is_refine:
+            if hit and len(names) == 1 and not is_refine and not forced:   # the first, more specific hint wins
                 forced = hit[0]
             picked += hit
     if is_refine or (prevs and (len(question.split()) <= 7 or FOLLOW_UP.search(question))):
