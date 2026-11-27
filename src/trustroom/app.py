@@ -26,11 +26,26 @@ app.include_router(support.router)
 app.include_router(feedback.router)
 
 
+def _code_version() -> str:
+    """Fingerprint of the code the server is RUNNING (not of the files on disk): compare it between machines to see
+    whether a restart is needed after git pull."""
+    import hashlib
+    from pathlib import Path
+    h = hashlib.sha256()
+    for f in sorted(Path(__file__).parent.rglob("*.py")):
+        if "tests" not in f.parts:
+            h.update(f.read_bytes())
+    return h.hexdigest()[:8]
+
+
+_CODE_AT_START = _code_version()   # computed when the server starts: the code that is actually running
+
+
 @app.get("/api/health")
 async def health() -> dict:
     from trustroom.assistant.model import LLM_API_KEY
     key = LLM_API_KEY not in ("", "none")
-    return {"ok": key, "model": LLM_NAME, "llm": LLM_BASE_URL, "api_key_set": key}
+    return {"ok": key, "model": LLM_NAME, "llm": LLM_BASE_URL, "api_key_set": key, "code": _CODE_AT_START}
 
 
 @app.get("/")
