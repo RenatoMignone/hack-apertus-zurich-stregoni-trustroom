@@ -934,8 +934,7 @@ TOOL_DEFS = {
                      {"months": {"type": "integer", "description": "number of months to check, default 3"}}),
     "monthly_spending_chart": _p("«Show me my monthly spending over the last 6 months as a chart.» One bar per MONTH (total spending), average, highest and lowest month. "
                                  "Use this, not spending_by_category, for spending per month.",
-                                 {"months": {"type": "integer", "description": "number of full months, default 6"},
-                                  "date_from": DATE, "date_to": DATE}),
+                                 {"months": {"type": "integer", "description": "number of full months, default 6"}}),
     "online_shopping": _p("«How much did I spend at online shops last month?» Galaxus, Digitec, Zalando, Amazon, Brack, Ricardo, AliExpress, Temu… per shop. "
                           "Without dates: the last full calendar month.",
                           {"date_from": DATE, "date_to": DATE}),
