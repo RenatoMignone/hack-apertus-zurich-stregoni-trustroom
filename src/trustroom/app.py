@@ -92,6 +92,23 @@ TOOL_DEFS = {
 }
 
 
+# Extra tool modules (plugins): each module `trustroom/tools_<name>.py` exposes
+#   TOOL_DEFS = {name: {"description": ..., "parameters": {...}}}
+#   def run(led, name, args) -> (result_for_model: dict, blocks: list[dict])
+# so several people can add tools without editing this file.
+import importlib, pkgutil  # noqa: E402
+PLUGINS = {}
+for _m in pkgutil.iter_modules([str(Path(__file__).parent)]):
+    if _m.name.startswith("tools_"):
+        try:
+            _mod = importlib.import_module(f"trustroom.{_m.name}")
+            for _n, _d in _mod.TOOL_DEFS.items():
+                TOOL_DEFS[_n] = _d
+                PLUGINS[_n] = _mod
+        except Exception as _e:  # a broken plugin must not take the TrustRoom down
+            print(f"plugin {_m.name} not loaded: {_e}")
+
+
 def _brief_ids(r):
     """Copy of a tool result for the model: booking-ID lists are dropped (they are for the UI, not for the model)."""
     if isinstance(r, dict):
@@ -195,6 +212,8 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     a = a or {}
     today = led.today
     blocks: list[dict] = []
+    if name in PLUGINS:
+        return PLUGINS[name].run(led, name, a)
     if name == "create_widget":
         b = widget_block(led, a)
         r = b.pop("_result", {})
@@ -382,6 +401,7 @@ def system_prompt(led: Ledger, ctx: dict) -> str:
         "- Allowed: budget and saving tips, liquidity warnings, pointing out duplicate or expensive subscriptions, moving idle cash to the customer's own savings account, explaining documents and tax-relevant items.\n"
         "- Not allowed: investment advice, recommending a provider or product by name, promoting loans or overdrafts, calculating or predicting taxes, executing payments (only proposals the customer confirms).\n"
         "- If a tool result contains a 'verdict', your first sentence must state that verdict with exactly its date and amount. Never contradict it.\n"
+        "- For questions about debts, reminders or not being able to pay: explain calmly and point to free budget and debt counselling (e.g. Budgetberatung Schweiz, Schuldenberatung Schweiz); never suggest new credit.\n"
         "- If a regular income has not arrived this month, say so calmly and suggest contacting the payer. When the balance is expected to go below zero, never suggest moving money to savings; suggest small concrete steps instead."
     )
 
