@@ -4,7 +4,9 @@ Mount in app.py with one line:   app.include_router(tax_export.router)
 
 Endpoints (all take the same `context` as /api/chat, i.e. context.access_token + context.today):
   POST /api/tax/pdf       {context, year?, canton?}  -> {document_id, filename, download_url, stored_in_ebanking, ...}
-  POST /api/tax/ech0196   {context, year?}           -> the XML as a download (application/xml); stored in the e-banking too
+  POST /api/tax/ech0196   {context, year?, format?}  -> the XML as a download (application/xml); stored in the e-banking too
+                          format "json": metadata + download_url; format "pdf": E-Steuerauszug PDF with PDF417 barcodes
+                          -> {download_url, document_id, official:false, note, barcodes, validation, ...}
   GET  /api/tax/pdf/{id}  (?token= or X-Token)       -> streams the file from the bank's /documents/{id}/content
   GET  /api/tax/file/{id} same as above (any stored file, e.g. the XML)
 
@@ -17,7 +19,9 @@ booked interest, which is what an E-Steuerauszug contains.
 eCH-0196: the XML follows the official schema published at http://www.ech.ch/xmlns/eCH-0196/2/eCH-0196-2-0.xsd
 (namespace http://www.ech.ch/xmlns/eCH-0196/2, root attribute minorVersion). A local copy with its imports
 (eCH-0007/6, eCH-0008/3, eCH-0010/7, eCH-0097/4) is in schemas/ech0196/ and every document is validated against it.
-Not done yet: the PDF417 barcode pages of the printed E-Steuerauszug (next step), securities, liabilities.
+The printed E-Steuerauszug with the PDF417 barcode pages (format "pdf") is built in ech0196_pdf.py following the
+SSK «Barcode Generierung – Technische Wegleitung». The taxStatement/@id follows its §2.1 (31 characters) and the XML
+declaration uses double quotes (the SSK/EWV verifier rejects single quotes). Not done: securities, liabilities.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from pydantic import BaseModel
 
 from . import tax
 from .analytics import _c, _chf
+from .ech0196_pdf import build_ech0196_pdf, statement_id
 from .ledger import BANKING_API_URL, Ledger, ledger_for
 
 router = APIRouter(prefix="/api/tax", tags=["tax-export"])
@@ -79,7 +84,7 @@ _TMP: dict[str, tuple[bytes, str, str]] = {}
 class ExportRequest(BaseModel):
     context: dict
     year: int | None = None
-    format: str | None = None   # ech0196 only: "json" returns metadata + download_url instead of the XML body
+    format: str | None = None   # ech0196 only: "json" = metadata + download_url of the XML; "pdf" = PDF with barcodes
     canton: str | None = None   # optional override (testing / customer correction); default from the address
 
 
@@ -413,7 +418,7 @@ async def build_ech0196(token: str, led: Ledger, year: int) -> tuple[bytes, dict
         acc_nodes.append(node)
 
     now = dt.datetime.now().replace(microsecond=0)
-    sid = f"TS-{re.sub(r'[^A-Za-z0-9]', '', str(cust.get('customer_id', 'X')))}-{year}-{now.strftime('%Y%m%d%H%M%S')}"
+    sid = statement_id(cust.get("customer_id", "X"), ref_day)   # SSK Wegleitung §2.1: CH+org(5)+customer(14)+date+01
     root = etree.Element(f"{{{ECH_NS}}}taxStatement", nsmap=nsmap)
     root.set("minorVersion", str(ECH_MINOR_VERSION))
     totals = {"totalTaxValue": _dec(_chf(tot_val)), "totalGrossRevenueA": _dec(_chf(tot_a)),
@@ -440,7 +445,8 @@ async def build_ech0196(token: str, led: Ledger, year: int) -> tuple[bytes, dict
     for n in acc_nodes:
         lba.append(n)
     root.append(lba)
-    data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", pretty_print=True)
+    # declaration written by hand: lxml emits single quotes, which the SSK/EWV verifier does not accept
+    data = b'<?xml version="1.0" encoding="UTF-8"?>\n' + etree.tostring(root, encoding="UTF-8", pretty_print=True)
     info = {"tax_period": year, "canton": canton, "preliminary": preliminary, "reference_date": ref_day.isoformat(),
             "accounts": len(acc_nodes), "excluded_pillar3a": excluded, "total_tax_value": float(totals["totalTaxValue"]),
             "interest_booked": _chf(tot_a + tot_b), "schema": f"eCH-0196 v2 (minorVersion {ECH_MINOR_VERSION})",
@@ -474,11 +480,14 @@ async def tax_ech0196(req: ExportRequest):
     token, led = await _ledger(req.context)
     year = int(req.year or led.today.year)
     data, info = await build_ech0196(token, led, year)
+    fmt = (req.format or "").lower()
+    if fmt == "pdf":   # only the PDF is stored (it carries the XML in its barcodes)
+        return await _ech0196_pdf(token, led, year, data, info)
     filename = (f"eSteuerauszug_{year}_{led.customer.get('last_name', 'Kunde')}_Vorschau_Entwurf_kein_offizieller_Steuerauszug_der_Bank"
                 f"{'_provisorisch' if info['preliminary'] else ''}.xml")
     stored = await _store(token, data, filename, "application/xml",
                           f"Steuern: E-Steuerauszug eCH-0196 {year} – {PREVIEW_NOTE}" + (" (provisorisch)" if info["preliminary"] else ""))
-    if (req.format or "").lower() == "json":
+    if fmt == "json":
         return {**info, **stored, "download_url": f"/api/tax/file/{stored['document_id']}"}
     headers = {"Content-Disposition": f'attachment; filename="{filename}"', "X-Document-Id": stored["document_id"],
                "X-Download-Url": f"/api/tax/file/{stored['document_id']}", "X-Stored-In-Ebanking": str(stored["stored_in_ebanking"]).lower(),
@@ -486,6 +495,25 @@ async def tax_ech0196(req: ExportRequest):
                "X-Preliminary": str(info["preliminary"]).lower(), "X-Balance-As-Of": info["reference_date"],
                "X-Schema-Validation": info["validation"][:200].encode("ascii", "replace").decode()}
     return Response(content=data, media_type="application/xml", headers=headers)
+
+
+async def _ech0196_pdf(token: str, led: Ledger, year: int, xml: bytes, info: dict) -> dict:
+    cust = led.customer
+    addr = cust.get("address") or {}
+    meta = {"customer_name": f"{cust.get('first_name', '')} {cust.get('last_name', '')}".strip(),
+            "address": ", ".join(x for x in (addr.get("street"), f"{addr.get('zip', '')} {addr.get('city', '')}".strip()) if x),
+            "bank_name": BANK_NAME}
+    pdf, binfo = build_ech0196_pdf(xml, meta)
+    filename = (f"eSteuerauszug_{year}_{cust.get('last_name', 'Kunde')}_Vorschau_Entwurf_kein_offizieller_Steuerauszug_der_Bank"
+                f"{'_provisorisch' if info['preliminary'] else ''}.pdf").replace(" ", "_")
+    stored = await _store(token, pdf, filename, "application/pdf",
+                          f"Steuern: E-Steuerauszug eCH-0196 {year} (PDF mit Barcodes) – {PREVIEW_NOTE}"
+                          + (" (provisorisch)" if info["preliminary"] else ""))
+    return {**info, **stored, "download_url": f"/api/tax/pdf/{stored['document_id']}", "official": False,
+            "note": PREVIEW_NOTE, "barcodes": binfo["barcodes"], "barcode_sheets": binfo["sheets"],
+            "pages": binfo["pages"], "statement_id": binfo["file_name"], "validation": info["validation"],
+            "size_bytes": stored.get("size_bytes") or len(pdf),
+            "barcode_format": "PDF417 Structured Append (Macro), zlib level 9, 13x35, EC4; CODE128C page codes"}
 
 
 # ------------------------------------------------------------------------------------------------ download
@@ -535,4 +563,4 @@ async def get_file(document_id: str, x_token: str | None = Header(default=None),
     return await _stream(document_id, _token(x_token, token))
 
 
-__all__ = ["router", "short_line", "build_pdf", "build_ech0196", "validate_ech0196", "chf", "ITEM_DE"]
+__all__ = ["router", "short_line", "build_pdf", "build_ech0196", "build_ech0196_pdf", "validate_ech0196", "chf", "ITEM_DE"]

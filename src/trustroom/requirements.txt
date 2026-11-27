@@ -5,3 +5,5 @@ openai==3.50.0
 python-multipart
 reportlab
 lxml
+pdf417gen==0.8.1
+Pillow
