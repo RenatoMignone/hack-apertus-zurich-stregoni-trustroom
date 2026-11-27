@@ -903,7 +903,7 @@ def policy(text: str, led, q: str) -> dict:
     tot = row(text, r"^Total Monatspr")
     tm = money(tot[1:]) if tot else []
     base = {"insurer": insurer, "monthly_premium_2026": tm[0] if len(tm) > 1 else None, "monthly_premium_2027": tm[-1] if tm else None}
-    if re.search(r"sick|\bill\b|krank|malad|japan|abroad|ausland|travel|reise|trip|cancel|annul|storn|viaggi|voyage", ql):
+    if re.search(r"sick|\bill\b|krank|malad|abroad|ausland|travel|reise|trip|cancel|annul|storn|viaggi|voyage", ql):
         out = _travel_cover(text, led, q)
         out["facts"] = {**base, **out["facts"]}
         return out
@@ -966,7 +966,7 @@ def travel(text: str, led, q: str) -> dict:
     fx = re.search(r"Kursänderung von mehr als\s*-?\s*(\d+) %", t)
     share = 0.5 if re.search(r"half|hälfte|halb|metà|moitié|50 ?%|split|teilen", ql) else 1.0
     savs = [a for a in led.accounts if a.get("type") == "savings"]
-    acc = next((a for a in savs if re.search(r"japan|reise|travel|ferien", str(a.get("savings_goal") or ""), re.I)), None) \
+    acc = next((a for a in savs if re.search(r"reise|travel|trip|ferien|urlaub|holiday|vacanz|vacances|viaggio|voyage", str(a.get("savings_goal") or ""), re.I)), None) \
         or next((a for a in savs if re.search(r"langfrist|long", a["name"], re.I)), None) or (max(savs, key=lambda a: a["current_balance_chf"]) if savs else None)
     f = {**trip, "package_total": total, "persons": int(persons[1]) if persons else None, "not_included_estimate": extra,
          "deposit": {"pct": int(dep[1]), "amount": num(dep[2]), "when": "within 10 days after booking confirmation"} if dep else None,
@@ -1313,14 +1313,14 @@ TOPICS = {
                             (1, r"instal?ment|\braten?\b|mensualit|\brate\b")],
     "renewal_offer": [(3, r"renewal|verlängerung|renouvel|rinnovo|\boffer\b|offerte|angebot|\boffre\b|offerta"),
                       (2, r"cheapest|günstigst|moins cher|più conveniente|which option|welche variante|quelle option|quale opzione|"
-                          r"15 dec|15\.? dez|15 déc|15 dic|don.t answer|no reply|pay back|repay|zurückzahl|rimbors|rembours|matur|fällig|"
+                          r"\b\d{1,2}\.? ?(dec|dez|déc|dic|jan|feb|fév|mar|mär|apr|avr|mai|may|mag|jun|juin|giu|jul|juil|lug|aug|ago|août|sep|set|oct|okt|ott|nov)\w*|deadline|frist|by when|bis wann|entro quando|délai|don.t answer|no reply|pay back|repay|zurückzahl|rimbors|rembours|matur|fällig|"
                           r"fixed or saron|fest oder saron")],
     "mortgage_contract": [(3, r"mortgage contract|hypothekarvertrag|contrat hypothécaire|contratto ipotecario|loan agreement"),
                           (2, r"bank'?s rules|regeln der bank|règles de la banque|regole della banca|afford the house|tragbar|affordab|amorti[sz]ation|amortisation")],
     "interest_statement": [(3, r"interest statement|zinsausweis|statement|attestation d'intérêts|attestato (degli )?interessi|certificate of interest"),
                            (2, r"debits?\b|belastung|débit|addebit|interest .{0,30}(match|stimm|correspond)")],
     "travel_offer": [(3, r"travel offer|trip offer|reiseofferte|reiseangebot|offre de voyage|offerta di viaggio|package"),
-                     (2, r"\btrip\b|travel|reise|voyage|viaggio|japan|holiday|ferien|vacances|vacanz|afford|leisten|half|hälfte|metà|moitié")],
+                     (2, r"\btrip\b|travel|reise|voyage|viaggio|flight|flug|hotel|holiday|ferien|vacances|vacanz|afford|leisten|half|hälfte|metà|moitié")],
 }
 
 

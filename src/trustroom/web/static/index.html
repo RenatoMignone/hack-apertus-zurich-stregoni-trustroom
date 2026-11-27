@@ -1530,21 +1530,29 @@ function updateWhere() {
   $("where").textContent = page ? `You are on ${page}${acc && acc !== page ? " · " + acc : ""}` : (DEMO ? "Demo, not connected" : (EMBEDDED ? "Connecting to your e-banking…" : "Not connected to the e-banking"));
 }
 
-const STARTERS = {
-  daniela: ["Will my money last until the next salary?", "Has Lina's child support arrived this month?", "Where did my money go in October?"],
-  jana: ["How much did I save in the last 6 months?", "Which subscriptions do I pay every month?", "I want to go to Greece in 12 months with a 2'000 CHF budget", "How much should I put aside for taxes every month?"],
-  lukas: ["Am I on track for my Japan trip?", "Which of my subscriptions got more expensive?", "How much did our holiday in Italy cost in total?"],
-  marco: ["When does my next mortgage tranche mature?", "How much mortgage interest did we pay in 2025?", "What would happen to our costs if SARON went up by 1 %?"],
-  default: ["Where did my money go last month?", "Show my income and spending for the last 6 months", "Prepare my tax dossier 2026"],
-};
+// Starter questions: chosen by the backend from what this customer actually has (/api/suggestions: a mortgage,
+// savings goals, a credit card, late regular income…); these generic ones show until then, or when not connected.
+const STARTERS = ["Where did my money go last month?", "Which bills are due in the next 30 days?", "Show my income and spending for the last 6 months"];
+function renderChips(list) {
+  $("chips").replaceChildren(...list.map((q) => h("button", { class: "chip", type: "button", onclick: () => ask(q) },
+    h("span", { class: "chip-ic" }, chipIcon(q)), h("span", { class: "chip-t", text: q }))));
+}
+async function loadSuggestions() {
+  const ctx = currentContext();
+  if (!ctx?.access_token) return;
+  try {
+    const r = await fetch("/api/suggestions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: ctx }) });
+    const list = r.ok ? (await r.json()).questions : null;
+    if (Array.isArray(list) && list.length) renderChips(list);
+  } catch { /* keep the generic starters */ }
+}
 function renderWelcome() {
-  const first = currentContext().customer?.first_name || (DEMO ? "Daniela" : "");
+  const first = currentContext().customer?.first_name || "";
   const hr = new Date().getHours();
   const hi = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
   $("hello").textContent = first ? `${hi}, ${first}` : hi;
-  const list = STARTERS[first.toLowerCase()] || STARTERS.default;
-  $("chips").replaceChildren(...list.map((q) => h("button", { class: "chip", type: "button", onclick: () => ask(q) },
-    h("span", { class: "chip-ic" }, chipIcon(q)), h("span", { class: "chip-t", text: q }))));
+  renderChips(STARTERS);
+  loadSuggestions();
   barryWelcome();
 }
 

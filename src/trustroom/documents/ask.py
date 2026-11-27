@@ -73,7 +73,7 @@ TEMPLATE_Q = {
     "pension_certificate": r"partner|girlfriend|boyfriend|wife|husband|freundin|freund|ehefrau|ehemann|lebenspartner|concubin|compagn|"
                            r"happens to me|if i die|death|\btod|stirb|décès|morte|retire|pension|rente|buy.?in|einkauf|riscatt|rachat|"
                            r"disab|invalid|age|alter|età|âge|covered|versichert",
-    "insurance_policy": r"sick|\bill\b|krank|malad|abroad|ausland|estero|étranger|japan|travel|reise|trip|viaggi|voyage|cancel|annul|storn|"
+    "insurance_policy": r"sick|\bill\b|krank|malad|abroad|ausland|estero|étranger|flight|flug|travel|reise|trip|viaggi|voyage|cancel|annul|storn|"
                         r"gym|fitness|sport|membership|mitglied|palestra|training|kletter|climb|glasses|brille|vaccin|impf|"
                         r"covered|versichert|coperto|couvert|refund|rückerstatt|rimbors|rembours|next year|nächst|increase|teurer|aument|augment",
     "travel_offer": r"afford|leisten|permett|savings|erspar|risparm|épargne|enough|reicht|basta|suffi|half|hälfte|halb|metà|moitié|split|teilen|"

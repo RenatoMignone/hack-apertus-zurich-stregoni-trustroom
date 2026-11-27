@@ -15,7 +15,7 @@ from trustroom.banking.ledger import Ledger
 SYNONYMS = {  # customer words → words that really appear in Swiss booking texts
     "rent": ["miete", "mietzins"], "miete": ["miete", "mietzins"], "affitto": ["miete", "mietzins"], "loyer": ["miete", "loyer"],
     "salary": ["lohn", "salär", "gehalt"], "lohn": ["lohn", "salär"], "stipendio": ["lohn", "salär"], "salaire": ["lohn", "salaire"],
-    "health insurance": ["krankenkasse", "assura", "helsana", "kpt", "css", "mythen", "sanitas", "swica", "visana"],
+    "health insurance": ["krankenkasse", "assura", "helsana", "kpt", "css", "krankenversicherung", "sanitas", "swica", "visana"],
     "dentist": ["zahnarzt"], "dentista": ["zahnarzt"],
 }
 

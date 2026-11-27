@@ -64,7 +64,7 @@ browser ── ti&m e-banking (:8090) ──iframe──► trustroom (our conta
 
 ## 3. Use of Apertus
 
-- **Model:** Apertus v1.5 8B (`apertus-v1-5-8b` on the CSCS / Keera gateway); LoRA adapter `apertus-8b-trustroom-2026-11-27` on the same base. Apertus v1.5 70B was used only in development.
+- **Model:** Apertus v1.5 8B (`apertus-v1-5-8b` on the CSCS / Keera gateway); LoRA adapter `apertus-8b-trustroom-2026-11-27` on the same base. Apertus v1.5 70B categorises payees the keyword rules do not recognise (one cached call per new payee, see below) and was used in development.
 - **How it is used:** agents / tool use (tool routing, tool-call arguments), inference (answer wording, translation), fine-tuning (LoRA), evaluation (8B vs tuned 8B vs 70B)
 - **Where it runs:** hosted endpoint (CSCS / Keera gateway) by default; local weights + vLLM 0.34.0 for the adapter
 
@@ -87,7 +87,7 @@ browser ── ti&m e-banking (:8090) ──iframe──► trustroom (our conta
 |---|---|---|---|
 | **Apertus v1.5 8B** (`apertus-v1-5-8b`) | **Runtime (default)** | Tool routing, tool calls, answer wording, translation | CSCS / Keera gateway |
 | **Apertus v1.5 8B + LoRA `apertus-8b-trustroom-2026-11-27`** | Runtime (option); development (evaluation) | Same as above, trained for our tool contract | vLLM 0.34.0, `--max-model-len 8192`, `--tool-call-parser apertus`, our GPU server |
-| **Apertus v1.5 70B** (`apertus-v1-5-70b`) | Development only | Wrote the final answers of the training set from code-computed tool results (`gen_dataset.py`, `fix_lang.py`); evaluated as an alternative, **not used at runtime** | CSCS / Keera gateway |
+| **Apertus v1.5 70B** (`apertus-v1-5-70b`) | Runtime (payee categories); development | Runtime: picks the spending category of payees the keyword rules do not know (a local bar, a shop abroad), from payee name and booking text only, one cached call per new payee, 8B as fallback (`banking/categorizer.py`). Development: wrote the final answers of the training set from code-computed tool results (`gen_dataset.py`, `fix_lang.py`); evaluated as an alternative for the chat, not used there | CSCS / Keera gateway |
 | **Whisper large-v3-turbo** (`mobiuslabsgmbh/faster-whisper-large-v3-turbo`, faster-whisper 1.2.1, CTranslate2 fp16) | Runtime, optional | Speech-to-text (de/en/it/fr), hold-to-talk | Self-hosted (`src/voice/`), 127.0.0.1 |
 | **Docling 2.150.0 + Tesseract 5.5.0** (and Docling's bundled layout/table models) in ti&m's OCR image `trustroom-ocr@sha256:583fe250…` | Runtime | PDF/scan → Markdown | ti&m container, CPU, offline |
 | **Claude Code (Anthropic, Claude Opus 5.5)** | Development only | Coding assistant used to write and test code. Never called at runtime, not part of the product. | Developer laptops |
