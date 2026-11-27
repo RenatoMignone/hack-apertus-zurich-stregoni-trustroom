@@ -431,7 +431,8 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                        "spec": {"text": "Readable dossier for your tax return, with every booking as evidence. It is also saved in your e-banking documents.",
                                 "files": [{"label": "Download PDF dossier", "endpoint": "/api/tax/pdf", "body": {"year": r.get("year")}},
                                           {"label": "Download e-tax statement (eCH-0196 PDF with barcodes, preview)", "endpoint": "/api/tax/ech0196", "body": {"year": r.get("year"), "format": "pdf"}}],
-                                "note": "Working aid from your bookings – no tax advice, no tax calculation. The eCH-0196 file is a preview, not the bank's official tax statement."}})
+                                "note": import_hint(r.get("canton")) + " Working aid from your bookings – no tax advice, no tax calculation. "
+                                        "The eCH-0196 file is a preview, not the bank's official tax statement."}})
         # compact view for the model (8k context): totals per item, no entry lists
         brief = {"year": r.get("year"), "canton": r.get("canton"), "note": r.get("note"),
                  "items": [{k: i.get(k) for k in ("item_key", "form", "line", "total", "total_to_confirm", "count", "count_to_confirm", "status")} for i in items],
@@ -483,6 +484,21 @@ def expand_abbreviations(answer: str, sources: list[str]) -> str:
             return m.group(0)
         return f"{best:,.2f}".replace(",", "'")
     return ABBREV_RX.sub(repl, answer)
+
+
+TAX_SOFTWARE = {"ZH": "ZHprivateTax", "BE": "TaxMe-Online (BE-Login)", "TI": "eTax.ticino", "GE": "GeTax", "VD": "VaudTax",
+                "FR": "FriTax", "VS": "VSTax", "AG": "EasyTax"}
+
+
+def import_hint(canton: str | None) -> str:
+    """Where the eCH-0196 statement goes in the customer's cantonal tax software (one standard file for all cantons)."""
+    c = (canton or "").upper()
+    if c == "TI":   # verified by import into eTax.ticino 2025 (27.11.2026)
+        return ("How to import: eTax.ticino → form 2 «Elenco dei titoli» → «Estratto fiscale elettronico…» → choose the PDF. "
+                "Accounts, interest, debts and securities are filled in; deductions are entered by hand from the dossier.")
+    sw = TAX_SOFTWARE.get(c, "your canton's tax software")
+    return (f"How to import: in {sw}, list of securities and assets → import e-tax statement (eCH-0196, same file in every canton). "
+            "Deductions are entered by hand from the dossier.")
 
 
 def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
