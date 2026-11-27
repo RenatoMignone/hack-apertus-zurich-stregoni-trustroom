@@ -110,6 +110,24 @@ def amt(text: str, label_re: str, i: int = 0) -> float | None:
     return m[i] if len(m) > abs(i) else None
 
 
+def _norm_text(s: str) -> str:
+    """Lower case, no thousands separators, «50 %» → «50%», «250.00» → «250», «31 December 2026» → «31.12.2026»."""
+    s = (s or "").replace("\u202f", " ").replace("\u00a0", " ").replace("’", "'").replace("**", "").replace("‑", "-").replace("–", "-")
+    s = re.sub(r"(?<=\d)['\s,](?=\d{3}\b)", "", s)
+    s = re.sub(r"(?<=\d)\.00\b", "", s)
+    s = re.sub(r"(?<=\d)-(?=(?:month|monat|mese|mois))", " ", s, flags=re.I)
+    for name, i in MONTHS.items():
+        s = re.sub(rf"\b(\d{{1,2}})\.? {name}\.? (\d{{4}})\b", lambda x: f"{int(x[1]):02d}.{i:02d}.{x[2]}", s, flags=re.I)
+    return re.sub(r"\s+%", "%", s).lower()
+
+
+def mentions(text: str, key: str) -> bool:
+    """Is the key (a figure, a date or a phrase) in the text, whatever thousands separator or date style the text uses?"""
+    if key.startswith("^"):   # «^yes»: the answer must open with it (a yes/no check)
+        return bool(re.search(r"\b" + re.escape(_norm_text(key[1:])) + r"\b", _norm_text(text)[:160]))
+    return _norm_text(key) in _norm_text(text)
+
+
 def r2(x: float) -> float:
     return round(x + 0.0, 2)
 
@@ -321,8 +339,7 @@ def rental(text: str, led, q: str) -> dict:
         if deadline >= today:
             options.append({"move_out_end_of": end.strftime("%B %Y"), "termination_date": fmt(end), "notice_must_arrive_by": fmt(deadline),
                             "days_left": (deadline - today).days})
-        if len(options) >= 5:
-            break
+    every, options = options, options[:5]
     f["next_possible_termination_dates"] = options
     ql = q.lower()
     if re.search(r"deposit|kaution|caution|cauzione|garantie", ql) and f.get("deposit"):
@@ -331,20 +348,26 @@ def rental(text: str, led, q: str) -> dict:
         rs = _rent_share(led, text, _doc_text(led, "payslip"))
         if rs["verdict"]:
             return rs
-    asked = next((MONTHS[w] for w in re.findall(r"[a-zäöüéû]+", q.lower()) if w in MONTHS), None)
+    asked = next((MONTHS[w] for w in re.findall(r"[a-zäöüéû]+", re.sub(r"\bmay (?=i|we|you)\b", "", q.lower())) if w in MONTHS), None)
     verdict = None
     if asked:
-        o = next((o for o in options if dt.datetime.strptime(o["termination_date"], "%d.%m.%Y").month == asked), None)
+        o = next((o for o in every if dt.datetime.strptime(o["termination_date"], "%d.%m.%Y").month == asked), None)
         if asked == excl_m:
-            verdict = f"No: the contract excludes the end of {calendar.month_name[asked]} as a termination date."
+            verdict = (f"No: the contract excludes the end of {calendar.month_name[asked]} as a termination date. The notice period is {months} months"
+                       + (f"; the next possible termination date is {options[0]['termination_date']}, with written notice arriving by "
+                          f"{options[0]['notice_must_arrive_by']}." if options else "."))
         elif o:
             verdict = (f"Yes: you can cancel for {o['termination_date']} if your written notice reaches the landlord by "
-                       f"{o['notice_must_arrive_by']} at the latest ({months}-month notice period).")
+                       f"{o['notice_must_arrive_by']} at the latest. The notice period is {months} months.")
+        elif options:
+            verdict = (f"Not for the end of {calendar.month_name[asked]}: the notice period is {months} months; the next possible "
+                       f"termination date is {options[0]['termination_date']}, with written notice arriving by {options[0]['notice_must_arrive_by']}.")
     elif options:
         o = options[0]
         verdict = (f"The notice period is {months} months; the next possible termination date is {o['termination_date']}, "
                    f"with written notice arriving by {o['notice_must_arrive_by']}.")
-    return {"facts": f, "verdict": verdict, "_table": ("Possible termination dates", options, [])}
+    keys = [f"{months} months"] + re.findall(r"\d\d\.\d\d\.\d{4}", verdict or "")[:2]
+    return {"facts": f, "verdict": verdict, "verdict_keys": keys if verdict else [], "_table": ("Possible termination dates", options, [])}
 
 
 # ------------------------------------------------------------------------------------------- reminder
@@ -718,17 +741,19 @@ def pension(text: str, led, q: str) -> dict:
                    + (f" (e.g. living together without interruption for at least {yrs[1]} years, or a common child)" if yrs else "") + ".")
         if partner.get("report_received_by_fund") is False:
             verdict += " The certificate states that the fund has not received such a report."
+        keys = ["not automatically", f"{f['partner_pension_per_year']:.2f}"]
         if partner.get("without_entitlement"):
             verdict += (f" Without an entitlement, the retirement savings (CHF {_chf(f['retirement_savings_today'])} today) are paid out as a death capital "
                         "according to the order of beneficiaries" + ("; no beneficiary order is on file." if partner.get("beneficiary_order_on_file") is False else "."))
     else:
+        keys = [f"{x:.2f}" for x in (f["retirement_savings_today"], f["your_contribution_per_month"]) if x is not None]
         verdict = (f"At {f['age_today']}, your pension fund (2nd pillar) savings are CHF {_chf(f['retirement_savings_today'])}"
                    + (f", since you joined on {f['joined_fund']}" if f["joined_fund"] else "") + ". "
                    f"Each month you pay CHF {_chf(f['your_contribution_per_month'])} and your employer CHF {_chf(f['employer_contribution_per_month'])}, "
                    f"on an insured salary of CHF {_chf(f['insured_salary'])} (annual salary CHF {_chf(f['annual_salary'])} minus the coordination deduction of "
                    f"CHF {_chf(-f['coordination_deduction'] if f['coordination_deduction'] else None)}). If you stay until 65 at today's salary, the fund projects "
                    f"CHF {_chf(f['projected_savings_at_65_with_interest'])} in savings and a pension of CHF {_chf(f['projected_pension_per_year_at_65'])} per year (not guaranteed).")
-    out = {"facts": f, "verdict": verdict, "explanations": explain,
+    out = {"facts": f, "verdict": verdict, "verdict_keys": keys, "explanations": explain,
            "note": "Explanation of the certificate only; the pension fund's regulations are binding. No advice on buy-ins or other products.",
            "_table": ("Pension fund certificate", [
                {"item": "Insured salary", "amount": f["insured_salary"]}, {"item": "Retirement savings today", "amount": f["retirement_savings_today"]},
@@ -827,13 +852,39 @@ def _travel_cover(text: str, led, q: str) -> dict:
     if trip.get("optional_cancellation_insurance_total_for_2_persons_chf"):
         parts.append(f"The travel offer lists an optional cancellation and interruption insurance for CHF {_chf(trip['optional_cancellation_insurance_total_for_2_persons_chf'])} for both travellers together (not per person)"
                      + (f"; without it, cancellation costs per person are: {trip['cancellation_costs_per_person_without_insurance']}." if trip.get("cancellation_costs_per_person_without_insurance") else "."))
-    return {"facts": f, "verdict": " ".join(parts) or None,
+    keys = (["100 %"] if ea else []) + (["not insured"] if cancel_covered is False else []) \
+        + ([f"{trip['optional_cancellation_insurance_total_for_2_persons_chf']:.2f}"] if trip.get("optional_cancellation_insurance_total_for_2_persons_chf") else [])
+    return {"facts": f, "verdict": " ".join(parts) or None, "verdict_keys": keys,
             "note": "Facts from the policy and the travel offer only; whether to buy extra insurance is your decision (no recommendation).",
             "_table": ("Travel cover", [{"item": "Emergency treatment abroad", "cover": (ea or {}).get("covered")},
                                         {"item": "Rescue / repatriation", "cover": v2},
                                         {"item": "Trip cancellation / interruption", "cover": v4},
                                         {"item": "Optional cancellation insurance (travel offer)",
                                          "cover": f"CHF {_chf(trip['optional_cancellation_insurance_total_for_2_persons_chf'])}" if trip.get("optional_cancellation_insurance_total_for_2_persons_chf") else None}], [])}
+
+
+def _premium_change(text: str, base: dict) -> dict:
+    """Premium of the previous year vs the new policy year, per line and in total (per month and per year)."""
+    old, new = base["monthly_premium_2026"], base["monthly_premium_2027"]
+    lines = []
+    for r in rows(text):
+        m = money(r[1:])
+        if len(m) >= 2 and not re.search(r"^total", r[0], re.I):
+            lines.append({"item": r[0], "per_month_before": m[-2], "per_month_new": m[-1], "change_per_month": r2(m[-1] - m[-2])})
+    diff = r2(new - old)
+    f = {**base, "premium_lines": lines, "change_per_month": diff, "change_per_year": r2(diff * 12),
+         "total_per_year_before": r2(old * 12), "total_per_year_new": r2(new * 12)}
+    word = "more" if diff >= 0 else "less"
+    verdict = (f"Your total monthly premium goes from CHF {_chf(old)} to CHF {_chf(new)}: CHF {_chf(abs(diff))} {word} per month, "
+               f"that is CHF {_chf(abs(r2(diff * 12)))} {word} per year.")
+    if lines:
+        verdict += " By insurance: " + "; ".join(f"{x['item']} {'+' if x['change_per_month'] >= 0 else '−'}CHF {_chf(abs(x['change_per_month']))}"
+                                                 for x in lines) + " per month."
+    return {"facts": f, "verdict": verdict, "verdict_keys": [f"{abs(diff):.2f}"],
+            "_table": ("Premium change", [{"item": x["item"], "before": x["per_month_before"], "new": x["per_month_new"],
+                                           "change": x["change_per_month"]} for x in lines]
+                       + [{"item": "Total per month", "before": old, "new": new, "change": diff},
+                          {"item": "Total per year", "before": r2(old * 12), "new": r2(new * 12), "change": r2(diff * 12)}], [])}
 
 
 def policy(text: str, led, q: str) -> dict:
@@ -847,6 +898,11 @@ def policy(text: str, led, q: str) -> dict:
         out = _travel_cover(text, led, q)
         out["facts"] = {**base, **out["facts"]}
         return out
+    if re.search(r"premium|prämie|praemie|\bprime|premio|(?:cost|kost|cher|costa|more|mehr|increase|erhöh|steig|aument|augment|expensive|teurer)"
+                 r".{0,40}(?:next year|nächst|anno prossimo|an prochain|insurance|versicherung|krankenkasse|assicura|assurance)", ql) \
+            and not re.search(r"gym|fitness|sport|membership|mitglied|palestra|training|kletter|climb|glasses|brille|vaccin|impf", ql) \
+            and base["monthly_premium_2026"] is not None and base["monthly_premium_2027"] is not None:
+        return _premium_change(text, base)
     cov = _cover_rows(text)
     k, v = _find(cov, r"fitness|prävention")
     if k and re.search(r"gym|fitness|sport|abo|membership|mitglied|palestra|salle|training|kletter|climb", ql):
@@ -878,7 +934,7 @@ def policy(text: str, led, q: str) -> dict:
                       else f"; {pc} % of that is CHF {_chf(share)}.")
                    + f" Whether a centre is recognised and how to claim is decided by {insurer or 'the insurer'}.") if by else \
             (f"{ins_name} pays {pc} % of recognised fitness costs, at most CHF {_chf(cp)} per calendar year; no gym payments were found in your account this year.")
-        return {"facts": f, "verdict": verdict,
+        return {"facts": f, "verdict": verdict, "verdict_keys": [x for x in (f"{pc} %" if pc else None, f"{cp:.2f}" if cp else None) if x],
                 "_table": ("Fitness contribution", [{"item": g["provider"], "amount": g["total"]} for g in by.values()]
                            + [{"item": f"{pc} % of it", "amount": share}, {"item": "Maximum per year", "amount": cp},
                               {"item": "Possible refund", "amount": refund}], gym)}
@@ -934,7 +990,10 @@ def travel(text: str, led, q: str) -> dict:
         if share < 1 and f["deposit"] and f["balance_payment"]:
             verdict += (f" If you pay the whole package first and {other} pays you back: deposit CHF {_chf(f['deposit']['amount'])} within 10 days of booking, "
                         f"the rest CHF {_chf(f['balance_payment']['amount'])} by {f['balance_payment']['due']}.")
-    return {"facts": f, "verdict": verdict,
+    keys = []
+    if verdict and acc and total:
+        keys = ["^yes" if verdict.startswith("Yes") else "^not", f"{f['your_share_package']:.2f}"]
+    return {"facts": f, "verdict": verdict, "verdict_keys": keys,
             "note": "The other person's share is not visible in your account; the not-included costs are the agency's estimate.",
             "_table": ("Trip cost and savings", [{"item": "Package total", "amount": total}, {"item": "Your share of the package", "amount": f.get("your_share_package")},
                                                  {"item": "Your share incl. estimated extras", "amount": f.get("your_share_incl_estimated_extras")},
