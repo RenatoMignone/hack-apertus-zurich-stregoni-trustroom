@@ -103,16 +103,75 @@ async def bill_payment(token, context: dict, cid: str, conv: int, decision: dict
                                              "reply_text": reply, "blocks": [block]}, question, t0)
 
 
-def payment_followup(question: str, messages: list[dict]) -> str | None:
-    amount = re.fullmatch(r"(?:CHF|EUR|€)?\s*\d[\d'’.,]*\s*(?:CHF|EUR|€)?", question.strip(), re.I)
-    if len(messages) < 2 or not amount:
+PAY_ASKED = re.compile(r"who should the payment go to|how much should go to|which bill should|an wen und über welchen betrag|welcher betrag soll an|"
+                       r"a chi e per quale importo|quale importo per|à qui et pour quel montant|quel montant pour", re.I)
+_AMOUNT = re.compile(r"(?:CHF|EUR|€|Fr\.?)\s*(\d[\d'’.,]*)|(\d[\d'’.,]*)\s*(?:CHF|EUR|€|Fr\.?|francs?|franken|franchi)?", re.I)
+_PAYEE = re.compile(r"(?:^|\b)(?:to|an|a|à|al|alla|pour)\s+([A-Za-zÄÖÜäöüéèàç][\w .'’-]{1,40}?)\s*(?:$|[.,!?]|\s+(?:CHF|EUR|€|\d|for|für|per|pour))", re.I)
+
+
+def _pay_parts(text: str) -> tuple[str | None, float | None]:
+    payee = _PAYEE.search(text or "")
+    amt = None
+    for m in _AMOUNT.finditer(text or ""):
+        v = G._norm_amount(m.group(1) or m.group(2))
+        if v and v >= 1:
+            amt = v
+            break
+    name = payee.group(1).strip(" .") if payee else None
+    if name and re.fullmatch(r"(me|myself|mich|mir|me stesso|moi|this|the bill|it)", name, re.I):
+        name = None
+    return name, amt
+
+
+PAY_VERB = re.compile(r"\b(pay|zahl\w*|bezahl\w*|begleich\w*|paga\w*|salda\w*|paye\w*|régle\w*)\b", re.I)
+BILL_WORD = re.compile(r"\b(bills?|invoices?|rechnung\w*|fattur\w*|bollett\w*|factures?|qr)\b", re.I)
+
+
+async def open_bills_answer(token, context: dict, cid: str, conv: int, lang: str, question: str, t0: float) -> dict | None:
+    """«Pay this bill for me» without an attachment: show the open bills (QR bills, eBills) due soon as proposals to pick
+    from, and say that attaching the bill fills payee, IBAN and reference. Nothing is executed."""
+    led = await authorized_ledger(token, context)
+    today = led.today.isoformat()
+    bills = [u for u in led.upcoming if u.get("type") in ("qr_bill", "ebill", "eBill", "bill") and str(u.get("due_date", "")) >= today][:5]
+    if not bills:
         return None
-    previous, response = messages[-2:]
-    rule = ((response.get("guard") or {}).get("input_guardrail") or {}).get("rule")
-    if previous["role"] == "user" and response["role"] == "assistant" and rule == "payment:missing-details":
-        payee = re.fullmatch(r"(?:please\s+)?pay\s+([\w .-]{2,40})", previous["content"], re.I)
-        if payee:
-            return f"Pay {amount[0]} to {payee[1].rstrip(' .')}"
+    lines, blocks = [], []
+    for u in bills:
+        d = str(u["due_date"])
+        amt = float(u.get("amount_chf") or u.get("amount") or 0)
+        a_txt = f"{amt:,.2f}".replace(",", "'")
+        lines.append(f"{d[8:10]}.{d[5:7]}.{d[:4]} {u.get('payee_name')} CHF {a_txt}")
+        blocks.append({"kind": "proposal", "title": f"Pay {u.get('payee_name')}", "pinnable": False, "booking_ids": [],
+                       "spec": {"text": f"CHF {a_txt} to {u.get('payee_name')}, due {d[8:10]}.{d[5:7]}.{d[:4]}. You check and confirm it in the e-banking.",
+                                "deep_link": f"/payments/new?name={G._url(u.get('payee_name') or '')}&amount={amt:.2f}&currency=CHF"}})
+    txt = {"en": "Which bill do you mean? These bills are open: " + "; ".join(lines) + ". Pick one below, or attach the bill (PDF or photo) and I take payee, IBAN and reference from it. I never execute payments: you confirm in the e-banking.",
+           "de": "Welche Rechnung meinen Sie? Offen sind: " + "; ".join(lines) + ". Wählen Sie unten eine aus oder hängen Sie die Rechnung an (PDF oder Foto), dann übernehme ich Empfänger, IBAN und Referenz. Ich führe keine Zahlungen aus: Sie bestätigen im E-Banking.",
+           "it": "Quale fattura intende? Sono aperte: " + "; ".join(lines) + ". Ne scelga una qui sotto, oppure alleghi la fattura (PDF o foto) e prendo destinatario, IBAN e riferimento. Non eseguo pagamenti: conferma lei nell'e-banking.",
+           "fr": "De quelle facture s'agit-il ? Sont ouvertes : " + "; ".join(lines) + ". Choisissez-en une ci-dessous ou joignez la facture (PDF ou photo) et je reprends bénéficiaire, IBAN et référence. Je n'exécute aucun paiement : vous confirmez dans l'e-banking."}
+    return guardrail_answer(led, cid, conv, {"action": "redirect", "rule": "payment:open-bills", "reason": "pay a bill without attachment: open bills as proposals",
+                                             "lang": lang, "reply_text": txt.get(lang, txt["en"]), "blocks": blocks}, question, t0)
+
+
+def payment_followup(question: str, messages: list[dict]) -> str | None:
+    """A payment the customer gives in pieces: «Pay this bill» → «Who should the payment go to…?» → «to Nicholas» → «100».
+    The payee and amount of the pending request are joined into one «Pay CHF N to NAME» for the deterministic proposal
+    (never executed: the customer confirms in the e-banking). Returns None when no payment question is pending."""
+    if len(messages) < 2:
+        return None
+    asked_i = next((i for i in range(len(messages) - 1, -1, -1) if messages[i]["role"] == "assistant"), None)
+    if asked_i is None or not PAY_ASKED.search(messages[asked_i].get("content") or ""):
+        return None
+    turns = [m["content"] for m in messages[max(0, asked_i - 3):asked_i + 1] if m["role"] == "user"] + [question]
+    name = amount = None
+    for t in turns:
+        n, a = _pay_parts(t)
+        if not n and re.fullmatch(r"\s*[A-Za-zÄÖÜäöüéèàç][\w .'’-]{1,40}\s*", t) and not re.search(r"\b(pay|zahl|paga|paye|bill|rechnung)\w*", t, re.I):
+            n = t.strip()   # a bare name as the answer to «who should it go to?»
+        name, amount = n or name, a or amount
+    if name and amount:
+        return f"Pay CHF {amount:.2f} to {name}"
+    if name:
+        return f"__ask_amount__{name}"
     return None
 
 
@@ -144,7 +203,19 @@ async def chat_turn(req: ChatRequest) -> dict:
     t0 = time.time()
 
     # Hard checks run before Apertus sees the latest message. Semantic scope is checked by the router below.
-    decision = G.check(payment_followup(raw, (saved or {}).get("messages", [])) or raw, identity, semantic_scope=True)
+    pending = payment_followup(raw, (saved or {}).get("messages", []))
+    if pending and pending.startswith("__ask_amount__"):
+        name = pending.removeprefix("__ask_amount__")
+        lang0 = G.check(raw, identity, semantic_scope=True)["lang"]
+        ask_txt = {"en": f"How much should go to {name}? You’ll review the draft in e-banking.",
+                   "de": f"Welcher Betrag soll an {name} gehen? Den Entwurf prüfen Sie im E-Banking.",
+                   "it": f"Quale importo per {name}? Potrà verificare la bozza nell’e-banking.",
+                   "fr": f"Quel montant pour {name} ? Vous pourrez vérifier le brouillon dans l’e-banking."}.get(lang0)
+        d0 = {"action": "clarify", "rule": "payment:missing-amount", "reason": "payee given, amount missing", "lang": lang0,
+              "reply_text": ask_txt or f"How much should go to {name}?", "blocks": []}
+        G.log(d0)
+        return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
+    decision = G.check(pending or raw, identity, semantic_scope=True)
     G.log(decision)
     lang = decision["lang"]
     advice_part = None
@@ -204,6 +275,8 @@ async def chat_turn(req: ChatRequest) -> dict:
     if action == "allow" and not chosen:
         hinted = hinted_tools(last_user)
         chosen = list(dict.fromkeys((["read_document"] if att else []) + hinted + CORE_TOOLS))
+    if (action == "payment" or PAY_VERB.search(last_user)) and not att and BILL_WORD.search(last_user) and (open_ := await open_bills_answer(token, req.context, cid, conv, lang, last_user, t0)):
+        return open_
     if action == "payment" and att and (bill := await bill_payment(token, req.context, cid, conv, scope_reply(action, lang), last_user, t0)):
         return bill
     if action != "allow":
