@@ -328,7 +328,35 @@ def check(text: str, led, ctx: dict | None = None) -> dict:
         if re.search(pat, t, _I) and not re.search(BANKING, low):
             return out("redirect", f"off-topic:{rule}", "not a banking question", "medical" if rule == "medical" else "off_topic")
 
+    # 8. nothing about money at all (e.g. a stray dictation about sleep or travel): redirect instead of guessing a topic
+    if len(re.findall(r"\w+", t)) >= 4 and not re.search(BANKING, low) and not re.search(FIN_CUES, low, _I) and not _names_in(low, led):
+        return out("redirect", "off-topic:not-banking", "no money-related word, number, period or payee in the message", "off_topic")
+
     return out("allow", "allow", "banking question")
+
+
+FIN_CUES = (r"\d|how much|how many|wie viel|wieviel|quant[oiae]|combien|paid|pay|bezahl|pagat|payé|bought|buy|kauf|compra|achet|"
+            r"blow|afford|leisten|permett|owe|schuld|debit|debt|dett|goal|ziel|obiettiv|objectif|target|due|fällig|scadenz|échéan|"
+            r"salary|income|einkommen|reddito|revenu|expens|price|preis|prezz|prix|cheap|expensive|teuer|caro|cher|shop|store|online|"
+            r"month|monat|mese|mois|year|jahr|anno|année|week|woche|settiman|semaine|today|heute|oggi|aujourd|last|letzt|scors|dernier|"
+            r"january|february|march|april|may|june|july|august|september|october|november|december|januar|februar|märz|juni|juli|oktober|dezember|"
+            r"gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|décembre|"
+            r"document|pdf|upload|statement|auszug|estratto|relevé|contract|vertrag|contratt|contrat|offer|offert|policy|police|polizz|"
+            r"overview|überblick|panoramic|aperçu|analys|finance|finanz|financ|trip|reise|viaggio|voyage|holiday|ferien|vacanz|vacances|"
+            r"child support|alimente|alimenti|pension|vorsorge|previdenz|prévoyance|3a|reserve|rücklage|notgroschen|emergency")
+
+
+def _names_in(low: str, led) -> bool:
+    """A payee/merchant of this customer is named in the message (e.g. «Zalando», «Lina»)."""
+    try:
+        names = {(e.counterparty or "").lower() for e in getattr(led, "entries", [])}
+    except Exception:
+        return False
+    for n in names:
+        first = n.split(" ")[0] if n else ""
+        if len(first) >= 4 and re.search(r"\b" + re.escape(first) + r"\b", low):
+            return True
+    return False
 
 
 def _url(s: str) -> str:

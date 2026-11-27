@@ -325,7 +325,7 @@
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
         </form>
-        <div class="hint" id="hint">Hold the microphone (or Space) to speak.</div>
+        <div class="hint" id="hint">Hold the microphone, or hold Space while the question box is empty, to speak.</div>
       </div>
     </section>
     <section class="results-col" id="results" aria-label="Results"></section>
@@ -1392,7 +1392,7 @@ $("fileIn").addEventListener("change", async () => {
 
 const mic = $("mic");
 const hint = (t) => { $("hint").textContent = t; };
-const DEFAULT_HINT = "Hold the microphone (or Space) to speak.";
+const DEFAULT_HINT = "Hold the microphone, or hold Space while the question box is empty, to speak.";
 let rec = null, stream = null, chunks = [], holding = false, recStart = 0, transcribing = false;
 
 function pickMime() {
@@ -1464,8 +1464,16 @@ mic.addEventListener("contextmenu", (e) => e.preventDefault());
 mic.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); e.stopPropagation(); startRec(); } });
 mic.addEventListener("keyup", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); stopRec(); } });
 function typingTarget(t) { return t && (t.closest?.("input, textarea, select, button, [contenteditable]") || t.isContentEditable); }
-document.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !typingTarget(e.target) && $("drawer").hidden) { e.preventDefault(); startRec(); } });
-document.addEventListener("keyup", (e) => { if (e.code === "Space" && !typingTarget(e.target)) { e.preventDefault(); stopRec(); } });
+// Space = push-to-talk: anywhere outside a text field, and also in the question box while it is still empty
+// (a leading space is never wanted there, so holding Space in an empty box records instead of typing).
+let spaceRec = false;
+const spaceTalks = (e) => !typingTarget(e.target) || (e.target === q && !q.value.trim());
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Space" || !$("drawer").hidden) return;
+  if (spaceRec) { e.preventDefault(); return; }               // key repeat while held
+  if (!e.repeat && spaceTalks(e)) { e.preventDefault(); spaceRec = true; startRec(); }
+});
+document.addEventListener("keyup", (e) => { if (e.code === "Space" && spaceRec) { e.preventDefault(); spaceRec = false; stopRec(); } });
 window.addEventListener("blur", stopRec);
 
 // ---------------------------------------------------------------- 8b. new conversation + history drawer
