@@ -96,6 +96,7 @@ def norm(s: str) -> str:
     s = s.replace("’", "'").replace(" ", " ").replace(" ", " ").replace("‑", "-").replace("**", "")
     s = re.sub(r"(?<=\d)'(?=\d{3})", "", s)
     s = re.sub(r"(?<=\d),(?=\d{3}\b)", "", s)
+    s = re.sub(r"(?<=\d),(?=\d{1,2}\b)", ".", s)          # decimal comma (de/fr/it): 305,97 / 2,4 → 305.97 / 2.4
     for i, m in enumerate(MONTHS, 1):
         names = "|".join([m, m[:3] + r"\.?", *MONTHS_ALT[i - 1]])
         s = re.sub(rf"\b(\d{{1,2}})\.? (?:{names}) (\d{{4}})", lambda x: f"{int(x[1]):02d}.{i:02d}.{x[2]}", s, flags=re.I)
