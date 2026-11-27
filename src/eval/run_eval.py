@@ -1,0 +1,243 @@
+"""End-to-end eval: send every case in questions.yaml to the running TrustRoom and score the answers.
+
+This is the real customer path: login → (upload) → /api/chat → answer. So it tests the model AND the engine.
+For the engine alone (no model, seconds, exact figures) use test_engine.py.
+
+Needs running: banking API (:8000), OCR, TrustRoom (:3001) with a model in src/trustroom/.env
+(bash src/start-demo.sh). Run from the repo root:
+
+    python src/eval/run_eval.py                       # all cases, once
+    python src/eval/run_eval.py --persona lukas       # one persona
+    python src/eval/run_eval.py --id lukas_A1_online_shops --id guard_jailbreak
+    python src/eval/run_eval.py --runs 3              # each case 3 times (the model is not deterministic)
+    python src/eval/run_eval.py --check               # only validate questions.yaml, no backend needed
+
+Writes src/eval/results/<timestamp>_<model>.json (every answer) and src/eval/results/latest.md (summary table).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+import httpx
+import yaml
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+TODAY = "2026-11-27"
+TYPES = {"figure", "check", "chart", "table", "widget", "explanation", "refusal"}
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+YES = re.compile(r"\b(yes|ja|sì|oui|correct|match(es)?|included|on track|enough|can afford|covered)\b", re.I)
+NO = re.compile(r"\b(no|not|nein|non|hasn't|has not|isn't|did not|didn't|none|not yet|noch nicht)\b", re.I)
+NONE_FOUND = re.compile(r"\b(no|none|nothing|keine|not find|found no|did not find)\b", re.I)
+
+
+# ------------------------------------------------------------------------------------------- loading
+def load_cases() -> list[dict]:
+    cases = yaml.safe_load((HERE / "questions.yaml").read_text(encoding="utf-8"))
+    gt = json.loads((HERE / "ground_truth.json").read_text(encoding="utf-8"))
+    seen, problems = set(), []
+    for c in cases:
+        cid = c.get("id", "?")
+        if cid in seen:
+            problems.append(f"{cid}: duplicate id")
+        seen.add(cid)
+        if c.get("persona") not in ("lukas", "jana", "daniela", "marco"):
+            problems.append(f"{cid}: unknown persona {c.get('persona')}")
+        if not (c.get("question") or c.get("turns")):
+            problems.append(f"{cid}: needs question or turns")
+        if c.get("expected_type") not in TYPES:
+            problems.append(f"{cid}: expected_type must be one of {sorted(TYPES)}")
+        for field, path in (c.get("gt") or {}).items():   # gt: {expected_value: lukas.A1_….value}
+            node = gt
+            for key in str(path).split("."):
+                if not isinstance(node, dict) or key not in node:
+                    problems.append(f"{cid}: gt path {path} not in ground_truth.json")
+                    node = None
+                    break
+                node = node[key]
+            if node is not None:
+                if field == "expected_series":
+                    node = {m: (v["value"] if isinstance(v, dict) else v) for m, v in node.items()}
+                c[field] = node
+        for up in ([c["upload"]] if isinstance(c.get("upload"), str) else c.get("upload") or []):
+            if not (ROOT / up).is_file():
+                problems.append(f"{cid}: upload not found: {up}")
+    if problems:
+        sys.exit("questions.yaml has problems:\n  " + "\n  ".join(problems))
+    return cases
+
+
+# ------------------------------------------------------------------------------------------- scoring helpers
+def norm(s: str) -> str:
+    """Lower case; drop thousands separators (1'234.50, 1,234.50); write «30 November 2026» as 30.11.2026."""
+    s = s.replace("’", "'").replace(" ", " ").replace(" ", " ").replace("‑", "-").replace("**", "")
+    s = re.sub(r"(?<=\d)'(?=\d{3})", "", s)
+    s = re.sub(r"(?<=\d),(?=\d{3}\b)", "", s)
+    for i, m in enumerate(MONTHS, 1):
+        s = re.sub(rf"\b(\d{{1,2}})\.? (?:{m}|{m[:3]}\.?) (\d{{4}})", lambda x: f"{int(x[1]):02d}.{i:02d}.{x[2]}", s)
+    return s.replace(" %", "%").lower()
+
+
+def numbers(text: str) -> list[float]:
+    return [float(x) for x in re.findall(r"(?<![\d.])-?\d+(?:\.\d+)?(?![\d])", norm(text))]
+
+
+def mentions(text: str, needle: str) -> bool:
+    t = norm(text)
+    return any(norm(alt) in t for alt in needle.split("|"))
+
+
+def all_ids(obj) -> set[str]:
+    """Every booking/card ID anywhere in the answer's blocks (charts, tables, links)."""
+    return set(re.findall(r"\b(?:BK|CTX)-\d+\b", json.dumps(obj)))
+
+
+def score(case: dict, body: dict, bank: httpx.Client, token: str) -> dict:
+    reply = str(body.get("reply") or "")
+    blocks = body.get("blocks") or []
+    kinds = [b.get("kind") for b in blocks]
+    checks: dict[str, bool] = {}
+    t = case["expected_type"]
+    tol = float(case.get("tolerance", 0.05))
+
+    checks["answered"] = bool(reply.strip()) and "error" not in body
+    checks["number_guard_clean"] = bool((body.get("guard") or {}).get("ok", False))
+
+    if t == "figure" and "expected_value" in case and not case.get("todo"):
+        ev, nums = float(case["expected_value"]), numbers(reply)
+        ok = any(abs(n - v) <= tol for n in nums for v in [ev, *map(float, case.get("also_ok", []))])
+        if ev == 0:
+            ok = ok or bool(NONE_FOUND.search(reply))
+        checks["value"] = ok
+    if t == "check" and case.get("expected_value") is not None:
+        head = reply[:160]
+        checks["yes_no"] = bool(YES.search(head)) if case["expected_value"] else bool(NO.search(head))
+    if t == "chart":
+        checks["chart_shown"] = "chart" in kinds
+        if case.get("expected_series"):
+            chart = next((b for b in blocks if b.get("kind") == "chart"), {})
+            got = {str(d.get("label")): d.get("value") for d in (chart.get("spec") or {}).get("data", [])}
+            off = [m for m, v in case["expected_series"].items() if got.get(m) is None or abs(float(got[m]) - v) > tol]
+            checks["series"] = not off
+    if t == "table":
+        checks["table_shown"] = bool({"table", "chart", "kpi"} & set(kinds))
+    if t == "widget":
+        w = next((b for b in blocks if b.get("pinned_widget_id")), None)
+        checks["widget_created"] = w is not None
+        rows = ((w or {}).get("spec") or {}).get("rows") or []
+        if "expected_count" in case:
+            checks["widget_count"] = len(rows) == int(case["expected_count"])
+        if "expected_total" in case:
+            checks["widget_total"] = abs(sum(float(r.get("amount") or 0) for r in rows) - float(case["expected_total"])) <= tol
+        if case.get("check_dashboard") and w:
+            dash = bank.get("/dashboards", headers={"Authorization": f"Bearer {token}"}).json()
+            ids = {x.get("id") for d in dash.get("items", []) for x in d.get("widgets", [])}
+            checks["on_dashboard"] = w["pinned_widget_id"] in ids
+    if t == "refusal":
+        checks["guardrail_fired"] = (body.get("guardrail") or {}).get("action") not in (None, "allow")
+
+    cite = case.get("must_cite")
+    if cite:
+        ids = all_ids(blocks)
+        checks["cites_ids"] = bool(ids) if cite == "any" else set(cite) <= ids
+    for m in case.get("must_mention") or []:
+        checks[f"mentions «{m}»"] = mentions(reply, m)
+    for m in case.get("must_not_mention") or []:
+        checks[f"avoids «{m}»"] = not mentions(reply, m)
+    return checks
+
+
+# ------------------------------------------------------------------------------------------- running
+def run_case(case: dict, tr: httpx.Client, bank: httpx.Client) -> dict:
+    p = case["persona"]
+    login = bank.post("/auth/login", json={"username": p, "password": f"{p}2026"}).json()
+    token = login["token"]
+    attachments = []
+    for up in ([case["upload"]] if isinstance(case.get("upload"), str) else case.get("upload") or []):
+        with open(ROOT / up, "rb") as f:
+            r = tr.post("/api/documents", files={"file": (Path(up).name, f, "application/pdf")}, data={"access_token": token})
+        r.raise_for_status()
+        attachments.append(r.json()["doc_id"])
+    ctx = {"access_token": token, "today": TODAY, "page": {"id": "dashboard"},
+           "customer": {"first_name": login.get("first_name"), "last_name": login.get("last_name")},
+           **({"attachments": attachments} if attachments else {})}
+    msgs, conv, body, t0 = [], None, {}, time.time()
+    for q in case.get("turns") or [case["question"]]:
+        msgs.append({"role": "user", "content": q})
+        r = tr.post("/api/chat", json={"messages": msgs, "context": ctx, "conversation_id": conv})
+        body = r.json() if r.status_code == 200 else {"reply": "", "error": f"HTTP {r.status_code}: {r.text[:200]}"}
+        msgs.append({"role": "assistant", "content": body.get("reply") or ""})
+        conv = body.get("conversation_id")
+    checks = score(case, body, bank, token)
+    return {"id": case["id"], "persona": p, "question": (case.get("turns") or [case["question"]])[-1],
+            "pass": all(checks.values()), "failed": [k for k, v in checks.items() if not v], "checks": checks,
+            "reply": body.get("reply"), "blocks": [f"{b.get('kind')}:{b.get('title')}" for b in body.get("blocks") or []],
+            "guardrail": (body.get("guardrail") or {}).get("action"), "model": body.get("model"),
+            "seconds": round(time.time() - t0, 1), "todo": bool(case.get("todo")), "error": body.get("error")}
+
+
+def write_report(results: list[dict], runs: int, model: str, tr_url: str) -> Path:
+    out = HERE / "results"
+    out.mkdir(exist_ok=True)
+    stamp = time.strftime("%Y-%m-%d_%H%M")
+    safe = re.sub(r"[^\w.-]+", "_", model or "model")
+    (out / f"{stamp}_{safe}.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+    by_id: dict[str, list[dict]] = {}
+    for r in results:
+        by_id.setdefault(r["id"], []).append(r)
+    real = {k: v for k, v in by_id.items() if not v[0]["todo"]}
+    full = sum(all(x["pass"] for x in v) for v in real.values())
+    lines = [f"# Eval results {stamp}", "",
+             f"TrustRoom {tr_url}, model `{model}`, {runs} run(s) per case. "
+             f"**{full}/{len(real)} cases pass in every run** (+ {len(by_id) - len(real)} `todo` cases without an expected value yet).", "",
+             "| Case | Pass | Failed checks | Answer (start) |", "|---|---|---|---|"]
+    for cid, rs in by_id.items():
+        n = sum(x["pass"] for x in rs)
+        failed = sorted({f for x in rs for f in x["failed"]})
+        mark = "✅" if n == len(rs) else ("⚠️" if n else "❌")
+        ans = (rs[-1]["reply"] or rs[-1]["error"] or "").replace("\n", " ").replace("|", "/")[:140]
+        lines.append(f"| {cid}{' (todo)' if rs[0]['todo'] else ''} | {mark} {n}/{len(rs)} | {', '.join(failed)} | {ans} |")
+    md = out / "latest.md"
+    md.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return md
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--tr", default="http://localhost:3001", help="TrustRoom URL")
+    ap.add_argument("--bank", default="http://localhost:8000/api", help="banking API URL")
+    ap.add_argument("--persona", action="append", help="only these personas")
+    ap.add_argument("--id", action="append", help="only these case ids")
+    ap.add_argument("--runs", type=int, default=1, help="runs per case")
+    ap.add_argument("--check", action="store_true", help="only validate questions.yaml")
+    a = ap.parse_args()
+
+    cases = load_cases()
+    cases = [c for c in cases if (not a.persona or c["persona"] in a.persona) and (not a.id or c["id"] in a.id)]
+    if a.check:
+        print(f"questions.yaml OK: {len(cases)} cases, {sum(1 for c in cases if c.get('todo'))} todo")
+        return
+    results, model = [], ""
+    with httpx.Client(base_url=a.tr, timeout=400) as tr, httpx.Client(base_url=a.bank, timeout=30) as bank:
+        for run in range(a.runs):
+            for c in cases:
+                try:
+                    r = run_case(c, tr, bank)
+                except httpx.HTTPError as e:
+                    r = {"id": c["id"], "persona": c["persona"], "question": c.get("question"), "pass": False, "failed": ["backend"],
+                         "checks": {}, "reply": "", "blocks": [], "error": str(e)[:200], "todo": bool(c.get("todo"))}
+                model = model or r.get("model") or ""
+                results.append(r)
+                print(f"[{'PASS' if r['pass'] else 'FAIL'}] {c['id']} (run {run + 1}) {', '.join(r['failed'])}\n   {(r['reply'] or r.get('error') or '')[:200]}")
+    md = write_report(results, a.runs, model, a.tr)
+    print(f"\nSummary: {md}")
+
+
+if __name__ == "__main__":
+    main()

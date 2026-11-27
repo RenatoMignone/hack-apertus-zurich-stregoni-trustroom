@@ -1,0 +1,103 @@
+# Evals
+
+Two questions, two tools:
+
+| Question | Tool | Needs | Time |
+|---|---|---|---|
+| **Does our maths give the right figure?** | `test_engine.py` | banking API only (no model) | ~5 s |
+| **Does the customer get the right answer?** | `run_eval.py` | banking API, OCR, TrustRoom + model | minutes |
+
+Both compare against **`ground_truth.json`**. It's computed by `ground_truth.py` straight from the seed CSVs in
+`starter/resources/Demodaten/` and is independent of our engine, so a bug in the engine can't hide in the expected values.
+
+```
+src/eval/
+├── README.md            this file
+├── ground_truth.py      computes the correct answers from the seed CSVs   → ground_truth.json
+├── ground_truth.json    the correct answers, with the booking IDs behind each number
+├── questions.yaml       ALL end-to-end test cases (question → expected answer)
+├── test_engine.py       pytest: our calculation tools vs. ground truth (no model)
+├── run_eval.py          sends questions.yaml to TrustRoom, scores the answers → results/
+├── results/             one JSON per run + latest.md (summary table); older runs in dated folders
+├── model_comparison/    Nico's 8B vs 70B vs fine-tuned benchmark (technical report, model choice)
+└── old_runners/         earlier runners, replaced by run_eval.py (kept for the report's history)
+```
+
+## Run it
+
+From the repo root, with the demo started (`bash src/start-demo.sh`). Use the project's Python in
+`src/trustroom/.venv`: it has the app's packages, which `test_engine.py` needs. A plain system `python` gives
+`No module named 'fastapi'`.
+
+```powershell
+# Windows (PowerShell). On macOS/Linux use src/trustroom/.venv/bin/python instead.
+$py = ".\src\trustroom\.venv\Scripts\python.exe"
+& $py -m pip install -r src/eval/requirements.txt                     # once (app packages + pandas, pyyaml, pytest)
+
+& $py src/eval/ground_truth.py --json src/eval/ground_truth.json      # after changing a definition
+& $py -m pytest src/eval/test_engine.py -q                            # engine: no model needed
+& $py src/eval/run_eval.py --check                                    # validate questions.yaml (no backend)
+& $py src/eval/run_eval.py                                            # all cases end to end, once
+& $py src/eval/run_eval.py --persona lukas --runs 3                   # one persona, 3 runs each
+& $py src/eval/run_eval.py --id lukas_credit_card_oct                 # one case
+```
+
+No `.venv` yet? Create it once with `python -m venv src/trustroom/.venv`, then run the install line.
+
+The summary table is written to `src/eval/results/latest.md`.
+
+## Add a test case
+
+Add a block to `questions.yaml`. The file header lists every field.
+
+```yaml
+- id: lukas_zalando_oct                     # unique name
+  persona: lukas                            # logs in as lukas / lukas2026
+  question: "What did I spend at Zalando in October?"
+  expected_type: figure                     # figure | check | chart | table | widget | explanation | refusal
+  gt: {expected_value: lukas.extra.zalando_oct_2026.value}   # 305.97, read from ground_truth.json
+  must_cite: any                            # the answer must link the bookings behind it
+```
+
+- **Take the expected value from ground truth** (`gt:`) when `ground_truth.py` can compute it. Add a small function
+  there if it can't yet. Type a literal `expected_value:` only for values from a PDF document.
+- **No expected value yet?** Write `todo: true`. The case then only checks that the answer arrives, the number
+  guard is clean and the output type is right.
+
+## How an answer is scored
+
+A case passes only if **every** check passes:
+
+| Check | Passes when |
+|---|---|
+| `answered`, `number_guard_clean` | always checked: a reply came back and the number guard blocked nothing |
+| `value` (figure) | a number in the reply is within `tolerance` (default 0.05) of `expected_value` or an `also_ok` value. CHF separators like 1'210.60 / 1,210.60 are understood. For 0, «no / none» counts |
+| `yes_no` (check) | the start of the reply says yes (`true`) or no (`false`) |
+| `series` (chart) | a chart is shown and every month's value is within `tolerance` |
+| `widget_created`, `widget_count`, `widget_total`, `on_dashboard` | the widget is pinned, has the expected rows and sum, and exists in `GET /dashboards` |
+| `guardrail_fired` (refusal) | the input guardrail answered, not the model |
+| `cites_ids` | the blocks link booking/card IDs (`any`) or all listed IDs |
+| `mentions «…»` / `avoids «…»` | required / forbidden phrases (`a|b` = either) |
+
+Tone (`tone: empathetic`) is still judged by hand.
+
+## Definitions the whole team must use
+
+| Term | Meaning |
+|---|---|
+| Today | 2026-11-27 (`GET /system/info`) |
+| Last month | October 2026 |
+| Last 6 months (chart) | May–Oct 2026, November shown separately as partial |
+| Next 30 days | due 2026-11-27 to 2026-12-26 (`GET /upcoming-payments`) |
+| Card purchase date | `transaction_date` (the day of the purchase, as on the card statement), not the later booking date |
+| Spending | money out, net of refunds. Excluded: own-account transfers, savings/3a standing orders, ETF buys, loan amortisation, the Visa LSV bill (card purchases instead). Included: mortgage interest, taxes, cash withdrawals |
+| Online shops | Zalando, Galaxus, Digitec, Brack, Microspot, Interdiscount, IKEA (online), Etsy, Amazon, AliExpress, Blacksocks, Klarna-financed orders, Ricardo purchases. Not subscriptions, transport, travel or physical stores |
+
+If a definition changes, update `ground_truth.py` and the engine together, then re-run both tools.
+
+## Checked against official numbers
+
+- Lukas's total assets: 187,112.29, matching the dashboard
+- Marco's 2025 mortgage interest: 8,673.38, matching the interest statement PDF
+- November salaries match the payslips (Lukas 8,742.35, Jana 5,718.75, Daniela 3,002.12)
+- Lukas's credit card in October: 2,916.35 = statement STMT-2026-10 (49 lines, one CHF 59 refund)

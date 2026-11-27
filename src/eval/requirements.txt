@@ -1,0 +1,6 @@
+# Eval tools. test_engine.py imports the TrustRoom app code, so the app's packages are needed too.
+-r ../trustroom/requirements.txt
+pandas
+pyyaml
+pytest
+httpx

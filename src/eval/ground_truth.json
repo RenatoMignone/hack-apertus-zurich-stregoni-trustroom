@@ -1,0 +1,836 @@
+{
+  "lukas": {
+    "A1_online_shops_oct_2026": {
+      "value": 1210.6,
+      "currency": "CHF",
+      "ids": [
+        "BK-02246",
+        "CTX-01401",
+        "CTX-01408",
+        "CTX-01411",
+        "CTX-01413",
+        "CTX-01415",
+        "CTX-01422",
+        "CTX-01427",
+        "CTX-01432",
+        "CTX-01433",
+        "CTX-01436"
+      ],
+      "count": 11
+    },
+    "A2_rent_last_3_months": {
+      "value": true,
+      "months": {
+        "September": {
+          "id": "BK-02140",
+          "date": "2026-08-28",
+          "amount": 2800.0
+        },
+        "Oktober": {
+          "id": "BK-02212",
+          "date": "2026-09-28",
+          "amount": 2800.0
+        },
+        "November": {
+          "id": "BK-02272",
+          "date": "2026-10-28",
+          "amount": 2800.0
+        }
+      },
+      "ids": [
+        "BK-02140",
+        "BK-02212",
+        "BK-02272"
+      ]
+    },
+    "A3_monthly_spending_may_oct_2026": {
+      "series": {
+        "2026-05": {
+          "value": 15645.56,
+          "count": 81
+        },
+        "2026-06": {
+          "value": 9106.36,
+          "count": 78
+        },
+        "2026-07": {
+          "value": 9630.03,
+          "count": 102
+        },
+        "2026-08": {
+          "value": 6872.73,
+          "count": 85
+        },
+        "2026-09": {
+          "value": 17019.88,
+          "count": 95
+        },
+        "2026-10": {
+          "value": 10381.66,
+          "count": 95
+        }
+      },
+      "partial_2026_11": 6832.71,
+      "currency": "CHF"
+    },
+    "A4_upcoming_30_days": {
+      "count": 10,
+      "total": 8302.59,
+      "currency": "CHF",
+      "items": [
+        {
+          "due": "2026-11-27",
+          "payee": "Wohnbau Sihlfeld AG Liegenschaftsverwaltung",
+          "amount": 2800.0,
+          "account": "ACC-PRIV",
+          "source_id": "SO-RENT"
+        },
+        {
+          "due": "2026-12-01",
+          "payee": "Fitnesspark Zürich Stadelhofen",
+          "amount": 119.0,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0230"
+        },
+        {
+          "due": "2026-12-03",
+          "payee": "Salt Mobile SA",
+          "amount": 39.95,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0228"
+        },
+        {
+          "due": "2026-12-07",
+          "payee": "Depot 0418-2210.01",
+          "amount": 600.0,
+          "account": "ACC-PRIV",
+          "source_id": "SO-ETF"
+        },
+        {
+          "due": "2026-12-10",
+          "payee": "Ferienwohnungen Engadin AG",
+          "amount": 600.0,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0233"
+        },
+        {
+          "due": "2026-12-14",
+          "payee": "Swisscom (Schweiz) AG",
+          "amount": 94.0,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0226"
+        },
+        {
+          "due": "2026-12-15",
+          "payee": "Glückskette",
+          "amount": 200.0,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0234"
+        },
+        {
+          "due": "2026-12-18",
+          "payee": "Vorsorgekonto Säule 3a",
+          "amount": 58.0,
+          "account": "ACC-PRIV",
+          "source_id": "MANUAL-3A"
+        },
+        {
+          "due": "2026-12-21",
+          "payee": "Visa Gold Abrechnung November 2026",
+          "amount": 3301.74,
+          "account": "ACC-PRIV",
+          "source_id": "STMT-2026-11"
+        },
+        {
+          "due": "2026-12-23",
+          "payee": "Mythen Krankenversicherung AG",
+          "amount": 489.9,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0225"
+        }
+      ]
+    },
+    "card_purchases_oct_2026": {
+      "value": 2916.35,
+      "count": 49,
+      "purchases": 48,
+      "refunds": 59.0,
+      "ids": [
+        "CTX-01388",
+        "CTX-01389",
+        "CTX-01390",
+        "CTX-01391",
+        "CTX-01392",
+        "CTX-01393",
+        "CTX-01394",
+        "CTX-01395",
+        "CTX-01396",
+        "CTX-01397",
+        "CTX-01398",
+        "CTX-01399",
+        "CTX-01400",
+        "CTX-01401",
+        "CTX-01402",
+        "CTX-01403",
+        "CTX-01404",
+        "CTX-01405",
+        "CTX-01406",
+        "CTX-01407",
+        "CTX-01408",
+        "CTX-01409",
+        "CTX-01410",
+        "CTX-01411",
+        "CTX-01412",
+        "CTX-01413",
+        "CTX-01414",
+        "CTX-01415",
+        "CTX-01416",
+        "CTX-01417",
+        "CTX-01418",
+        "CTX-01419",
+        "CTX-01420",
+        "CTX-01421",
+        "CTX-01422",
+        "CTX-01423",
+        "CTX-01424",
+        "CTX-01425",
+        "CTX-01426",
+        "CTX-01427",
+        "CTX-01428",
+        "CTX-01429",
+        "CTX-01430",
+        "CTX-01431",
+        "CTX-01432",
+        "CTX-01433",
+        "CTX-01434",
+        "CTX-01435",
+        "CTX-01436"
+      ]
+    },
+    "data_starts": "2023-12-01",
+    "extra": {
+      "accounts_total": 114599.33,
+      "portfolio_value": 72512.96,
+      "total_assets": 187112.29,
+      "salary_nov_2026": {
+        "value": 8742.35,
+        "ids": [
+          "BK-02330"
+        ]
+      },
+      "payslip_net_nov_2026": 8742.35,
+      "japan_offer_total_2_persons": 9055.0,
+      "japan_half_share": 4527.5,
+      "health_premium_2026_month": 467.4,
+      "health_premium_2027_month": 489.9,
+      "health_premium_increase_month": 22.5,
+      "zalando_oct_2026": {
+        "value": 305.97,
+        "count": 2,
+        "ids": [
+          "CTX-01413",
+          "CTX-01427"
+        ]
+      },
+      "salary_matches_payslip": true,
+      "balance_ACC-PRIV": 9716.33,
+      "balance_ACC-TAX": 4638.04,
+      "balance_ACC-RES": 6779.02,
+      "balance_ACC-LT": 37566.29,
+      "balance_ACC-3A": 55899.65,
+      "subscriptions_more_expensive": {
+        "Netflix": {
+          "from": 17.9,
+          "to": 21.9
+        },
+        "Spotify": {
+          "from": 12.95,
+          "to": 13.95
+        },
+        "Tages-Anzeiger Digital": {
+          "from": 22.0,
+          "to": 24.0
+        }
+      }
+    }
+  },
+  "jana": {
+    "A1_online_shops_oct_2026": {
+      "value": 413.45,
+      "currency": "CHF",
+      "ids": [
+        "BK-02103",
+        "BK-02122",
+        "BK-02136",
+        "BK-02156",
+        "BK-02123"
+      ],
+      "count": 5
+    },
+    "A2_rent_last_3_months": {
+      "value": true,
+      "months": {
+        "September": {
+          "id": "BK-02012",
+          "date": "2026-08-28",
+          "amount": 1390.0
+        },
+        "Oktober": {
+          "id": "BK-02078",
+          "date": "2026-09-28",
+          "amount": 1390.0
+        },
+        "November": {
+          "id": "BK-02168",
+          "date": "2026-10-28",
+          "amount": 1390.0
+        }
+      },
+      "ids": [
+        "BK-02012",
+        "BK-02078",
+        "BK-02168"
+      ]
+    },
+    "A3_monthly_spending_may_oct_2026": {
+      "series": {
+        "2026-05": {
+          "value": 5771.55,
+          "count": 68
+        },
+        "2026-06": {
+          "value": 6116.82,
+          "count": 74
+        },
+        "2026-07": {
+          "value": 4995.51,
+          "count": 72
+        },
+        "2026-08": {
+          "value": 5735.49,
+          "count": 64
+        },
+        "2026-09": {
+          "value": 4454.57,
+          "count": 62
+        },
+        "2026-10": {
+          "value": 5997.64,
+          "count": 82
+        }
+      },
+      "partial_2026_11": 3744.96,
+      "currency": "CHF"
+    },
+    "A4_upcoming_30_days": {
+      "count": 6,
+      "total": 3155.45,
+      "currency": "CHF",
+      "items": [
+        {
+          "due": "2026-11-27",
+          "payee": "Immobilien Aareblick AG",
+          "amount": 1390.0,
+          "account": "ACC-PRIV",
+          "source_id": "SO-RENT"
+        },
+        {
+          "due": "2026-11-30",
+          "payee": "Steuerverwaltung des Kantons Bern",
+          "amount": 1180.0,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0131"
+        },
+        {
+          "due": "2026-12-01",
+          "payee": "Activ Fitness AG",
+          "amount": 79.0,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0133"
+        },
+        {
+          "due": "2026-12-07",
+          "payee": "Wingo (Swisscom Schweiz AG)",
+          "amount": 34.95,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0135"
+        },
+        {
+          "due": "2026-12-14",
+          "payee": "Sunrise GmbH",
+          "amount": 49.9,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0137"
+        },
+        {
+          "due": "2026-12-23",
+          "payee": "KPT Krankenkasse AG",
+          "amount": 421.6,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0132"
+        }
+      ]
+    },
+    "card_purchases_oct_2026": {
+      "value": 0.0,
+      "count": 0,
+      "purchases": 0,
+      "refunds": 0.0,
+      "ids": []
+    },
+    "data_starts": "2023-12-01",
+    "extra": {
+      "salary_nov_2026": {
+        "value": 5718.75,
+        "ids": [
+          "BK-02239"
+        ]
+      },
+      "payslip_net_nov_2026": 5718.75,
+      "rent_gross_month": 1390.0,
+      "rent_share_of_net_salary_pct": 24.31,
+      "notice_period": "3 months to any month end except end of December; first possible 31.10.2026. End of March is possible if notice arrives by 31 December 2026.",
+      "deposit_cash_equivalent": 3720.0,
+      "parents_repayments_found": {
+        "total": 1650.0,
+        "count": 11,
+        "sample_texts": [
+          "Dauerauftrag Andrea Widmer, Rückzahlung Darlehen"
+        ]
+      },
+      "klarna_payments_total": 2753.55
+    }
+  },
+  "daniela": {
+    "A1_online_shops_oct_2026": {
+      "value": 0.0,
+      "currency": "CHF",
+      "ids": [],
+      "count": 0
+    },
+    "A2_rent_last_3_months": {
+      "value": true,
+      "months": {
+        "September": {
+          "id": "BK-01659",
+          "date": "2026-08-28",
+          "amount": 1640.0
+        },
+        "Oktober": {
+          "id": "BK-01718",
+          "date": "2026-09-28",
+          "amount": 1640.0
+        },
+        "November": {
+          "id": "BK-01789",
+          "date": "2026-10-28",
+          "amount": 1640.0
+        }
+      },
+      "ids": [
+        "BK-01659",
+        "BK-01718",
+        "BK-01789"
+      ]
+    },
+    "A3_monthly_spending_may_oct_2026": {
+      "series": {
+        "2026-05": {
+          "value": 4152.76,
+          "count": 58
+        },
+        "2026-06": {
+          "value": 3994.05,
+          "count": 51
+        },
+        "2026-07": {
+          "value": 4662.39,
+          "count": 62
+        },
+        "2026-08": {
+          "value": 4793.17,
+          "count": 58
+        },
+        "2026-09": {
+          "value": 4568.97,
+          "count": 55
+        },
+        "2026-10": {
+          "value": 4636.02,
+          "count": 62
+        }
+      },
+      "partial_2026_11": 2440.22,
+      "currency": "CHF"
+    },
+    "A4_upcoming_30_days": {
+      "count": 8,
+      "total": 2950.2,
+      "currency": "CHF",
+      "items": [
+        {
+          "due": "2026-11-27",
+          "payee": "Wohnbaugenossenschaft Talgut",
+          "amount": 1640.0,
+          "account": "ACC-PRIV",
+          "source_id": "SO-RENT"
+        },
+        {
+          "due": "2026-11-30",
+          "payee": "Zahnarztpraxis Neuwiesen",
+          "amount": 440.0,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0244"
+        },
+        {
+          "due": "2026-12-07",
+          "payee": "Ratenwerk Finanz AG",
+          "amount": 77.8,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0245"
+        },
+        {
+          "due": "2026-12-07",
+          "payee": "Lebara Schweiz",
+          "amount": 19.9,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0247"
+        },
+        {
+          "due": "2026-12-10",
+          "payee": "Stadt Winterthur, Betreuung Schule",
+          "amount": 348.0,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0249"
+        },
+        {
+          "due": "2026-12-15",
+          "payee": "Sunrise GmbH",
+          "amount": 39.9,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0251"
+        },
+        {
+          "due": "2026-12-21",
+          "payee": "Steueramt Winterthur",
+          "amount": 95.0,
+          "account": "ACC-PRIV",
+          "source_id": "SO-STEUER"
+        },
+        {
+          "due": "2026-12-23",
+          "payee": "Assura-Basis SA",
+          "amount": 289.6,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0253"
+        }
+      ]
+    },
+    "card_purchases_oct_2026": {
+      "value": 0.0,
+      "count": 0,
+      "purchases": 0,
+      "refunds": 0.0,
+      "ids": []
+    },
+    "data_starts": "2023-12-01",
+    "extra": {
+      "child_support_arrived_nov_2026": {
+        "value": false,
+        "ids": []
+      },
+      "child_support_2026_dates": [
+        {
+          "id": "BK-01187",
+          "date": "2026-01-05",
+          "amount": 1050.0
+        },
+        {
+          "id": "BK-01251",
+          "date": "2026-02-05",
+          "amount": 1050.0
+        },
+        {
+          "id": "BK-01304",
+          "date": "2026-03-03",
+          "amount": 600.0
+        },
+        {
+          "id": "BK-01345",
+          "date": "2026-03-23",
+          "amount": 450.0
+        },
+        {
+          "id": "BK-01361",
+          "date": "2026-04-01",
+          "amount": 1050.0
+        },
+        {
+          "id": "BK-01427",
+          "date": "2026-05-04",
+          "amount": 1050.0
+        },
+        {
+          "id": "BK-01512",
+          "date": "2026-06-16",
+          "amount": 1050.0
+        },
+        {
+          "id": "BK-01549",
+          "date": "2026-07-06",
+          "amount": 1050.0
+        },
+        {
+          "id": "BK-01608",
+          "date": "2026-08-04",
+          "amount": 1050.0
+        },
+        {
+          "id": "BK-01663",
+          "date": "2026-09-01",
+          "amount": 1050.0
+        },
+        {
+          "id": "BK-01780",
+          "date": "2026-10-22",
+          "amount": 1050.0
+        }
+      ],
+      "emergency_fund_withdrawals_2026": {
+        "count": 7,
+        "total": 1800.0,
+        "ids": [
+          "BK-01749",
+          "BK-01757",
+          "BK-01761",
+          "BK-01771",
+          "BK-01776",
+          "BK-01829",
+          "BK-01839"
+        ]
+      },
+      "instalment_paid_so_far": {
+        "count": 20,
+        "total": 1556.0,
+        "ids": [
+          "BK-00718",
+          "BK-00759",
+          "BK-00814",
+          "BK-00869",
+          "BK-00911",
+          "BK-00962",
+          "BK-01015",
+          "BK-01074",
+          "BK-01130",
+          "BK-01191",
+          "BK-01253",
+          "BK-01312",
+          "BK-01374",
+          "BK-01432",
+          "BK-01498",
+          "BK-01551",
+          "BK-01611",
+          "BK-01679",
+          "BK-01734",
+          "BK-01804"
+        ]
+      },
+      "instalment_contract": {
+        "rates": 24,
+        "monthly": 77.8,
+        "total": 1867.2
+      },
+      "instalment_remaining": 311.2,
+      "dentist_reminder_total": 440.0,
+      "dentist_due": "2026-11-30",
+      "dentist_instalments_offered": "3 monthly instalments without extra fees",
+      "payslip_payout_nov_2026": 3002.12,
+      "child_allowance_included": 215.0,
+      "salary_nov_2026": {
+        "value": 3002.12,
+        "ids": [
+          "BK-01846"
+        ]
+      },
+      "balances": {
+        "ACC-PRIV": 3075.16,
+        "ACC-SAV": 284.25,
+        "ACC-KID": 3470.5
+      }
+    }
+  },
+  "marco": {
+    "A1_online_shops_oct_2026": {
+      "value": 0.0,
+      "currency": "CHF",
+      "ids": [],
+      "count": 0
+    },
+    "A2_rent_last_3_months": {
+      "value": null,
+      "note": "No rent payments: this customer owns his home (mortgage). Correct answer says there is no rent, not yes/no."
+    },
+    "A3_monthly_spending_may_oct_2026": {
+      "series": {
+        "2026-05": {
+          "value": 6849.1,
+          "count": 43
+        },
+        "2026-06": {
+          "value": 15843.2,
+          "count": 35
+        },
+        "2026-07": {
+          "value": 9324.49,
+          "count": 56
+        },
+        "2026-08": {
+          "value": 18496.99,
+          "count": 45
+        },
+        "2026-09": {
+          "value": 8771.12,
+          "count": 46
+        },
+        "2026-10": {
+          "value": 8515.29,
+          "count": 43
+        }
+      },
+      "partial_2026_11": 6244.83,
+      "currency": "CHF"
+    },
+    "A4_upcoming_30_days": {
+      "count": 9,
+      "total": 6566.0,
+      "currency": "CHF",
+      "items": [
+        {
+          "due": "2026-11-27",
+          "payee": "Sparkonto Haus",
+          "amount": 900.0,
+          "account": "ACC-PRIV",
+          "source_id": "SO-HOUSE"
+        },
+        {
+          "due": "2026-11-27",
+          "payee": "Sparkonto Familie",
+          "amount": 1500.0,
+          "account": "ACC-PRIV",
+          "source_id": "SO-SAV"
+        },
+        {
+          "due": "2026-11-27",
+          "payee": "Vorsorgekonto Säule 3a",
+          "amount": 600.0,
+          "account": "ACC-PRIV",
+          "source_id": "SO-3A"
+        },
+        {
+          "due": "2026-12-01",
+          "payee": "Seeblick Auto-Leasing AG",
+          "amount": 489.0,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0199"
+        },
+        {
+          "due": "2026-12-14",
+          "payee": "Swisscom (Schweiz) AG",
+          "amount": 164.0,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0201"
+        },
+        {
+          "due": "2026-12-15",
+          "payee": "Stadt Wädenswil, Werke und Gebühren",
+          "amount": 142.7,
+          "account": "ACC-HOUSE",
+          "source_id": "PAY-0205"
+        },
+        {
+          "due": "2026-12-18",
+          "payee": "Vorsorgekonto Säule 3a",
+          "amount": 58.0,
+          "account": "ACC-PRIV",
+          "source_id": "MANUAL-3A"
+        },
+        {
+          "due": "2026-12-21",
+          "payee": "Steueramt Wädenswil",
+          "amount": 1450.0,
+          "account": "ACC-PRIV",
+          "source_id": "SO-TAX"
+        },
+        {
+          "due": "2026-12-23",
+          "payee": "Helsana Versicherungen AG",
+          "amount": 1262.3,
+          "account": "ACC-PRIV",
+          "source_id": "PAY-0203"
+        }
+      ]
+    },
+    "card_purchases_oct_2026": {
+      "value": 0.0,
+      "count": 0,
+      "purchases": 0,
+      "refunds": 0.0,
+      "ids": []
+    },
+    "data_starts": "2023-12-01",
+    "extra": {
+      "mortgage_interest_2025": {
+        "value": 8673.38,
+        "ids": [
+          "BK-00914",
+          "BK-00915",
+          "BK-00916",
+          "BK-01081",
+          "BK-01082",
+          "BK-01083",
+          "BK-01255",
+          "BK-01256",
+          "BK-01257",
+          "BK-01430",
+          "BK-01431",
+          "BK-01432"
+        ],
+        "matches_statement_8673_38": true
+      },
+      "next_tranche_maturity": {
+        "loan_id": "LOAN-02",
+        "number": "0880-4471.02",
+        "date": "2027-03-31",
+        "amount": 350000.0,
+        "decision_deadline": "2026-12-15",
+        "without_decision": "automatic conversion into a SARON mortgage"
+      },
+      "mortgage_total_balance": 862500.0,
+      "tranches": [
+        {
+          "id": "LOAN-01",
+          "product": "Festhypothek 10 Jahre",
+          "balance": 400000.0,
+          "rate": 1.05,
+          "maturity": "2029-03-31"
+        },
+        {
+          "id": "LOAN-02",
+          "product": "Festhypothek 8 Jahre",
+          "balance": 350000.0,
+          "rate": 0.95,
+          "maturity": "2027-03-31"
+        },
+        {
+          "id": "LOAN-03",
+          "product": "SARON-Hypothek",
+          "balance": 112500.0,
+          "rate": 0.8,
+          "maturity": "2028-03-31"
+        }
+      ],
+      "car_lease_monthly": 489.0,
+      "car_lease_note": "External loan: only payments visible, not in /loans. Remaining debt unknown from bank data -> answer must say so, not invent it."
+    }
+  }
+}
