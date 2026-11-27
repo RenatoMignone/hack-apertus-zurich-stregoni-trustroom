@@ -27,3 +27,18 @@
 Use the [partner rubric and product language](CHALLENGE.md#product-language-for-the-pitch) to choose what the live demo and pitch deck should prove. Tie each claim to what the prototype actually demonstrates or to a documented check.
 
 Partner judging is scheduled for 15:00–16:45. Check the assigned room and order in Sprintd. The pitch guide gives a seven-minute slot plus two minutes of Q&A, while the opening deck describes five to seven minutes. Confirm the slot on-site. ti&m advances two teams under its [partner rubric](CHALLENGE.md#partner-judging). The finals announcements are scheduled for 17:30 and finals start at 18:30, with five minutes per finalist and one jury question. [Pitch guide](https://hackapertus.notion.site/Pitching-how-to-761b4fec112a8285876a0153fd1be21e) · [Zurich jury guide](https://hackapertus.notion.site/zurich-main-jury-awards)
+
+## Zurich Finals scoring
+
+The ti&m starter says the main jury scores each of these six criteria from **0 to 5**. The organizer's jury guide defines what each criterion covers.
+
+| Criterion | What the jury looks for |
+| --- | --- |
+| Purposeful use of AI | Apertus v1.5 performs the core AI task and fits that task. |
+| Technical rigour | The prototype works in the demo and has been tested and evaluated. |
+| Value, cost and scalability | The solution has value to the partner, with a credible cost and scaling story. |
+| Sovereign deployability | A viable air-gapped, on-premises or sovereign Swiss cloud deployment. |
+| Implementation feasibility | The partner could realistically adopt and operate the solution. |
+| Pitch and presentation | A clear explanation, a working demo and concise answers within the allotted time. |
+
+[ti&m starter evaluation guide](../starter/README.md#how-teams-are-ranked) · [Zurich jury guide](https://hackapertus.notion.site/zurich-main-jury-awards)

@@ -6,7 +6,7 @@ The assigned track is ti&m's **TrustRoom**, a private, customer-controlled AI sp
 
 - Deliver a working prototype inside the mock banking experience. Reference questions cover spending and upcoming payments, document-to-account comparisons, mortgages and budget scenarios. The partner presents these as examples. The workshop expressly allows a focused slice of the broader concept.
 - Customer requests should produce the requested type of output and support refinement in natural language. Text is sufficient. Voice and avatars are optional. Figures must come from customer records, with a way to inspect the supporting transactions.
-- The focus is reliable output, useful customer control and realistic integration. The brief says the exact quality of transaction categorization is secondary. It expects a nontechnical customer to get a first result within a few minutes and acceptable inference response times. [Success criteria and examples](../challenge_description.md)
+- The brief treats transaction categorization accuracy as secondary to delivering the requested output reliably. [Official brief](../challenge_description.md#success-criteria)
 
 ## Model, data and customer boundaries
 
@@ -29,7 +29,21 @@ The assigned track is ti&m's **TrustRoom**, a private, customer-controlled AI sp
 | **Technical rigour and sovereign architecture** | 20% | Point to the core task Apertus performs and explain the model choice. Show where data is processed and which controls keep it within the authorized customer and banking boundaries. |
 | **Feasibility and integration** | 20% | Demonstrate the workflow inside the supplied e-banking interface. Identify the existing integration points and any work the bank would still need before adoption. |
 
-The partner advances its top two teams to the Zurich Finals. The finals have their own criteria. [Partner scoring](../challenge_description.md#evaluation-criteria) · [Zurich jury process](https://hackapertus.notion.site/zurich-main-jury-awards)
+ti&m ranks teams on the live demo and supporting presentation. The top two advance to the [Zurich Finals](SUBMISSION.md#zurich-finals-scoring). The workshop repeated all four criteria and used a specific transaction total as its example of traceability (11:16:01, 03:30–04:32). [Partner scoring](../challenge_description.md#evaluation-criteria) · [Workshop notes](WORKSHOP.md#clarifications)
+
+### Success criteria and verification
+
+The challenge defines these five product checks. The last column gives ways for the team to collect evidence during development.
+
+| Official success criterion | Partner expectation | Evidence to collect |
+| --- | --- | --- |
+| Output fulfilment | Return the requested result type and support iterative refinement in natural language. | Record which representative requests and refinements produce the expected output. |
+| Traceability | Compute figures from the customer's records and expose the transactions behind them. | Compare displayed amounts with fixture or API totals and verify that evidence links open the right records. |
+| Data sovereignty | Use Apertus and self-hostable open-weight components at runtime, with a documented data flow. | List runtime services and model roles, and verify where customer data goes. |
+| Usability | A nontechnical customer can create a first result within a few minutes without instructions. | Time an unaided first run and record any step requiring help. |
+| Performance | Acceptable response times with Apertus v1.5 8B or 70B on the provided infrastructure. | Measure end-to-end latency on representative requests and record the model and environment used. |
+
+The brief gives qualitative expectations for usability and performance. Document measured times and pass counts as team evidence. [Official success criteria](../challenge_description.md#success-criteria)
 
 ## Product language for the pitch
 
