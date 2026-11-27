@@ -28,6 +28,32 @@ def _ch(n: float) -> str:
     return f"{float(n):,.2f}".replace(",", "'")
 
 
+@router.post("/api/suggestions")
+async def suggestions(req: CtxRequest) -> dict:
+    """Up to 4 starter questions for the welcome screen, chosen in code from what the signed-in customer actually has
+    (a mortgage, savings goals, a credit card, regular income that is late, a tight month), not from who they are."""
+    token = req.context.get("access_token")
+    await authenticated_customer(token)
+    led = await authorized_ledger(token, req.context)
+    out = []
+    for m in A.missing_income(led)[:1]:   # same wording as the alert, naming the payer from the customer's bookings
+        out.append(f"Has the payment from {m['source']} arrived this month?")
+    main = led.main_account()
+    due = sum(float(u.get("amount_chf") or u.get("amount") or 0) for u in led.upcoming
+              if led.today.isoformat() <= u.get("due_date", "") <= (led.today + dt.timedelta(days=30)).isoformat())
+    if due and due >= 0.6 * float(main.get("current_balance_chf") or 0):
+        out.append("Will my money last until the next salary?")
+    if led.loans:
+        out += ["When does my next mortgage tranche mature?", f"How much mortgage interest did we pay in {led.today.year - 1}?"]
+    if any(a.get("savings_goal") for a in led.accounts):
+        out.append("Am I on track with my savings goals?")
+    if any(e.type == "credit_card" for e in led.entries):
+        out.append("Which of my subscriptions got more expensive?")
+    out += ["Where did my money go last month?", "Which bills are due in the next 30 days?",
+            "Show my income and spending for the last 6 months"]
+    return {"questions": list(dict.fromkeys(out))[:4]}
+
+
 @router.post("/api/alerts")
 async def alerts(req: CtxRequest) -> dict:
     """Up to 3 calm, proactive hints when the TrustRoom opens, computed in code (no LLM): regular income that has not

@@ -44,7 +44,7 @@ _LANG_WORDS = {
     "fr": "le la les et je mon ma mes est pas comment combien ai quoi quand puis s'il plait montre argent compte mois "
           "dépenses dois quel quelle acheter paye payer prêt avec pour du de".split(),
     "en": "the and i my me is not how much many have what when can please show money account month spending should "
-          "which buy pay loan with for of to".split(),
+          "which buy pay loan with for of to has did does this that from last next arrived yet".split(),
 }
 
 
@@ -53,7 +53,8 @@ def detect_language(text: str, default: str = "en") -> str:
     if not words:
         return default
     score = {lg: sum(w in set(v) for w in words) for lg, v in _LANG_WORDS.items()}
-    if re.search(r"[äöüß]", text.lower()):
+    # umlauts point to German only in lower-case words: a name such as «Rüegg» or «Müller» in an English question does not
+    if re.search(r"(?<!\w)[a-zäöüß]*[äöüß][a-zäöüß]*", text or ""):
         score["de"] += 2
     if re.search(r"[àèìòù]\b", text.lower()):
         score["it"] += 1

@@ -79,8 +79,14 @@ def _item(d, key):
 def test_canton():
     assert tax.canton_of({"address": {"zip": "8406", "city": "Winterthur"}}) == "ZH"
     assert tax.canton_of({"address": {"zip": "3014", "city": "Bern"}}) == "BE"
-    assert tax.canton_of({"address": {"zip": "6900", "city": "Lugano"}}) == "unknown"
-    assert tax.canton_of({"address": {"city": "Wädenswil"}}) == "ZH"
+    assert tax.canton_of({"address": {"zip": "8820", "city": "Wädenswil"}}) == "ZH"
+    assert tax.canton_of({"address": {"zip": "6900", "city": "Lugano"}}) == "TI"
+    assert tax.canton_of({"address": {"zip": "1003", "city": "Lausanne"}}) == "VD"
+    assert tax.canton_of({"address": {"zip": "8200", "city": "Schaffhausen"}}) == "SH"
+    assert tax.canton_of({"address": {"zip": "8750", "city": "Glarus"}}) == "GL"
+    assert tax.canton_of({"address": {"zip": "3900", "city": "Brig"}}) == "VS"
+    assert tax.canton_of({"address": {"city": "Wädenswil"}}) == "unknown"            # no postal code
+    assert tax.canton_of({"address": {"zip": "80331", "country": "DE"}}) == "unknown"  # not a Swiss address
 
 
 def test_no_double_counting():

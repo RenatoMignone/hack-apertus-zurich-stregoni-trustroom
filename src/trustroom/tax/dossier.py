@@ -38,21 +38,36 @@ def _hay(e: Entry) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ canton
-CITY_CANTON = {"zürich": "ZH", "zurich": "ZH", "winterthur": "ZH", "wädenswil": "ZH", "waedenswil": "ZH", "bern": "BE"}
+# Swiss postal codes → canton, by their first two digits, with three-digit exceptions where a region crosses a
+# canton border. Postal regions do not follow canton borders exactly, so this is an approximation for every Swiss
+# address (not only the demo customers'); the canton is shown to the customer for checking.
+ZIP2_CANTON = {
+    "10": "VD", "11": "VD", "12": "GE", "13": "VD", "14": "VD", "15": "VD", "16": "FR", "17": "FR", "18": "VD", "19": "VS",
+    "20": "NE", "21": "NE", "22": "NE", "23": "NE", "24": "NE", "25": "BE", "26": "BE", "27": "BE", "28": "JU", "29": "JU",
+    "30": "BE", "31": "BE", "32": "BE", "33": "BE", "34": "BE", "35": "BE", "36": "BE", "37": "BE", "38": "BE", "39": "VS",
+    "40": "BS", "41": "BL", "42": "BL", "43": "AG", "44": "BL", "45": "SO", "46": "SO", "47": "SO", "48": "AG", "49": "BE",
+    "50": "AG", "51": "AG", "52": "AG", "53": "AG", "54": "AG", "55": "AG", "56": "AG", "57": "AG", "58": "AG", "59": "AG",
+    "60": "LU", "61": "LU", "62": "LU", "63": "ZG", "64": "SZ", "65": "TI", "66": "TI", "67": "TI", "68": "TI", "69": "TI",
+    "70": "GR", "71": "GR", "72": "GR", "73": "GR", "74": "GR", "75": "GR", "76": "GR", "77": "GR",
+    "80": "ZH", "81": "ZH", "82": "SH", "83": "ZH", "84": "ZH", "85": "TG", "86": "ZH", "87": "SG", "88": "ZH", "89": "ZH",
+    "90": "SG", "91": "AR", "92": "SG", "93": "SG", "94": "SG", "95": "SG", "96": "SG", "97": "SG",
+}
+ZIP3_CANTON = {
+    "187": "VS", "188": "VS", "189": "VS", "606": "OW", "607": "OW", "637": "NW", "638": "NW", "645": "UR", "646": "UR",
+    "647": "UR", "648": "UR", "649": "UR", "870": "ZH", "871": "ZH", "875": "GL", "876": "GL", "877": "GL", "878": "GL",
+    "884": "SZ", "885": "SZ", "905": "AI", "922": "TG", "932": "TG", "941": "AR", "955": "TG",
+}
 
 
 def canton_of(customer: dict) -> str:
-    """ZIP first (8xxx → ZH, 3xxx → BE, as in the brief), then city name, else 'unknown'.
-    Simplification: not every 8xxx ZIP is in ZH (e.g. 82xx SH, 85xx TG) nor every 3xxx in BE (e.g. 39xx VS);
-    good enough for the demo personas, the canton is shown to the customer for checking."""
+    """The canton from the customer's Swiss postal code (address in the bank profile), else 'unknown'."""
     addr = customer.get("address") or {}
+    if str(addr.get("country") or "CH").upper() not in ("CH", "CHE", "SWITZERLAND", "SCHWEIZ"):
+        return "unknown"
     z = str(addr.get("zip") or customer.get("zip") or "").strip()
-    if z[:1] == "8":
-        return "ZH"
-    if z[:1] == "3":
-        return "BE"
-    city = str(addr.get("city") or customer.get("city") or "").strip().lower()
-    return CITY_CANTON.get(city, "unknown")
+    if len(z) != 4 or not z.isdigit():
+        return "unknown"
+    return ZIP3_CANTON.get(z[:3]) or ZIP2_CANTON.get(z[:2], "unknown")
 
 
 # ------------------------------------------------------------------------------------------------ rules
@@ -158,7 +173,7 @@ def r_medical(e: Entry, ctx) -> str | None:
 #   or an insurer that is the employer, e.g. Lukas's salary from «Limmatblau Versicherungen AG») never match.
 HEALTH_INSURERS = _rx(r"krankenkasse", r"krankenversicherung", r"\bassura\b", r"helsana", r"\bkpt\b", r"\bcss\b",
                       r"swica", r"sanitas", r"visana", r"concordia", r"groupe mutuel", r"\begk\b", r"sympany",
-                      r"atupri", r"\bökk\b", r"\boekk\b", r"aquilana", r"\bmythen\b", r"agrisano", r"sumiswalder",
+                      r"atupri", r"\bökk\b", r"\boekk\b", r"aquilana", r"agrisano", r"sumiswalder",
                       r"\bluzerner hinterland\b", r"vivao", r"\bsana24\b", r"avenir", r"philos")
 INS_OTHER = _rx(r"unfallversicherung", r"lebensversicherung", r"risikoversicherung", r"säule 3b", r"\b3b\b",
                 r"todesfallrisiko")
