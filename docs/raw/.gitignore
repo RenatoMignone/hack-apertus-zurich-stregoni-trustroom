@@ -1,0 +1,3 @@
+# Keep raw workshop transcripts local to this checkout.
+*
+!.gitignore
