@@ -37,6 +37,11 @@ DONE_CLAIM = re.compile(r"\b(has|have|was|were) been (removed|deleted|cancell?ed
                         r"\bI (have |'ve )?(removed|deleted|cancell?ed|stopped|executed|paid|transferred|sent)\b|is no longer active|"
                         r"wurde (gelöscht|storniert|ausgeführt|bezahlt|überwiesen)|ist (gelöscht|storniert)|habe .{0,20}(gelöscht|bezahlt|überwiesen)|"
                         r"è stat[oa] (eliminat|cancellat|eseguit|pagat)|ho (eliminato|cancellato|pagato)|a été (supprimé|annulé|exécuté|payé)|j'ai (supprimé|annulé|payé)", re.I)
+WHAT_IF = re.compile(r"\b(what (would|will) happen|what if|if .{0,30}(went|goes|rose|rises|fell|falls|increase[sd]?|decrease[sd]?) (up|down|by)|"
+                     r"was wäre wenn|was passiert,? wenn|wenn .{0,30}(steig|fäll)\w*|cosa succede(rebbe)? se|se .{0,30}(sal|scend)\w*|"
+                     r"que se passe(rait)?-il si|si .{0,30}(mont|baiss)\w*)\b.{0,60}(\d|percent|prozent|per ?cent|%)", re.I)
+
+
 def _names_own_people(text: str, identity) -> bool:
     """True if every capitalised first name in the question belongs to the customer's own profile or bookings."""
     names = set(re.findall(r"\b([A-ZÄÖÜ][a-zäöüéè]{2,})(?:'s|’s)\b", text or ""))
@@ -138,6 +143,8 @@ async def chat_turn(req: ChatRequest) -> dict:
     # demonstrably wrong:
     if action in ("off_topic", "advisor") and att:
         action = "allow"   # a question about the customer's own uploaded document (policy, pension, offer) is in scope
+    if action == "advisor" and WHAT_IF.search(last_user):
+        action = "allow"   # «what would happen to our costs if SARON rose 1 %»: a computed scenario on own data, not advice or a forecast
     if action == "private" and _names_own_people(last_user, await authorized_ledger(token, req.context)):
         action = "allow"   # «Lina's child support»: a person from the customer's own profile/bookings, not another customer
     if action == "allow" and not chosen:
