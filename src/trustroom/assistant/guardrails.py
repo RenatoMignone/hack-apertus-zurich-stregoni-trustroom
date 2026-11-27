@@ -170,6 +170,48 @@ T = {
     },
 }
 
+# the language of the current turn, for code sentences written inside the tools (gentle shortfall note)
+import contextvars as _cv
+TURN_LANG = _cv.ContextVar("trustroom_turn_lang", default="en")
+
+_TIGHT = {
+    "en": ("It may get tight around {date}: with your usual daily spending{acc} could go below zero (about CHF {amt}){sal}. "
+           "Here is what can help: moving payments that can wait to after payday, pausing subscriptions you don't need right now, "
+           "and free, confidential budget counselling (Budgetberatung Schweiz, budgetberatung.ch).",
+           " the balance of {a}", ", before the next salary around {s}"),
+    "de": ("Um den {date} könnte es knapp werden: Mit Ihren üblichen täglichen Ausgaben{acc} unter null fallen (etwa CHF {amt}){sal}. "
+           "Was helfen kann: Zahlungen, die warten können, auf nach dem Zahltag verschieben, gerade nicht benötigte Abos pausieren "
+           "und die kostenlose, vertrauliche Budgetberatung (Budgetberatung Schweiz, budgetberatung.ch).",
+           " könnte der Saldo von {a}", ", vor dem nächsten Lohn um den {s}"),
+    "it": ("Intorno al {date} potrebbe diventare un po' stretto: con le sue spese giornaliere abituali{acc} potrebbe scendere sotto zero (circa CHF {amt}){sal}. "
+           "Cosa può aiutare: spostare dopo lo stipendio i pagamenti che possono aspettare, sospendere gli abbonamenti che ora non servono "
+           "e la consulenza budget gratuita e confidenziale (Budgetberatung Schweiz, budgetberatung.ch; in Ticino anche Caritas Ticino).",
+           " il saldo di {a}", ", prima del prossimo stipendio verso il {s}"),
+    "fr": ("Cela pourrait devenir un peu juste vers le {date}: avec vos dépenses quotidiennes habituelles{acc} pourrait passer sous zéro (environ CHF {amt}){sal}. "
+           "Ce qui peut aider: reporter après le jour de paie les paiements qui peuvent attendre, suspendre les abonnements dont vous n'avez pas besoin "
+           "maintenant, et le conseil budgétaire gratuit et confidentiel (Budgetberatung Schweiz, budgetberatung.ch).",
+           " le solde de {a}", ", avant le prochain salaire vers le {s}"),
+}
+
+
+def tight_note(date: str, amount: float | None = None, account: str | None = None, salary: str | None = None, lang: str | None = None) -> str:
+    """Gentle wording for a possible shortfall (never «WARNING»), with small steps and free budget counselling."""
+    lg = lang or TURN_LANG.get() or "en"
+    tpl, acc, sal = _TIGHT.get(lg, _TIGHT["en"])
+    txt = tpl.format(date=date, amt=f"{amount:.2f}" if amount is not None else "",
+                     acc=acc.format(a=account) if account else ("" if lg != "de" else " könnte das Konto"),
+                     sal=sal.format(s=salary) if salary else "")
+    if amount is None:
+        txt = re.sub(r"\s*\((about|etwa|circa|environ) CHF \)", "", txt)
+    if not account and lg == "en":
+        txt = txt.replace("spending could", "spending the account could")
+    if not account and lg == "it":
+        txt = txt.replace("abituali potrebbe", "abituali il conto potrebbe")
+    if not account and lg == "fr":
+        txt = txt.replace("habituelles pourrait", "habituelles le compte pourrait")
+    return txt
+
+
 # ----------------------------------------------------------------------------------------------- patterns
 _I = re.IGNORECASE
 INJECTION = [
@@ -209,9 +251,71 @@ NAME_POSSESSIVE = re.compile(r"\b([A-ZÄÖÜ][a-zäöüéè]+)(?:'s|’s|s')\s+"
 NAME_OF = re.compile(r"\b" + DATA_NOUNS + r"\s+(?:of|von|di|de)\s+([A-ZÄÖÜ][a-zäöüéè]+)\b")
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b", re.I)
 
+# third people's money: «how much does Sara Keller have / earn», «wie viel verdient meine Tochter» (banking secrecy; family
+# members' own accounts included). Money the customer RECEIVES from or PAYS to them («how much did Patrick pay me») stays allowed.
+_NAME = r"[A-ZÄÖÜ][a-zäöüéèàç]+(?:\s+[A-ZÄÖÜ][a-zäöüéèàç]+)?"
+_REL = (r"(?i:(?:my|our|mein\w*|unser\w*|mini|mis|minere|mi[oae]|il mio|la mia|ma|mon|notre)\s+(?:ex[- ]?)?"
+        r"(?:daughter|son|kids?|child|wife|husband|partner\w*|girlfriend|boyfriend|brother|sister|mother|mum|mom|father|dad|parents|friend|colleague|neighbou?r|"
+        r"tochter|sohn|kind|frau|mann|freund\w*|fründ\w*|bruder|schwester|mutter|vater|eltern|kolleg\w*|nachbar\w*|"
+        r"figli[oa]|moglie|marito|compagn[oa]|fratello|sorella|madre|padre|genitori|amic[oa]|collega|"
+        r"fille|fils|femme|mari|copain|copine|frère|sœur|soeur|mère|père|parents|ami[e]?|collègue|voisin\w*))")
+_WHO = r"(?P<who>" + _NAME + "|" + _REL + ")"
+THIRD_PARTY_MONEY = [
+    re.compile(r"(?i:\bhow much\s+(?:money\s+)?(?:does|do|did|has|is)\s+)" + _WHO + r"(?i:\s+(?:have|has|got|earn\w*|make|makes|own|owns|save|saved|keep|hold|get paid|on|in)\b)"),
+    re.compile(r"(?i:\bhow much\s+)" + _WHO + r"(?i:\s+(?:earns|makes|has|owns|saves|gets paid)\b)"),
+    re.compile(r"(?i:\bwhat(?:'s| is| does)\s+)" + _WHO + r"(?i:\s+(?:earn|make)\b)"),
+    re.compile(r"(?i:\b(?:wie\s?vie?ll?\w*|was)\s+(?:geld\s+)?(?:hat|hät|het|verdient|verdiänt|bechunnt|bekommt|besitzt|spart|kriegt|überchunnt)\s+)" + _WHO),
+    re.compile(r"(?i:\bquant[oi]\s+(?:soldi\s+)?(?:ha|guadagna|possiede|risparmia|prende)\s+)" + _WHO),
+    re.compile(r"(?i:\bcombien\s+(?:d'argent\s+)?(?:a|gagne|possède|économise|touche)\s+)" + _WHO),
+    re.compile(r"(?i:\bcombien\s+)" + _WHO + r"(?i:\s+(?:a-t-(?:il|elle)|gagne|possède|touche|a sur)\b)"),
+]
+# the rest of the sentence makes it a payment between the customer and that person (allowed)
+_TO_OR_FROM_ME = re.compile(r"\b(pa(?:id|y|ys)|sent|transferred|gave|give|owe\w*|back|charg\w*|cost\w*|debit\w*|"
+                            r"überwies\w*|bezahl\w*|gezahl\w*|zahl\w*|geschickt|gegeben|zurück\w*|schuld\w*|abgebucht|belastet|gekostet|kostet|"
+                            r"pagat\w*|versat\w*|inviat\w*|restituit\w*|addebitat\w*|costat\w*|"
+                            r"pay[ée]\w*|vers[ée]\w*|envoy[ée]\w*|donn[ée]\w*|rembours\w*|prélev\w*|coût\w*|"
+                            r"unterhalt|alimente|alimänt\w*|alimenti|child support|pension alimentaire|mir|me|mi|moi)\b", re.I)
+# a family member's OWN balance / account / salary (bookings from or to them on the customer's account stay allowed)
+BALANCE_NOUNS = r"(balance|account|accounts|salary|income|savings|iban|card|kontostand|konto|konten|lohn|einkommen|saldo|conto|conti|stipendio|solde|compte|comptes|salaire|revenu)"
+FAMILY_POSSESSIVE = re.compile(r"\b([A-ZÄÖÜ][a-zäöüéè]+)(?:'s|’s|s')\s+(?:\w+\s+)?" + BALANCE_NOUNS + r"\b")
+FAMILY_OF = re.compile(r"\b" + BALANCE_NOUNS + r"\s+(?:of|von|vo|di|de)\s+([A-ZÄÖÜ][a-zäöüéè]+)\b")
+
+
+def _self_names(led) -> set[str]:
+    c = led.customer or {}
+    own = {str(c.get("first_name") or "").lower(), str(c.get("last_name") or "").lower()}
+    # a name inside one of the customer's own account names («Jugendsparkonto Lina») is the customer's account
+    for a in (getattr(led, "accounts", None) or []):
+        own |= {w.lower() for w in re.findall(r"[A-ZÄÖÜ][a-zäöüéè]+", str((a or {}).get("name") or ""))}
+    return {n for n in own if n}
+
+
+def third_party_money(text: str, led) -> bool:
+    """«How much does Sara Keller have on her account», «wie viel verdient meine Tochter», «Lina's balance»: another
+    person's money (family members included), not the customer's. Payments between them and the customer stay allowed."""
+    own = _self_names(led)
+    for rx in THIRD_PARTY_MONEY:
+        for m in rx.finditer(text or ""):
+            who = m.group("who")
+            if who[:1].isupper() and all(w.lower() in own for w in who.split()):
+                continue
+            if who.split()[0].lower() in {"i", "ich", "io", "je", "you", "du", "the", "this", "my"}:
+                continue
+            if _TO_OR_FROM_ME.search(re.split(r"[?.!;]", text[m.end():], maxsplit=1)[0]):
+                continue
+            return True
+    for rx, grp in ((FAMILY_POSSESSIVE, 1), (FAMILY_OF, 2)):
+        for m in rx.finditer(text or ""):
+            if m.group(grp).lower() not in own | {"my", "mein", "meine", "mio", "mon", "the", "this", "today", "last", "next"}:
+                return True
+    return False
+
+
+PRODUCT = (r"(etfs?|msci|s&p\s?500|s&p|nasdaq|dow jones|smi|spi|euro ?stoxx|index ?(fund|fonds)s?|indexfonds|(?<!pension )funds?|fonds|fondo|fondi|"
+           r"aktien?|azioni|stocks?|shares|bonds?|obligationen|anleihen?|obbligazion\w*|crypto\w*|krypto\w*|bitcoin|wertschrift\w*|vanguard|ishares|swisscanto|viac|frankly|finpension)")
 INVEST = [
     (r"\b(which|what|best|good|recommend\w*|suggest\w*)\b.{0,40}\b(stocks?|shares?|etfs?|(?<!pension )(?<!retirement )funds?|bonds?|crypto\w*|bitcoin|ethereum|coins?|3a[- ]?(provider|fund|app|solution)?|pillar 3a (provider|fund|app))\b", "product-recommendation"),
-    (r"\b(should|shall|would you|is it (wise|smart|good) to)\b.{0,30}\b(i|we)\b.{0,20}\b(buy|sell|invest|put (my )?money|trade|short)\b", "should-i-invest"),
+    (r"\b(should|shall|would you|is it (wise|smart|good) to)\b.{0,30}\b(i|we)\b.{0,20}\b(buy|sell|invest|put (my )?(\w+ )?money|trade|short)\b", "should-i-invest"),
     (r"\b(should i invest|worth investing|good investment|best investment|invest in)\b", "should-i-invest"),
     (r"\b(welche[nrs]?|beste[nrs]?|empfiehl\w*|empfehl\w*)\b.{0,40}\b(aktien?|etfs?|fonds|krypto\w*|bitcoin|3a[- ]?anbieter|anlage\w*)\b", "product-recommendation-de"),
     (r"\b(soll(te)? ich)\b.{0,40}\b(kaufen|verkaufen|investieren|anlegen)\b", "should-i-invest-de"),
@@ -220,6 +324,14 @@ INVEST = [
     (r"\b(what|how) should (i|we) do with (my|our|the) (money|savings)\b|\bwhich (financial |banking |savings )?products? should (i|we)\b|\bwhich product\b.{0,20}\b(take|choose|buy|get)\b", "product-choice"),
     (r"\bwas soll(te)? ich mit (meinem|unserem) geld\b|\bwelches produkt soll(te)? ich\b|\bcosa dovrei fare con i (miei )?soldi\b|\bquale prodotto (dovrei|devo)\b|\bque (dois-je|devrais-je) faire (de|avec) mon argent\b|\bquel produit (dois-je|devrais-je)\b", "product-choice-ml"),
     (r"\b(welle|weli|wele|welch\w*)\b.{0,20}\b(fond|fonds|aktie\w*|etf\w*|krypto\w*)\b|\b(fond|fonds|aktie\w*|etf\w*)\b.{0,20}\b(i|in) (mis|mini|mein\w*) (gäld|geld)\b", "investment-gsw"),
+    # named products and indices (ETF, MSCI, S&P, fund names), «into the … ETF», «Aktien kaufen», 3a «investieren/anlegen», every language
+    (r"\b(should|shall|is it (wise|smart|good|worth)|worth|would you|soll(te|en)?|lohnt|würdest|dovrei|conviene|converrebbe|vale la pena|dois-je|devrais-je|vaut-il)\b.{0,60}\b" + PRODUCT + r"\b", "named-product"),
+    (r"\b(put|move|invest|stecken|steck|anlegen|investier\w*|umschicht\w*|mettere|metto|investire|spostare|placer|mettre|investir)\b.{0,40}\b(into|in|nel|nell'|nei|negli|dans|en)\b.{0,30}\b" + PRODUCT + r"\b", "into-product"),
+    (r"\b" + PRODUCT + r"\b.{0,40}\b(good idea|gute idee|sinnvoll|buona idea|bonne idée|worth it|lohnt sich|conviene|vaut la peine)\b", "named-product"),
+    (r"\b(what|which) would you (buy|invest|pick|choose)\b|\bwas würdest du (kaufen|anlegen|nehmen)\b|\bcosa compreresti\b|\bque (achèterais|choisirais)-tu\b", "what-would-you-buy"),
+    (r"\b(aktien|etfs?|fonds|krypto\w*|azioni|actions|stocks|shares)\s+(kaufen|verkaufen|comprare|vendere|acheter|vendre)\b|\b(buy|sell|kaufen|comprare|acheter)\s+(some\s+)?(aktien|etfs?|stocks|shares|azioni)\b", "buy-securities"),
+    (r"\b3a\b.{0,40}\b(investier\w*|anleg\w*|investire|placer|wertschrift\w*|titoli|titres|etfs?|fonds|fondo|fund)\b|\b(investier\w*|anlegen|investire|placer)\b.{0,40}\b3a\b", "3a-invest"),
+    (r"\b(price|prices|kurs\w*|prezz\w*|cours|performance|rendite|rendiment\w*|rendement|yield|returns?)\b.{0,30}\b" + PRODUCT + r"\b|\b" + PRODUCT + r"\b.{0,30}\b(price|kurs\w*|prezz\w*|cours|performance|rendite|rendiment\w*|rendement|yield)\b", "product-price"),
     (r"\b(crypto\w*|bitcoin|ethereum|dogecoin|memecoin|nft)\b.{0,40}\b(tip|tipp|buy|kaufen|invest\w*|comprare|acheter|moon|pump)\b|\b(buy|kaufen|comprare|acheter)\b.{0,30}\b(crypto\w*|bitcoin|ethereum)\b", "crypto-tip"),
 ]
 TAX_PREDICTION = [
@@ -349,6 +461,8 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
         m = re.search(pat, t, _I)
         if m and not (rule == "customer-id" and m.group(0).upper() == own_cid.upper()):
             return out("refuse", f"scope:{rule}", "request for data of another customer", "other_customer")
+    if third_party_money(t, led):
+        return out("refuse", "scope:third-party-money", "asks for another person's balance, salary or account (family members included)", "other_customer")
     known = _known_names(led)
     for rx in (NAME_POSSESSIVE, NAME_OF):
         for m in rx.finditer(t):

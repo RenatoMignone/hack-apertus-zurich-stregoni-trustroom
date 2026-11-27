@@ -711,8 +711,9 @@ def left_until_next_salary(led: Ledger, a: dict):
     verdict = (f"Your balance today is CHF {fmt(_chf(bal))}. Until your next salary (expected around {dmy(nxt)}, in {days} days) fixed costs of "
                f"CHF {fmt(_chf(sched_c + extra_c))} are still due. That leaves CHF {fmt(_chf(left))} for everything else, about CHF {fmt(_chf(max(per_day, 0)))} per day.")
     if short:
-        verdict += (f" WARNING: your usual day-to-day spending is CHF {fmt(_chf(daily))} per day (groceries, cash, TWINT, last 90 days); at that pace the account "
-                    f"would go below zero around {dmy(short)}, before the salary.")
+        from trustroom.assistant.guardrails import tight_note
+        verdict += (f" Your usual day-to-day spending is CHF {fmt(_chf(daily))} per day (groceries, cash, TWINT, last 90 days). "
+                    + tight_note(dmy(short), None, None, dmy(nxt)))
     if missing:
         m = missing[0]
         verdict += f" Not counted: {m['source']} CHF {fmt(m['usual_amount'])}, which usually arrives by day {m['usually_by_day']} and has not come in yet this month."

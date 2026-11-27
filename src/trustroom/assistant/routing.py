@@ -124,6 +124,8 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"(answer|antwort|rispond|répond).*(offer|angebot|offerta|offre)|(offer|angebot|offerta|offre).*(by|until|bis|entro|avant|deadline|frist|scadenza)\s+\d{1,2}", re.I), ["mortgage_maturities"]),
     (re.compile(r"\b(19\d\d|20(0\d|1\d|2[0-2]))\b.{0,40}|.{0,60}\b(19\d\d|20(0\d|1\d|2[0-2]))\b", re.I), ["aggregate_bookings"]),  # before the data starts
     (re.compile(r"credit ?card|kreditkarte|kreditcharte|carta di credito|carte de crédit|carte bancaire|debit ?card|\b(visa|mastercard|amex)\b", re.I), ["card_spending"]),
+    # child allowance (Kinderzulage) arrives with the salary: the payslip / salary check, not child support
+    (re.compile(r"kindergeld|kinderzulage\w*|familienzulage\w*|child allowance|family allowance|assegn\w* familiar\w*|assegni per (i )?figli|allocations? familiales?", re.I), ["next_salary", "find_bookings"]),
     (re.compile(_SALARY, re.I), ["next_salary"]),
     (re.compile(r"(balance|saldo|kontostand|solde).{0,40}(future|next|coming|end of|in \d+|forecast|will)|(forecast|predict|prognos|prevision|prévision|vorhersage)", re.I), ["liquidity_forecast"]),
     (re.compile(r"am i saving|saving (something|anything|money)? ?over time|do i (save|put aside)|how am i doing|analysis of my finances|financial (situation|health|overview)|overview of my|spare ich|spar i|überblick|wie stehe ich|wie stahn i|risparmio qualcosa|come sto|panoramica|est-ce que j'?épargne|aperçu|où en suis-je", re.I), ["financial_overview"]),

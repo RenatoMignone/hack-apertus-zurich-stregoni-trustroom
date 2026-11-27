@@ -96,7 +96,126 @@ def apply_answer_conventions(reply: str, question: str, lang: str, sources: list
     if TAX_TOPIC.search(question or "") and reply.strip() and not TAX_DISCLAIMED.search(reply):
         # taxes: the «indication only, no tax advice» sentence is added in code, never left to the model
         reply = reply.rstrip() + "\n\n" + TAX_NOTE.get(lang, TAX_NOTE["en"])
+    reply = neutral_wording(reply, lang)
+    reply = one_language(reply, lang)
+    reply = support_terms(reply, lang, sources)
     return drop_repeated_sentences(reply)
+
+
+# ------------------------------------------------------------------ neutral comparison, never a recommendation
+RECOMMEND_HEADING = re.compile(r"^([ \t>#*-]*)\**\s*(?:my |our |meine |unsere |la mia |mon |notre )?(?:recommendations?|empfehlung(?:en)?|consigli?o?|raccomandazion[ei]|"
+                               r"recommandations?|conseils?|advice|tipps?)[ \t]*\**[ \t]*[:：][ \t]*\**", re.I | re.M)
+NEUTRAL_HEADING = {"en": "Options:", "de": "Varianten:", "it": "Varianti:", "fr": "Variantes :"}
+RECOMMEND_SENTENCE = re.compile(r"\b(I|we) (would )?(strongly )?(recommend|advise)\b|\bmy recommendation\b|\b(ich|wir) (empfehle|empfehlen|rate|raten)\b|"
+                                r"\bempfehle(n)? (ich|wir)\b|\b(meine|unsere) empfehlung\b|\bich würde\b.{0,50}\b(wählen|nehmen|empfehlen|raten|bevorzugen)\b|"
+                                r"\b(ti|le|vi) consiglio\b|\bconsiglierei\b|\braccomando\b|\bil mio consiglio\b|"
+                                r"\bje (vous )?(recommande|conseille)\b|\bnous (vous )?recommandons\b|\bmon conseil\b", re.I)
+# never offer prices, quotes or yields of investment products («I can look up current ETF prices»)
+PRODUCT_PRICE = re.compile(r"\b(price|prices|quote|kurs\w*|prezz\w*|quotazion\w*|cours|performance|rendite|rendiment\w*|rendement|yield|returns?)\b.{0,60}\b"
+                           r"(etfs?|msci|s&p|funds?|fonds|fondi|stocks?|aktie\w*|azion\w*|actions|ind(ex|ices|izes))\b|"
+                           r"\b(etfs?|msci|s&p|funds?|fonds|fondi|stocks?|aktie\w*|azion\w*)\b.{0,60}\b(price|prices|quote|kurs\w*|prezz\w*|cours|performance|rendite|rendiment\w*|rendement|yield)\b", re.I)
+
+
+def neutral_wording(reply: str, lang: str) -> str:
+    """A comparison of the customer's options stays neutral: «Empfehlung:» headings become «Varianten:», a sentence that
+    recommends («ich empfehle …», «I would recommend …») or offers product prices/yields is dropped."""
+    if not reply:
+        return reply
+    reply = RECOMMEND_HEADING.sub(lambda m: m.group(1) + NEUTRAL_HEADING.get(lang, NEUTRAL_HEADING["en"]) + ("**" if "**" in m.group(1) else "") + " ", reply)
+    paras = []
+    for para in re.split(r"(\n{2,})", reply):
+        if para.startswith("\n"):
+            paras.append(para)
+            continue
+        lines = []
+        for line in para.split("\n"):
+            sents = re.split(r"(?<=[.!?])\s+", line)
+            keep = [x for x in sents if not (RECOMMEND_SENTENCE.search(x) or PRODUCT_PRICE.search(x))]
+            if keep or not line.strip():
+                lines.append(" ".join(keep))
+        paras.append("\n".join(lines))
+    out = re.sub(r"\n{3,}", "\n\n", "".join(paras)).strip()
+    return out or reply
+
+
+def one_language(reply: str, lang: str) -> str:
+    """One reply language only: a paragraph clearly written in another language (the English tool sentence before the
+    German answer) is dropped when the rest of the answer is in the customer's language."""
+    paras = [p for p in re.split(r"\n{2,}", reply or "") if p.strip()]
+    if len(paras) < 2:
+        return reply
+
+    def scores(p):
+        words = re.findall(r"[a-zàâäçéèêëîïôöùûüß']+", p.lower())
+        return {lg: sum(w in set(v) for w in words) for lg, v in G._LANG_WORDS.items()}, len(words)
+    keep, dropped = [], False
+    info = [scores(p) for p in paras]
+    in_lang = [sc[lang] >= 3 and sc[lang] >= max(sc.values()) for sc, _ in info]
+    if not any(in_lang):
+        return reply
+    for p, (sc, n), ok in zip(paras, info, in_lang):
+        best = max(sc, key=sc.get)
+        if not ok and n >= 8 and best != lang and sc[best] >= 4 and sc[lang] <= sc[best] / 3:
+            dropped = True
+            continue
+        keep.append(p)
+    return "\n\n".join(keep) if dropped and keep else reply
+
+
+# child support (from the other parent) is not the child allowance (Kinderzulage, paid with the salary)
+SUPPORT_SOURCE = re.compile(r"child[ _]support|alimony|unterhalt|alimente|alimenti|pension alimentaire", re.I)
+ALLOWANCE_SOURCE = re.compile(r"child allowance|family allowance|kinderzulage|familienzulage|assegn\w* familiar\w*|allocations? familiales?", re.I)
+SUPPORT_WORD = {"de": (re.compile(r"\bKindergeld(es|s)?\b"), "Unterhalt"),
+                "it": (re.compile(r"\bassegn[oi] familiar[ei]\b", re.I), "alimenti"),
+                "fr": (re.compile(r"\ballocations? familiales?\b", re.I), "pension alimentaire"),
+                "en": (re.compile(r"\b(child|family) allowance\b", re.I), "child support")}
+
+
+def support_terms(reply: str, lang: str, sources: list[str]) -> str:
+    src = " ".join(x for x in sources[1:] if isinstance(x, str)) if sources else ""
+    if not reply or not SUPPORT_SOURCE.search(src) or ALLOWANCE_SOURCE.search(src):
+        return reply
+    rx, word = SUPPORT_WORD.get(lang, SUPPORT_WORD["en"])
+    out = rx.sub(word, reply)
+    if lang == "de" and out != reply:   # der Unterhalt (das Kindergeld)
+        out = re.sub(r"\b([Dd])as Unterhalt\b", lambda m: ("D" if m.group(1) == "D" else "d") + "er Unterhalt", out)
+    return out
+
+
+# ------------------------------------------------------------------ the customer's figures never belong to someone else
+_PERSON = r"([A-ZÄÖÜ][a-zäöüéèàç]+(?:\s+[A-ZÄÖÜ][a-zäöüéèàç]+)?)"
+OWNER_CLAIM = re.compile(_PERSON + r"\s+(?:has|have|had|owns|earns|hat|besitzt|verdient|ha|possiede|guadagna|a|possède|gagne)\b"
+                         r"(?:\s+(?:a total of|in total|insgesamt|total|in tutto|au total|about|rund|circa|environ))?\s+(?:CHF|Fr\.)\s?\d")
+OWNER_POSSESSIVE = re.compile(_PERSON + r"(?:'s|’s|s')\s+(?:total\s+)?(?:balance|accounts?|salary|savings|assets|net worth)\b|"
+                              r"\b(?:Kontostand|Konten|Vermögen|Lohn|saldo|conti|patrimonio|stipendio|solde|comptes|patrimoine|salaire)\s+(?:von|di|de)\s+" + _PERSON)
+_NOT_PEOPLE = {"you", "your", "i", "we", "it", "this", "that", "total", "today", "yes", "no", "ja", "nein", "sì", "oui", "non", "sie", "ihr", "lei",
+               "vous", "in", "on", "at", "the", "der", "die", "das", "il", "le", "la", "account", "konto", "conto", "compte"}
+
+
+def third_party_owner(text: str, led) -> bool:
+    """True if the answer names a person other than the customer as the owner of figures («Sara Keller has a total of
+    CHF 187'112.29»): the input guardrail refuses such questions; this catches the model attributing the customer's own
+    balances to someone else."""
+    own = G._self_names(led)
+    for rx in (OWNER_CLAIM, OWNER_POSSESSIVE):
+        for m in rx.finditer(text or ""):
+            if rx is OWNER_POSSESSIVE:   # only with figures: «Sara's balance is CHF …», not «Peter's account summary»
+                start = max((text or "").rfind(".", 0, m.start()), (text or "").rfind("\n", 0, m.start())) + 1
+                stop = min([i for i in ((text or "").find(". ", m.end()), (text or "").find("\n", m.end())) if i >= 0] or [len(text)])
+                if not re.search(r"(CHF|Fr\.)\s?-?\d", text[start:stop]):
+                    continue
+            who = next((g for g in m.groups() if g), "")
+            words = [w.lower() for w in who.split()]
+            if not words or words[0] in _NOT_PEOPLE or all(w in own for w in words):
+                continue
+            if any(acc_word in own for acc_word in words) and len(words) == 1:
+                continue
+            # a merchant or account name («Privatkonto has CHF …») is not a person: only names from the profile count
+            # as people for sure; any other capitalised word counts only before a possessive / ownership verb
+            if words[0] in {w.lower() for a in (getattr(led, "accounts", None) or []) for w in re.findall(r"\w+", str((a or {}).get("name") or ""))}:
+                continue
+            return True
+    return False
 
 
 VERDICT_LABEL = re.compile(r"\*{0,2}\b(?:the )?(?:verdict|urteil|verdetto|verdict)\b\*{0,2}\s*[:–-]\s*", re.I)

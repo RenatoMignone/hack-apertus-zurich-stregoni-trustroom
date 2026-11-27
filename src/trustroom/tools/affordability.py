@@ -88,7 +88,13 @@ def afford_plan(led: Ledger, a: dict):
     if by > 0 and need_c:
         per_c = -(-need_c // by)
         rows.append({"per_month": A._chf(per_c), "months": by, "ready": f"{_month_add(led.today, by):%m.%Y}", "note": "needed for your date"})
-    for per_month in sorted({100, 200, 500, 1000, 2000, max(int(left // 50 * 50), 0)} - {0}):
+    # only amounts the customer can really put aside: rows above the real monthly surplus are not a plan; with no
+    # surplus, small steps (CHF 50 / 100 once room is found in the budget) instead of CHF 2'000 a month
+    steps = {100, 200, 500, 1000, 2000, max(int(left // 50 * 50), 0)}
+    steps = {x for x in steps if x <= left} if left >= 100 else {50, 100}
+    if by > 0 and need_c and rows and rows[0]["per_month"] > max(left, 0):
+        rows[0]["note"] = "needed for your date (more than is left over per month today)"
+    for per_month in sorted(steps - {0}):
         months = -(-need_c // (per_month * 100)) if need_c else 0
         if months > 120:   # more than 10 years is not a plan
             continue
@@ -116,14 +122,17 @@ def afford_plan(led: Ledger, a: dict):
     else:
         pace = (f"At your average of the last 6 months (CHF {_fmt(left)} left over per month) you would need about "
                 f"{-(-need_c // A._c(left))} months." if left > 0 else
-                f"In the last 6 months on average CHF {_fmt(-left)} more went out than came in, so first a saving of that size is needed.")
+                f"Right now a bit more goes out than comes in (on average CHF {_fmt(-left)} per month over the last 6 months), so a saving plan "
+                "would first need some room in the budget. Small steps help: checking subscriptions and regular costs, and free, "
+                "confidential budget counselling (Budgetberatung Schweiz, budgetberatung.ch).")
         deadline = (f" To be ready in {by} months ({_month_add(led.today, by):%m.%Y}) you would need to put aside CHF {_fmt(A._chf(-(-need_c // by)))} per month."
                     if by > 0 else "")
         if need_c > A._c(max(left, 0)) * 120 and need_c // 120 > 200000:   # > CHF 2'000 a month for 10 years
             pass
         verdict = (f"Not yet: CHF {_fmt(cost)} for {what} is more than you can use today (CHF {_fmt(A._chf(usable_c))} after keeping one month "
                    f"of spending, CHF {_fmt(spend_avg)}, as a buffer); CHF {_fmt(A._chf(need_c))} are missing. " + pace +
-                   deadline + " The table shows when you would be ready if you put aside a fixed amount each month.")
+                   deadline + (" The table shows when you would be ready if you put aside a fixed amount each month." if left > 0 else
+                               " The table shows small steps, once there is room in the budget."))
     blocks = [{"kind": "table", "title": f"When {what} is possible", "pinnable": True, "booking_ids": [i for m in cf["months"] for i in m["ids"]][:300],
                "spec": {"type": "table", "title": f"When {what} is possible (CHF {_fmt(cost)})", "currency": "CHF",
                         "columns": [{"key": "per_month", "label": "Put aside per month", "format": "currency"},
@@ -132,7 +141,8 @@ def afford_plan(led: Ledger, a: dict):
                         "footnote": f"Usable today: CHF {_fmt(A._chf(usable_c))} (your accounts without pillar 3a and a child's youth account, minus one month of spending). "
                                     "No loan or financing is suggested."}}]
     return {"verdict": verdict, "missing": A._chf(need_c), "left_over_per_month_6m": left, "plans": rows,
-            "note": "Suggest a monthly amount the customer can realistically put aside (see the table and the left-over average); "
+            "note": "Suggest a monthly amount the customer can realistically put aside (see the table and the left-over average); never "
+                    "propose a monthly amount above the left-over average; if nothing is left over, say so gently and show small steps; "
                     "offer to set it as a savings goal. Never suggest a loan, credit or other financing."}, blocks
 
 
