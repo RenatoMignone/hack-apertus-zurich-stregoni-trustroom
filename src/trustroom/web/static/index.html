@@ -2489,7 +2489,7 @@ async function demoConversation(id) {
 // A small original mascot with four poses: greet (welcome), sniff (working), happy (answer ready) and calm
 // (refusals, advisor hand-offs, money is tight). Barry never says a number: he only frames what the code computed.
 // The customer turns him off with the paw button; a bank can start with him off via ?barry=0 or swap the drawing.
-const BARRY_KEY = "trustroom.barry";
+const BARRY_KEY = "trustroom.barry.v2";   // new key: Barry is back on for everyone who had switched him off before the GUI v2
 const BARRY_DEFAULT = params.get("barry") !== "0";
 const BARRY_TIGHT = /(money last|until (?:the |my )?next salary|payday|lowest point|below zero|negative|overdrawn|can'?t pay|cannot pay|unable to pay|reminder|mahnung|debt|schulden|betreibung|not arrived|hasn'?t arrived|missing|overdue|tight|knapp|shortfall|unter null|nicht angekommen)/i;
 let barryWarn = false;
