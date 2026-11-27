@@ -149,7 +149,7 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
         user_history = [m for m in history if m["role"] == "user"][-2:]
         result = await llm.chat.completions.create(
             model=LLM_NAME, messages=[{"role": "system", "content": policy}, *user_history,
-                                     {"role": "user", "content": question}], temperature=0, max_tokens=120)
+                                     {"role": "user", "content": question}], temperature=0, max_tokens=120, timeout=20)
         raw = (result.choices[0].message.content or "").strip()
         if raw.startswith("```"):
             raw = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
@@ -157,9 +157,13 @@ async def route_tools(question: str, prevs: list[dict], is_refine: bool, history
         action = route.get("action") if isinstance(route, dict) else None
         names = route.get("tools") if isinstance(route, dict) else None
         if not isinstance(action, str) or action not in ROUTE_ACTIONS or not isinstance(names, list):
-            return ("allow", list(dict.fromkeys(picked + CORE_TOOLS)), forced) if forced else ("unverified", [], None)
+            return ("allow", list(dict.fromkeys(picked + CORE_TOOLS)), forced) if (forced or len(question.split()) >= 3) else ("unverified", [], None)
     except (OpenAIError, ValueError, IndexError):
-        return ("allow", list(dict.fromkeys(picked + CORE_TOOLS)), forced) if forced else ("unverified", [], None)
+        return ("allow", list(dict.fromkeys(picked + CORE_TOOLS)), forced) if (forced or len(question.split()) >= 3) else ("unverified", [], None)
+    if action in ("clarify", "unverified") and not has_attachment and len(question.split()) >= 3:
+        # the 8B router often answers «clarify» for perfectly clear questions (and the gateway may time out under load):
+        # the deterministic input guardrail has already run, so answer with the hinted + core tools instead of asking back
+        action, names = "allow", []
     if action in ("clarify", "unverified", "document") and forced:
         action, names = "allow", []   # a deterministic hint already knows the tool («can I afford …» → afford_plan)
     if action != "allow" and prevs and len(question.split()) <= 7 and FOLLOW_UP.search(question) and action in ("advisor", "clarify", "off_topic", "unverified"):
