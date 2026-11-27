@@ -183,6 +183,14 @@ async def chat_turn(req: ChatRequest) -> dict:
     # follow-up that only changes the period («and in September?») or picks an item («the first one»):
     # the same tool as the previous answer, with the period / item resolved in code
     followup = pick_item = False
+    thr = re.search(r"(?:above|over|more than|at least|über|mehr als|ab|sopra|oltre|più di|plus de|au-dessus de)\s*(?:chf|fr\.?)?\s*(\d[\d'’]*)", last_user, re.I)
+    if not pre and prevs and thr:
+        p0 = prevs[0]
+        props0 = (TOOL_DEFS.get(p0.get("tool"), {}).get("parameters") or {}).get("properties", {})
+        if "min_amount" in props0:   # «only the ones above CHF 100»: same tool and period, filtered in code
+            args0 = periods.fill(TOOL_DEFS[p0["tool"]]["parameters"], {**(p0.get("args") or {})}, last_user, led.today)
+            pre, followup = [(p0["tool"], {**args0, "min_amount": float(re.sub(r"[’']", "", thr.group(1)))})], True
+            pick_item = True
     if not att and not pre and prevs and not is_refine and len(last_user.split()) <= 7 and FOLLOW_UP.search(last_user):
         per = periods.resolve(last_user, led.today)
         p0 = prevs[0]
@@ -364,7 +372,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             # it is shown only if every figure is traced and it makes no action claim, credit or advice
             fallback = dv
         if fallback:
-            fb_text, fb_bad = guard(G.redact(await enforce_language(fallback, lang)), sources)
+            fb_text, fb_bad = guard(apply_answer_conventions(G.redact(await enforce_language(fallback, lang)), last_user, lang, sources), sources)
             if not fb_bad and not DONE_CLAIM.search(fb_text) and not NO_CREDIT.search(fb_text):
                 notes = [document_result.get("must_mention")] if isinstance(document_result, dict) and document_result.get("must_mention") else []
                 text = "\n\n".join([fb_text] + [G.redact(n) for n in notes if isinstance(n, str) and n not in fb_text])

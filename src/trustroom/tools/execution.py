@@ -180,9 +180,11 @@ def run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         it = [{"due_date": u["due_date"], "payee": u["payee_name"], "amount": float(u.get("amount_chf") or u["amount"]),
                "type": u["type"], "description": (u.get("description") or "")[:80]} for u in led.upcoming
               if f <= u["due_date"] <= t and (not a.get("account_id") or u["debit_account_id"] == a["account_id"])]
+        if a.get("min_amount"):
+            it = [x for x in it if x["amount"] >= float(a["min_amount"])]
         it.sort(key=lambda x: x["due_date"])
         tot = A._chf(sum(A._c(x["amount"]) for x in it))
-        title = f"Payments due {f[8:10]}.{f[5:7]}. – {t[8:10]}.{t[5:7]}.{t[:4]}"
+        title = f"Payments due {f[8:10]}.{f[5:7]}. – {t[8:10]}.{t[5:7]}.{t[:4]}" + (f" (from CHF {float(a['min_amount']):g})" if a.get("min_amount") else "")
         blocks.append({"kind": "table", "title": title, "pinnable": True, "booking_ids": [],
                        "spec": {"type": "table", "title": title, "currency": "CHF",
                                 "subtitle": f"{len(it)} payments, CHF {tot:,.2f} in total".replace(",", "'"),

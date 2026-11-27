@@ -787,9 +787,11 @@ REMINDER_RE = re.compile(r"mahnung|mahngebühr|reminder|rappel|sollecito", re.I)
 
 def bills_due_soon(led: Ledger, a: dict):
     days = int(a.get("days") or 14)
-    end = led.today + dt.timedelta(days=days)
+    end = led.today + dt.timedelta(days=days - 1)   # «next 30 days» = today and the following 29 days
     acc = _main(led)
     it = sorted((u for u in led.upcoming if led.today.isoformat() <= u["due_date"] <= end.isoformat()), key=lambda u: u["due_date"])
+    if a.get("min_amount"):   # «only the ones above CHF 100»
+        it = [u for u in it if float(u.get("amount_chf") or u["amount"]) >= float(a["min_amount"])]
     total = sum(_c(float(u.get("amount_chf") or u["amount"])) for u in it)
     bal = _c(acc["current_balance_chf"])
     rows = []
@@ -998,7 +1000,8 @@ TOOL_DEFS = {
     "left_until_next_salary": _p("«How much money do I have left until my next salary after fixed costs?» Balance minus fixed costs due before payday, per day, warning.", {}),
     "child_support_status": _p("«Has the child support (Unterhalt) arrived this month? When did it come in past months?»", {"payer": {"type": "string"}}),
     "bills_due_soon": _p("«Which bills are due in the next two weeks?» Table, total, balance check, reminders flagged. Widgets: use create_widget.",
-                         {"days": {"type": "integer", "description": "default 14"}}),
+                         {"days": {"type": "integer", "description": "default 14"},
+                          "min_amount": {"type": "number", "description": "only bills of at least this CHF amount"}}),
     "saving_candidates": _p("«Where could I save CHF 100 per month?» Concrete candidates from the customer's own bookings.",
                             {"target_chf": {"type": "number"}}),
     "emergency_fund_usage": _p("«How often did I have to use my emergency fund this year?» Withdrawals from the emergency savings account.",

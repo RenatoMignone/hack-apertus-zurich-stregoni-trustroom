@@ -21,7 +21,7 @@ def system_prompt(led: Ledger, ctx: dict) -> str:
         f"Permitted account IDs and types: {accs}.\n"
         "Rules:\n"
         "- Only when the question is about taxes: add that this is an indication only and the bank does not provide tax advice. Say an amount «belongs in the tax return as …»; never say «deductible», «you can deduct» or what it saves in tax.\n"
-        "- Never add your own estimates or round example amounts (like «CHF 500»); only figures from the tool results.\n"
+        "- Never add your own estimates or round example amounts (like «CHF 500» or «save CHF 200–300 a month»); only figures from the tool results. No saving suggestions with amounts unless a tool computed them.\n"
         "- Write amounts in full exactly as in the tool results (e.g. CHF 114'599.33), never abbreviated (no «k», «Mio»).\n"
         "- You CAN read the customer's accounts through the tools; never say you have no access. You only never execute payments.\n"
         "- Get every fact from the tools. Only state numbers that appear exactly in a tool result. Never add, subtract or estimate amounts yourself; the tools compute everything.\n"
@@ -52,6 +52,7 @@ def replay_args(name: str, arguments: str | None) -> str:
 # catalogue (multilingual, ~1.5k tokens). Step 2: the real call gets only those + a small core set.
 CORE_TOOLS = ["financial_overview", "purchases_at", "search_bookings", "aggregate_bookings", "get_accounts"]  # overview = safety net
 ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (any language)
+    (re.compile(r"\b(rent|miete|mietzins|affitto|loyer)\b", re.I), ["rent_check", "get_upcoming_payments"]),   # offered, not forced
     (re.compile(r"bills?.{0,30}(due|fällig|scad|échéan)|(due|fällig|scad).{0,30}(next|nächste|prossim|prochain).{0,15}(week|woche|settiman|semaine|days|tage|giorni|jours)", re.I), ["bills_due_soon"]),
     (re.compile(r"online.?(shop|store|purchas|order|einkäuf|einkauf|bestell|acquist|achat)|\bonline\b.{0,20}(spent|spend|ausgegeben|speso|dépensé)|e-?commerce|onlineshop", re.I), ["online_shopping"]),
     (re.compile(r"(last|enough|reach|get me|stretch).{0,30}(until|till|to).{0,15}(next )?(salary|pay ?day|paycheck)|"

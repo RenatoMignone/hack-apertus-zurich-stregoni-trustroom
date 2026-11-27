@@ -246,8 +246,17 @@ def main() -> None:
     results, model = [], ""
     lock, t0 = threading.Lock(), _t.time()
 
+    persona_locks = {p: threading.Lock() for p in ("lukas", "jana", "daniela", "marco")}
+
     def one(job):
         run, c = job
+        # widget cases compare the persona's dashboard before/after: never two of them at once for the same persona
+        if c.get("expected_type") == "widget" or c.get("check_dashboard"):
+            with persona_locks.get(c["persona"], threading.Lock()):
+                return _one(run, c)
+        return _one(run, c)
+
+    def _one(run, c):
         # one HTTP client per case: cases run in parallel (each case keeps its own conversation)
         with httpx.Client(base_url=a.tr, timeout=400) as tr, httpx.Client(base_url=a.bank, timeout=30) as bank:
             try:

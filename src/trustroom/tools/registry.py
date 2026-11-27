@@ -62,6 +62,7 @@ for module_name in PLUGIN_MODULES:
         print(f"plugin {module_name} not loaded: {exc}")
 
 TOOL_DEFS["get_upcoming_payments"]["parameters"].pop("required", None)  # defaults to the next 30 days
+TOOL_DEFS["get_upcoming_payments"]["parameters"]["properties"]["min_amount"] = {"type": "number", "description": "only payments of at least this CHF amount"}
 TOOL_DEFS["create_widget"]["description"] = "Preview a dashboard widget from a read-only data tool; the customer saves it separately."
 WIDGET_TOOLS = TOOL_DEFS["create_widget"]["parameters"]["properties"]["data_tool"]["enum"]
 WIDGET_TOOLS += ["spending_by_category", "bills_due_soon", "financial_overview", "cashflow_overview", "liquidity_forecast"]
