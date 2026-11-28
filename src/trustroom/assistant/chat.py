@@ -30,7 +30,7 @@ from datetime import date as dt_date
 from . import doc70, guardrails as G, leaks, periods, trace
 from . import query as Q
 from .timing import stage
-from trustroom.tools import affordability as AF, household_budget as HB
+from trustroom.tools import affordability as AF, afford_horizon as AH, household_budget as HB
 
 # «und wenn ich den Notgroschen dazunehme?», «and if I use my savings too?»: own savings added to the previous forecast
 RESERVE_ADD = re.compile(r"(notgroschen|sparkonto|erspart\w*|reserve|savings|emergency fund|risparm\w*|fondo d'emergenza|épargne|epargne|économies)"
@@ -777,11 +777,85 @@ def recent_named_document(cid: str, question: str, hours: float = 3.0, conversat
     return None
 
 
-async def afford_rule_answer(token, context: dict, cid: str, conv: int, question: str, lang: str, last_bot: str,
-                             decision: dict, t0: float) -> dict | None:
-    """A cut-off fragment («and I need»), «can I go to Japan with my budget?» (cost from the customer's own offer, or asked
-    for first) and «and if we cancel 20 days before?» after such an answer: written in code (tools/affordability.py)."""
+def _today_of(context: dict):
+    import datetime as _d
     try:
+        return _d.date.fromisoformat(str(context.get("today"))[:10])
+    except ValueError:
+        return _d.date.today()
+
+
+ASK_PREFIX = {lg: AF.T["ask"][lg].split(",")[0] for lg in AF.T["ask"]}
+OFFER_PREFIX = {lg: AH.L["offer"][lg].split(":")[0] for lg in AH.L["offer"]}
+YES_SAVE = re.compile(r"^\W*(yes|yep|ja|jo|gern\w*|sì|si|oui|ok|okay|please|bitte|volentieri|volontiers|save|speicher\w*|salva\w*|enregistre\w*)\b", re.I)
+
+
+def _asked_lang(last_bot: str, prefixes: dict) -> str | None:
+    """The language of our previous answer when it was the given rule answer (a short follow-up is easily misread as English)."""
+    return next((lg for lg, pre in prefixes.items() if pre and pre in (last_bot or "")), None)
+
+
+def horizon_candidate(question: str, last_bot: str, today) -> bool:
+    """«30'000 francs and by the next 2 months» right after we asked for the cost and date, or «can I afford Japan for
+    30'000 by the end of January?» at once (a goal with a cost and a date)."""
+    q = question or ""
+    if AF.cost_in(q) is None or AF.CANCEL_Q.search(q) or AF.FLOOR_ASKED.search(q) or AF.NO_SAVINGS.search(q) or AF.HALF_RX.search(q) \
+            or re.search(r"instal|\braten?\b|\brate\b|mensualit|buffer|puffer|notgroschen|cuscinetto|coussin|\bpays?\b|zahlt|paga|paie", q, re.I):
+        return False   # a floor, «without savings», instalments, a buffer or a shared cost: the existing afford_plan computes it
+    if _asked_lang(last_bot, ASK_PREFIX):
+        return True
+    bills = AF.BILL_RX.search(re.sub(r"\b(month|monat|mese|mois)\b", " ", q, flags=re.I))
+    return bool(AF.GOAL_Q.search(q) and AH.horizon(q, today) and not bills and (AF.goal_words(q) or AF.TRAVEL_W.search(q)))
+
+
+def goal_widget_preview(cid: str, conv: int, lang: str) -> tuple[str, dict] | None:
+    """«yes, save it» after a goal widget offer: the goal block again with Save (the customer confirms; chat never saves)."""
+    row = next((r for r in calls.last_calls(cid, conv, 4) if r.get("tool") == "goal_progress" and r.get("block_id")), None)
+    block = store.result_block(cid, row["block_id"]) if row else None
+    if not block:
+        return None
+    for key in ("pinned_widget_id", "updated_widget", "pin_error"):
+        block.pop(key, None)
+    block.update(pinnable=True, live_suggested=True)
+    return AH._t("preview", lang), block
+
+
+async def afford_rule_answer(token, context: dict, cid: str, conv: int, question: str, lang: str, last_bot: str,
+                             decision: dict, t0: float, prev_user: str = "") -> dict | None:
+    """A cut-off fragment («and I need»), «can I go to Japan with my budget?» (cost from the customer's own offer, or asked
+    for first), the cost and date given after we asked («30'000 in 2 months»: verdict at that date, time to afford,
+    options, goal widget offer, tools/afford_horizon.py), «yes, save it» after that offer, and «and if we cancel 20 days
+    before?» after an offer answer: written in code (tools/affordability.py)."""
+    blocks: list = []
+    try:
+        if _asked_lang(last_bot, OFFER_PREFIX) and YES_SAVE.match(question or "") and len((question or "").split()) <= 8:
+            lang = _asked_lang(last_bot, OFFER_PREFIX) or lang
+            got = goal_widget_preview(cid, conv, lang)
+            if not got:
+                return None
+            reply, block = got
+            g = {"ok": True, "blocks": [], "blocked_numbers": []}
+            store.add_message(conv, "assistant", reply, blocks=[block], guard=g, model="goal widget preview", cid=cid)
+            return {"reply": reply, "conversation_id": conv, "blocks": [block], "guard": g,
+                    "guardrail": {"action": "allow", "rule": "dashboard:preview", "reason": "confirm in the preview", "lang": lang},
+                    "refine": False, "model": "goal widget preview (no LLM)", "seconds": round(time.time() - t0, 2)}
+        led = None
+        if not AF.is_fragment(question) and horizon_candidate(question, last_bot, _today_of(context)):
+            led = await authorized_ledger(token, context)
+            lang = _asked_lang(last_bot, ASK_PREFIX) or lang
+            follow = bool(_asked_lang(last_bot, ASK_PREFIX))
+            out = AH.answer(led, float(AF.cost_in(question)), question, lang, f"{prev_user} {question}" if follow else question)
+            trace.record("afford_plan", out["evidence"], led)
+            if out.get("block"):
+                from trustroom.banking import trace as BT
+                b = BT.enrich(led, {**out["block"], "id": uuid.uuid4().hex[:10]})
+                calls.record(cid, conv, "goal_progress", out["goal_args"], led.today.isoformat(), b, 0)
+                blocks.append(b)
+            g = {"ok": True, "blocks": [], "blocked_numbers": []}
+            store.add_message(conv, "assistant", out["reply"], blocks=blocks, guard=g, model="rule", cid=cid)
+            return {"reply": out["reply"], "conversation_id": conv, "blocks": blocks, "guard": g,
+                    "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": False,
+                    "model": "rule", "seconds": round(time.time() - t0, 2)}
         if AF.is_fragment(question):
             out = {"reply": AF._t("fragment", lang, q=question.strip()), "evidence": {}, "doc": None}
         elif AF.goal_candidate(question) or AF.cancel_candidate(question, last_bot):
@@ -789,6 +863,8 @@ async def afford_rule_answer(token, context: dict, cid: str, conv: int, question
             out = AF.cancel_answer(led, cid, question, lang, last_bot) or AF.goal_answer(led, cid, question, lang)
             if not out:
                 return None
+            if out.get("asks"):   # cost and date asked for: also as a form (the frontend renders it; the text question stays)
+                blocks.append(AH.ask_form(lang))
         else:
             return None
         if not AF.is_fragment(question):
@@ -803,8 +879,8 @@ async def afford_rule_answer(token, context: dict, cid: str, conv: int, question
         print(f"afford rule error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
         return None
     g = {"ok": True, "blocked_numbers": []}
-    store.add_message(conv, "assistant", out["reply"], blocks=[], guard=g, model="rule", cid=cid)
-    return {"reply": out["reply"], "conversation_id": conv, "blocks": [], "guard": g,
+    store.add_message(conv, "assistant", out["reply"], blocks=blocks, guard=g, model="rule", cid=cid)
+    return {"reply": out["reply"], "conversation_id": conv, "blocks": blocks, "guard": g,
             "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": False,
             "model": "rule", "seconds": round(time.time() - t0, 2)}
 
@@ -920,7 +996,8 @@ async def chat_turn(req: ChatRequest) -> dict:
         except Exception as exc:
             print(f"distress path error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
     if not req.context.get("attachments") and not req.refine_block_id and decision.get("action") == "allow":
-        if (ans := await afford_rule_answer(token, req.context, cid, conv, last_user, lang, last_bot, decision, t0)):
+        prev_user = next((m.get("content") or "" for m in reversed((saved or {}).get("messages", [])[:-1]) if m.get("role") == "user"), "")
+        if (ans := await afford_rule_answer(token, req.context, cid, conv, last_user, lang, last_bot, decision, t0, prev_user)):
             return ans
     prev = calls.by_block(cid, req.refine_block_id) if req.refine_block_id else None
     prevs = [prev] if prev else calls.last_calls(cid, conv, 2)

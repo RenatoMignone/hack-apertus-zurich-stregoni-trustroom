@@ -77,6 +77,19 @@ FLOWS = [
         ("50", "proposal", {"must": r"CHF 50\.00 à Quartierverein Breitenrain"})]),
     ("qr_tampered", "daniela", QR + "Rechnung_Zahnarzt_Sonnenberg_Daniela_Rueegg_QR_manipuliert.pdf", [
         ("what is this?", "text", {"must": r"does not match the printed bill.*tampered.*I do not prepare this payment"})]),
+    # «can I afford Japan?» → cost and date asked (with a form) → «30'000 in 2 months»: verdict at that date, the house
+    # reserve named as not counted, time to afford, options from the flexible spending, goal widget offer → «yes, save it»
+    # → the goal widget preview; Save (with monthly refresh) puts it on the dashboard
+    ("afford_goal_widget_marco", "marco", None, [
+        ("can I afford to go to japan?", "ask_form", {"must": r"How much would it cost"}),
+        ("30'000 francs and by the next 2 months", "kpi", {"must": r"^Yes, with part of your savings: by 27\.01\.2027.*Sparkonto Familie.*"
+                                                            r"Not counted: Sparkonto Haus \(set aside for the house\).*about \d+ months.*20 % less.*"
+                                                            r"Save goal widget: Japan · CHF 30'000 by 27\.01\.2027", "linked": True}),
+        ("yes, save it", "kpi", {"must": r"goal widget", "pin": True})]),
+    # tight budget: warm, short, no negative CHF figure, counselling as an option
+    ("afford_goal_tight_daniela", "daniela", None, [
+        ("can I afford to go to japan?", "ask_form"),
+        ("20'000 francs in 4 months", "text", {"must": r"^Japan is a lovely goal\..*nothing to blame.*budgetberatung\.ch", "not": r"CHF\s*-|-\s*CHF", "linked": True})]),
 ]
 
 
@@ -85,6 +98,8 @@ def matches(blocks: list[dict], want: str) -> bool:
         return True
     if want == "block":
         return bool(blocks)
+    if want == "ask_form":
+        return any(b.get("type") == "ask_form" for b in blocks)
     for b in blocks:
         kind, ctype = b.get("kind"), str((b.get("spec") or {}).get("type") or "")
         if want == "histogram" and b.get("view") == "histogram":
@@ -121,6 +136,14 @@ def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
             good = r.status_code == 200 and bool(reply.strip()) and not BAD.search(reply) and matches(blocks, want)
             if chk.get("must") and not re.search(chk["must"], reply, re.S):
                 good = False
+            if chk.get("not") and re.search(chk["not"], reply, re.S):
+                good = False
+            if chk.get("pin"):   # the customer presses Save (monthly refresh) on the preview: the widget lands on the dashboard
+                pb = next((b for b in blocks if b.get("pinnable")), None)
+                pr = c.post(f"{tr}/api/pin", json={"context": ctx, "block_id": pb["id"], "live": True}) if pb else None
+                saved = pr.json() if pr is not None and pr.status_code == 200 else {}
+                good &= bool(saved.get("widget_id")) and bool(saved.get("live"))
+                reply += f"  [saved: {saved.get('widget_id')} live={saved.get('live')}]"
             if chk.get("linked"):
                 linked = {l.get("text") for l in body.get("figure_links") or []}
                 unlinked = [x for x in re.findall(r"CHF\s*([\d'’]+(?:\.\d{2})?)", reply) if not any(x in (t or "") for t in linked)]
