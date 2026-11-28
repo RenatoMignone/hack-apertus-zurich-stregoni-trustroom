@@ -7,12 +7,13 @@ import styles from "./ReminderInbox.module.css";
 
 type Reminder = {
   id: string;
-  source: "manual" | "suggested" | "payment";
+  source: "manual" | "suggested" | "payment" | "document";
   title: string;
   text?: string;
   due_date?: string;
   booking_ids?: string[];
   payment_status?: "pending" | "completed";
+  document_id?: string;
   due: boolean;
   read: boolean;
 };
@@ -25,6 +26,21 @@ type Inbox = {
   payment_notices_available: boolean;
 };
 export type InboxView = "messages" | "notifications";
+
+type ArchiveDocument = {
+  id: string;
+  origin: "generated" | "uploaded";
+  document_id: string;
+  title: string;
+  recognised_as?: string | null;
+  filename?: string | null;
+  size_bytes?: number | null;
+  created_at: string;
+  conversation_id?: number | null;
+  conversation_title?: string | null;
+  question?: string | null;
+  read: boolean;
+};
 const endpoint = "/api/reminders";
 
 async function request(path: string, init: RequestInit = {}) {
@@ -51,6 +67,69 @@ export function useReminderInbox() {
     staleTime: 15_000,
     retry: false,
   });
+}
+
+/** Files TrustRoom generated or the customer uploaded in a TrustRoom chat; they live in the bank's documents. */
+function useDocumentArchive(enabled: boolean) {
+  const auth = getAuth();
+  return useQuery({
+    queryKey: ["trustroom-reminders", auth?.customer_id, "documents"],
+    queryFn: async ({ signal }): Promise<{ items: ArchiveDocument[] }> => (await request("/documents", { signal })).json(),
+    enabled: Boolean(auth) && enabled,
+    staleTime: 15_000,
+    retry: false,
+  });
+}
+
+async function openDocument(id: string, filename: string) {
+  const file = await request(`/documents/${encodeURIComponent(id)}/content`);
+  const url = URL.createObjectURL(await file.blob());
+  const link = Object.assign(document.createElement("a"), { href: url, download: filename });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const size = (bytes?: number | null) => (bytes ? `${Math.max(1, Math.round(bytes / 1024))} KB` : "");
+const day = (iso: string) => iso.slice(0, 10).split("-").reverse().join(".");
+
+function DocumentArchive({ onClose }: { onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const customerId = getAuth()?.customer_id;
+  const archive = useDocumentArchive(true);
+  const open = useMutation({
+    mutationFn: (doc: ArchiveDocument) => openDocument(doc.id, doc.filename || doc.title),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["trustroom-reminders", customerId] }),
+  });
+  return (
+    <section className={styles.archive} aria-labelledby="trustroom-documents">
+      <h2 id="trustroom-documents">Documents from TrustRoom</h2>
+      {archive.isPending && <p role="status">Loading documents…</p>}
+      {archive.isError && <p role="alert">{archive.error.message}</p>}
+      {open.isError && <p role="alert">{open.error.message}</p>}
+      {archive.data && !archive.data.items.length && <p>No documents yet. Files TrustRoom creates for you or that you upload in a chat appear here.</p>}
+      {archive.data?.items.map((doc) => (
+        <article className={styles.item} key={doc.id}>
+          <div className={styles.meta}>
+            {doc.origin === "generated" ? "Generated" : "Uploaded"}
+            {doc.recognised_as && <> · {doc.recognised_as}</>}
+            {" · "}<time dateTime={doc.created_at}>{day(doc.created_at)}</time>
+            {size(doc.size_bytes) && <> · {size(doc.size_bytes)}</>}
+            {!doc.read && <strong> · New</strong>}
+          </div>
+          <h3>{doc.title}</h3>
+          {doc.question && <p className={styles.meta}>Asked: «{doc.question}»</p>}
+          {doc.conversation_title && <p className={styles.meta}>Conversation: «{doc.conversation_title}»</p>}
+          <div className={styles.actions}>
+            <Button variant="link" disabled={open.isPending} onClick={() => open.mutate(doc)}>Download</Button>
+            {/* The host→TrustRoom protocol has no conversation parameter: open TrustRoom, whose history lists the chat. */}
+            {doc.conversation_id != null && <Link onClick={onClose} to="/trustroom">Open in TrustRoom</Link>}
+          </div>
+        </article>
+      ))}
+    </section>
+  );
 }
 
 type Change = { reminder: string; action: "read" | "dismiss" } | { title: string; due_date: string };
@@ -119,7 +198,8 @@ export function InboxContent({ view, inbox, onClose }: {
       {items.map((item) => (
         <article className={styles.item} key={item.id}>
           <div className={styles.meta}>
-            {item.source === "suggested" ? "Suggested check" : item.source === "payment" ? "Payment notice" : "Your reminder"}
+            {item.source === "suggested" ? "Suggested check" : item.source === "payment" ? "Payment notice"
+              : item.source === "document" ? "Document from TrustRoom" : "Your reminder"}
             {item.due_date && <> · <time dateTime={item.due_date}>{item.due_date}</time></>}
             {item.due && !item.read && <strong> · New</strong>}
           </div>
@@ -128,6 +208,9 @@ export function InboxContent({ view, inbox, onClose }: {
           <div className={styles.actions}>
             {item.booking_ids?.length ? <Link onClick={onClose}
               to={`/movements?${new URLSearchParams({ ids: item.booking_ids.join(",") })}`}>Show transactions</Link> : null}
+            {item.source === "document" && <Button variant="link" disabled={update.isPending}
+              onClick={() => void openDocument(item.id, item.text?.split(" · ")[0] || "document")
+                .then(() => queryClient.invalidateQueries({ queryKey: ["trustroom-reminders", customerId] }))}>Download</Button>}
             {item.payment_status && <Link onClick={onClose} to={`/payments?tab=${item.payment_status}`}>Open payments</Link>}
             {item.due && !item.read && <Button variant="link" disabled={update.isPending}
               onClick={() => update.mutate({ reminder: item.id, action: "read" })}>Mark as read</Button>}
@@ -140,6 +223,7 @@ export function InboxContent({ view, inbox, onClose }: {
           </div>
         </article>
       ))}
+      {view === "messages" && <DocumentArchive onClose={onClose} />}
     </div>
   );
 }
