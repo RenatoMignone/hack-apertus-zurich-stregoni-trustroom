@@ -39,7 +39,7 @@ from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX,
     code_refine_call, enforce_refine, prepare_widget_args, preview_previous, refine_category, refine_context, refined_text, requested_view, unwrap_prev, wants_refinement,
 )
-from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
+from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, TAX_RETURN_RX, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
 
 
 EARLIER_DOC = re.compile(r"\b(upload\w*|uploaded|attached earlier|hochgeladen\w*|angehängt\w*|caricat\w*|allegat\w*|téléversé\w*|téléchargé\w*|"
@@ -1218,7 +1218,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                                     keep=bank_verdicts + [r_.get("must_mention") or "" for r_ in bank_notes]
                                     + [str(document_result.get(k) or "") for k in ("verdict", "must_mention")]) \
         or " ".join(list(dict.fromkeys(bank_verdicts))[:2]) or reply
-    if not att and (tax_brief := next((r_ for n_, r_ in (trace.TURN.get() or []) if n_ == "tax_dossier" and isinstance(r_, dict) and "error" not in r_), None)):
+    if not att and TAX_RETURN_RX.search(last_user) and (tax_brief := next((r_ for n_, r_ in (trace.TURN.get() or []) if n_ == "tax_dossier" and isinstance(r_, dict) and "error" not in r_), None)):
         # a tax dossier is worded in code from the same computed dossier as the table (items, form references, CHF
         # with two decimals); the 8B never words its figures
         from ..tax import answer as tax_answer

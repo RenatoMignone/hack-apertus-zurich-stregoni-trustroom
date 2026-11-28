@@ -114,7 +114,8 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|tagesgenau|jede[nm] tag|jede tag|giornalier\w*|ogni giorno|quotidien\w*|chaque jour)", re.I), ["daily_balance"]),
     # «can you do my taxes / my tax return?»: the tax dossier, forced (same computed answer as the table; not the yearly
     # set-aside or the taxes already paid)
-    (re.compile(r"^(?!.*\b(set aside|put aside|zur(ü|ue)ck\w*|beiseite|accanton\w*|mettre de côté|de côté|per month|pro monat|al mese|par mois|"
+    (TAX_RETURN_RX := re.compile(r"^(?!.*\b(how much|wie ?viel\w*|quant[oaie]|combien|interest|zins\w*|interess\w*|intér\w*|deduct\w*|abzieh\w*|abzugsf\w*|dedur\w*|dédu\w*|"
+                r"set aside|put aside|zur(ü|ue)ck\w*|beiseite|accanton\w*|mettre de côté|de côté|per month|pro monat|al mese|par mois|"
                 r"paid|bezahlt|gezahlt|pagat\w*|versat\w*|payé\w*|versé\w*)\b)"
                 r".*(tax return|tax dossier|tax declaration|\b(do|prepare|fill( in| out)?|file|complete|help( me)? with) (my |the |our )?tax(es)?\b|"
                 r"steuererkl(ä|ae)rung|steuerdossier|steuerunterlagen|\b(mach|ausfüll|erledig)\w*\b.{0,30}\bsteuern\b|\bsteuern\b.{0,30}\b(mach|ausfüll|erledig)\w*|"

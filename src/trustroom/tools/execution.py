@@ -496,9 +496,9 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                 "columns": [{"key": "item", "label": "Item"}, {"key": "line", "label": "Where in the form"},
                                             {"key": "total", "label": "Found", "format": "currency"},
                                             {"key": "to_confirm", "label": "To check", "format": "currency"},
-                                            {"key": "status", "label": ""}],
+                                            {"key": "status", "label": "Status", "format": "badge", "tones": {"✓ found": "ok", "please check": "warn"}}],
                                 "rows": [{"item": TAX_LABEL.get(i["item_key"], i["item_key"].replace("_", " ")), "line": short_line(i),
-                                          "total": i.get("total") or 0, "to_confirm": i.get("total_to_confirm") or 0,
+                                          "total": i.get("total") or 0, "to_confirm": i.get("total_to_confirm") or None,
                                           "status": "✓ found" if i["status"] == "found" else "please check",
                                           "_booking_ids": i.get("ids", [])[:100]} for i in items],
                                 "footnote": "Indication only: the bank does not provide tax advice. No tax is calculated; please check every item. «To check»: bookings that may be private (e.g. single tickets, pharmacy purchases)."}})
