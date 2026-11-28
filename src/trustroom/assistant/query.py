@@ -55,6 +55,16 @@ def _words(s: str) -> list[str]:
 HEALTH_INSURERS = ["krankenkasse", "krankenversicherung", "assura", "helsana", "kpt", "css", "sanitas", "swica", "visana",
                    "concordia", "groupe mutuel", "atupri", "sympany", "egk", "okk", "mythen", "agrisano", "aquilana"]
 CATEGORY_MAP: list[tuple[str, str, dict]] = [
+    # payees described in the customer's own words: the concept → the merchants that typically sell it
+    ("ev_charging", r"charg\w* (the |my |our )?(e-?|electric )?car|car charg\w*|ev charg\w*|\bladen\b.{0,20}\bauto\b|auto\w* (auf)?lad\w*|"
+                    r"e-?auto\w* lad\w*|ladestation\w*|stromtank\w*|supercharg\w*|ricaric\w*.{0,20}auto|recharg\w*.{0,20}voiture|borne\w* de recharge",
+     {"terms": ["supercharger", "ionity", "swisscharge", "evpass", "move mobility", "gofast", "ladestation", "e-mobility", "plugsurfing", "charging"], "concept": True}),
+    ("kids_courses", r"\bschw[uü]mm\w*|\bschwimm(en|kurs\w*|unterricht|stunde\w*)\b|\bturne\b|\bturnen\b|kinderturn\w*|swimming (lessons?|class\w*)|"
+                     r"corso di nuoto|corsi di nuoto|cours de natation|\bginnastica\b|\bgym class\w*",
+     {"terms": ["schwimmschul", "schwimmkurs", "kinderturn", "turnverein", "jugendturn", "nuoto", "natation", "swim"], "concept": True}),
+    ("appliance_instalment", r"w[aä]sch\w*masch\w*|w[oö]sch\w*masch\w*|washing machine|lavatrice|lave-linge|machine [aà] laver|"
+                             r"geschirrsp[uü]l\w*|dishwasher|lavastoviglie|lave-vaisselle|k[uü]hlschrank|fridge|frigo\w*",
+     {"terms": ["ratenwerk", "ratenvertrag", "teilzahlung", "ratenzahlung", "cembra", "cashgate", "bob finance", "konsumkredit"], "concept": True}),
     ("child_support", r"unterhalt|alimente|alimant\w*|alimenti\b|child support|mantenimento|pension alimentaire|contribution d'entretien|"
                       r"\b(ihre?|ihrem|sein\w*|his|her)\s+(vater|vatter|father|papa|dad)\b|\w+'s (father|dad)\b|\b(padre|papa) di \w+|\bpere de \w+",
      {"terms": ["unterhalt", "alimente", "alimenti", "pension alimentaire"], "direction": "in", "measure": "income"}),
@@ -115,6 +125,9 @@ CAT_LABEL = {   # label of a slot in the verdict, per language
     "telecom": {"en": "phone & internet", "de": "Telefon & Internet", "it": "telefono e internet", "fr": "téléphone et internet"},
     "rent": {"en": "rent", "de": "Miete", "it": "affitto", "fr": "loyer"},
     "salary": {"en": "salary", "de": "Lohn", "it": "stipendio", "fr": "salaire"},
+    "kids_courses": {"en": "courses", "de": "Kurse", "it": "corsi", "fr": "cours"},
+    "ev_charging": {"en": "car charging", "de": "Auto laden", "it": "ricarica auto", "fr": "recharge de la voiture"},
+    "appliance_instalment": {"en": "appliance instalments", "de": "Ratenzahlung Haushaltgerät", "it": "rate elettrodomestico", "fr": "mensualités appareil"},
     "orthodontist": {"en": "orthodontist", "de": "Kieferorthopädie", "it": "ortodontista", "fr": "orthodontiste"},
     "fitness": {"en": "fitness", "de": "Fitness", "it": "palestra", "fr": "fitness"},
     "dentist": {"en": "dentist", "de": "Zahnarzt", "it": "dentista", "fr": "dentiste"},
@@ -129,7 +142,8 @@ HOW_MUCH = re.compile(r"\b(how much|how many|wie ?viel\w*|wie ?vill?\w*|wiviel\w
 SPEND_VERB = re.compile(r"\b(spen[dt]\w*|paid|pay|cost\w*|usg\w*|usgeh\w*|ausgegeben|ausgaben|ausgeben|bezahlt|zahlt|gezahlt|zalt|kostet|"
                         r"gekostet|koschtet|kostet|choschtet|gchoschtet|zahle|zahlen|zahl|speso|spese|spendo|pagat\w*|pago|costat\w*|depens\w*|paye\w*|paie|coute\w*|went|gone|ane)\b", re.I)
 INCOME_VERB = re.compile(r"\b(receiv\w*|earn\w*|came in|income|eingegangen|eingang\w*|erhalten|bekommen|ubercho\w*|uberchoo\w*|verdien\w*|"
-                         r"incassat\w*|ricevut\w*|entrat\w*|guadagn\w*|recu\w*|touche\w*|gagne\w*)\b", re.I)
+                         r"incassat\w*|ricevut\w*|entrat\w*|guadagn\w*|recu\w*|touche\w*|gagne\w*|"
+                         r"verkauft|verchauft|sold|selling|venduto|vendut[aie]|vendu[es]?)\b", re.I)
 # «wie viel hat mir Mama geschickt und wie viel ich ihr?», «what did she send me and what did I send her?»: both directions
 TO_ME = re.compile(r"\b(hat|het|hät|have|has|did|ha|a)\s+(mir|me|mi|m)\b.{0,40}\b(geschickt|gschickt|überwiesen|gezahlt|bezahlt|gegeben|sent|paid|given|"
                    r"mandat\w*|inviat\w*|dat\w*|envoy\w*|donn\w*|vers\w*)|\b(sent|paid|gave) me\b|\b(mi ha|m'a) \w+", re.I)
@@ -378,6 +392,13 @@ def extract(text: str, led: Ledger, voc: dict[str, str] | None = None) -> dict:
             if slot.get("measure"):
                 spec["measure"] = slot["measure"]
                 det.add("measure")
+            if slot.get("concept"):
+                # a payee described in own words («charging the car»): the customer's own payees that sell it become named payees
+                own = sorted({e.counterparty for e in led.entries if e.amount < 0 and (e.counterparty or "").strip()
+                              and any(w in norm(f"{e.counterparty} {e.text}") for w in slot.get("terms", []))})
+                if 0 < len(own) <= 6:
+                    spec["merchants"] = list(dict.fromkeys((spec.get("merchants") or []) + own))
+                    det.add("merchants")
     specific = {"orthodontist", "dentist", "health_insurance", "child_support"}
     if set(spec["slots"]) & specific and set(spec["slots"]) & {"children", "health"}:
         # «the kids' orthodontist»: the specific payee type decides; the broad category word is not a second filter
@@ -395,7 +416,7 @@ def extract(text: str, led: Ledger, voc: dict[str, str] | None = None) -> dict:
         ms = []
     ms = [m for m in ms if not any(o != m and norm(o).startswith(norm(m) + " ") for o in ms)]   # «Kita» inside «Kita Sunneschii»
     if ms:
-        spec["merchants"] = ms
+        spec["merchants"] = list(dict.fromkeys((spec.get("merchants") or []) + ms))
         det.add("merchants")
         # «Mama (Ruth Bachmann)»: the person's full name in brackets is the same payee (a credit «Gutschrift Ruth Bachmann»)
         al = set()
@@ -608,6 +629,9 @@ def is_query_question(text: str, spec: dict) -> bool:
     if spec.get("merchants"):   # «Erstell mir ein Widget: Bäckerei Steiner pro Monat»: a named payee's figures are a query
         t = re.sub(r"\b(widgets?|dashboards?)\b", " ", t)
     t_ex = re.sub(r"\bbudget\w*\b", " ", t) if spec.get("merchants") and (HOW_MUCH.search(t) or SPEND_VERB.search(t)) else t
+    if spec.get("merchants") and HOW_MUCH.search(t) and re.search(r"\b(gezahlt|bezahlt|zahlt|zalt|paid|spent|pagat\w*|paye\w*)\b", t) \
+            and not re.search(r"\b(should|soll\w*|dovrei|devrais|auf einmal|all at once)\b", t):
+        t_ex = re.sub(r"\b(rate|raten)\b", " ", t_ex)   # «d'Rate für d'Wöschmaschine, wieviel hani scho zahlt?»: paid so far, not a choice
     if EXCLUDE.search(t_ex) or RENT_CHECK.search(t) or SALARY_ARRIVED.search(t) or LEFT_BEFORE_SALARY_Q.search(text):
         return False
     if "child_support" in spec["slots"] and PUNCTUAL.search(t) and not HOW_MUCH.search(t):
