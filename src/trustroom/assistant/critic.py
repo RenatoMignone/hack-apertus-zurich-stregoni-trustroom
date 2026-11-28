@@ -18,7 +18,7 @@ import time
 from .model import llm
 
 CRITIC_MODEL = os.getenv("CRITIC_MODEL") or "apertus-v1-5-70b"
-CRITIC_TIMEOUT = min(float(os.getenv("CRITIC_TIMEOUT") or 4), 4.0)   # the judge call never waits longer than 4 s
+CRITIC_TIMEOUT = min(float(os.getenv("CRITIC_TIMEOUT") or 2.5), 4.0)   # the judge call waits 2.5 s by default, never longer than 4 s
 CRITIC_OFF = os.getenv("CRITIC_OFF") == "1"
 PROBLEMS = ("ok", "wrong_entity", "wrong_period", "wrong_measure", "asks_for_available_data", "refused_wrongly",
             "wrong_latest_or_order", "wrong_language", "other")
