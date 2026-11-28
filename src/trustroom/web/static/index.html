@@ -612,6 +612,33 @@
     .card.hero { padding: var(--s5) var(--s5) var(--s4); }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+  /* ================================================================ phones and narrow panes (<= 600 px): desktop untouched */
+  @media (max-width: 600px) {
+    body { font-size: 15px; }
+    header.top { height: auto; min-height: 44px; flex-wrap: wrap; row-gap: 2px; gap: 2px; padding: 4px 4px 4px 10px; }
+    .top .icon-btn { width: 40px; height: 40px; }
+    .top .lang-chip { min-width: 40px; }
+    .sov { flex: 0 1 auto; min-width: 0; margin-right: auto; }
+    .top-gap { flex: 0 0 0; }
+    .scroll { padding: var(--s3) 10px; font-size: 15px; }
+    .card, .card.hero { padding: var(--s3); }
+    .welcome .chips { grid-template-columns: minmax(0, 1fr); }
+    .welcome .chip:last-child:nth-child(odd) { grid-column: auto; }
+    .barry-row + .fb { padding-left: 0; }
+    .composer { padding: var(--s2) 10px calc(var(--s2) + env(safe-area-inset-bottom)); }
+    .composer form { gap: 6px; }
+    .composer textarea { font-size: 16px; min-width: 0; }
+    .round { width: 44px; height: 44px; flex: none; }
+    table { max-width: 100%; }
+    img, svg, canvas { max-width: 100%; }
+    /* figure popovers become bottom sheets */
+    .fig-pop { position: fixed !important; left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
+      max-width: none; width: 100%; max-height: 70vh; max-height: 70dvh; overflow-y: auto; border-radius: 14px 14px 0 0;
+      padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); font-size: 15px; box-shadow: 0 -8px 32px rgba(16,32,43,.24); }
+    .fig-pop .sec, .fig-pop dt { font-size: 13px; } .fig-pop .link { font-size: 15px; }
+    /* «Show transactions» and other dialogs: full-width sheets from the bottom */
+    dialog.tx { width: 100%; max-width: 100%; margin: auto 0 0; max-height: 88vh; max-height: 88dvh; border-radius: 14px 14px 0 0; }
+  }
 </style>
 </head>
 <body>
@@ -1864,7 +1891,7 @@ const messages = [];   // [{role, content}] sent in full with every question
 const turns = [];      // [{question, reply, blocks, guard, error}]
 let busy = false;
 
-function isWide() { return mode === "fullpage" && window.innerWidth >= 760; }
+function isWide() { return mode === "fullpage" && window.innerWidth >= 900; }
 let lastWide = null;
 function setMode(m) { mode = m === "fullpage" ? "fullpage" : "panel"; applyLayout(); }
 function applyLayout() {
