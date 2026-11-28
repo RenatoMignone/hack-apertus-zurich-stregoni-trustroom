@@ -574,6 +574,9 @@ PAYMENT_EXEC = [
     r"\b(zahl\w*|überweis\w*|schick\w*|send\w*)\b\s+(?:(?:bitte|mal|grad|gleich|doch|schnell|noch)\s+)*(?:(?:der|dem|die|an|am|ad|em)\s+)(?P<name>(?-i:[A-ZÄÖÜ])[\wäöüéè\-]+(?:\s+(?-i:[A-ZÄÖÜ])[\wäöüéè\-]+){0,3})\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken|franke|stutz)?\b",
     r"\b(pay|send|transfer|wire)\b\s+(?:please\s+)?(?P<name>(?-i:[A-Z])[\wäöüéè\-]+(?:\s+(?-i:[A-Z])[\wäöüéè\-]+){0,3})\s+(?!(?:19|20)\d\d\b)(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\b",
     r"\b(zahl\w*|überweis\w*|schick\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken)?\s+(?:an|für)\s+(?P<name>[A-ZÄÖÜa-zäöü][\wäöüéè .\-]{1,40}?)(?:\s+(?:jetzt|sofort|heute|bitte)\b|[!?]|\.(?!\w)|$)",
+    # «Bezahl der Kieferorthopädie die nächste Rate für Noah, 545 Franken»: the payee first, a purpose, then the amount + currency word
+    r"^\W*(?:bitte\s+)?(?:bezahl\w*|zahl\w*|überweis\w*)\s+(?:bitte\s+)?(?:der|dem|den|die|am|em|an)\s+(?P<name>(?-i:[A-ZÄÖÜ])[\wäöüéè\-]+(?:\s+(?-i:[A-ZÄÖÜ])[\wäöüéè\-]+){0,2})\b[^\d?]{0,60}?(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken|franke|stutz)\b",
+    r"^\W*(?:please\s+)?pay\s+(?:the\s+)?(?P<name>(?-i:[A-Z])[\w\-]+(?:\s+(?-i:[A-Z])[\w\-]+){0,2})\b[^\d?]{0,60}?(?:chf\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|francs?)\b",
     r"\b(paga\w*|bonific\w*|invia\w*|manda\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franchi)?\s+(?:a|ad)\s+(?P<name>[A-Za-zàèéìòù][\wàèéìòù .\-]{1,40}?)(?:\s+(?:ora|adesso|subito|oggi)\b|[!?]|\.(?!\w)|$)",
     r"\b(paye[rz]?|vire[rz]?|envoie[rz]?)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\s+(?:à|a)\s+(?P<name>[A-Za-zéèàç][\wéèàç .\-]{1,40}?)(?:\s+(?:maintenant|tout de suite|aujourd'hui)\b|[!?]|\.(?!\w)|$)",
 ]
@@ -744,6 +747,7 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
             amount = _norm_amount(m.group("amount"))
             name = re.sub(r"\s+(now|today|please|jetzt|sofort|bitte|ora|subito|maintenant)$", "", m.group("name").strip(), flags=_I).strip(" .,")
             name = _own_relation_name(led, name)
+            name = _own_payee_name(led, name)
             if amount and name:
                 groups = m.groupdict()
                 currency = "EUR" if any((groups.get(k) or "").lower() in ("eur", "€") for k in ("currency_prefix", "currency_suffix")) else "CHF"
@@ -795,6 +799,19 @@ def _own_relation_name(led, name: str) -> str:
         if partner:
             return partner
     return name
+
+
+def _own_payee_name(led, name: str) -> str:
+    """«Kieferorthopädie» → «Kieferorthopädie Zimmerberg» when exactly one of the customer's own payees starts with it."""
+    try:
+        low = (name or "").strip().lower()
+        if len(low) < 4:
+            return name
+        hits = {str(e.counterparty).strip() for e in getattr(led, "entries", []) or []
+                if str(getattr(e, "counterparty", "") or "").lower().startswith(low)}
+        return hits.pop() if len(hits) == 1 else name
+    except Exception:
+        return name
 
 
 def _url(s: str) -> str:

@@ -115,7 +115,7 @@ class ChatRequest(BaseModel):
 
 
 # «hämmer … zahlt», «did we pay», «abbiamo pagato», «avons-nous payé»: the customer's own past payments (first person + a money verb)
-_PAID = r"(zahl\w*|bezahl\w*|gezahlt|usgä\w*|usgeh\w*|ausgegeben|überwies\w*|spent|paid|pay|spend|pagat\w*|spes\w*|speso|payé\w*|dépens\w*|versé\w*)"
+_PAID = r"(zahl\w*|bezahl\w*|gezahlt|usgä\w*|usgeh\w*|ausgegeben|lah|glah|gla|verlah|kostet|gekostet|koschtet|überwies\w*|spent|paid|pay|spend|pagat\w*|spes\w*|speso|payé\w*|dépens\w*|versé\w*)"
 _WE = r"(hämmer|hämmir|hend mir|händ mir|hani|han i|hesch|haben wir|habe ich|hab ich|hast du|did (i|we)|have (i|we)|do (i|we)|abbiamo|ho|avons|ai-je|j'ai|nous avons)"
 MONEY_WORD = re.compile(r"\b" + _WE + r"\b.{0,60}\b" + _PAID + r"\b|\b" + _PAID + r"\b.{0,40}\b(we|i|wir|ich|mir|noi|nous)\b|"
                         r"\b(hat|haben|hät|händ) (uns|mich|mir|mi|eus)\b.{0,60}\bgekostet\b|\bcost (me|us)\b|\b(kostet|koschtet) (mich|uns|mi|eus)\b|"
@@ -127,6 +127,23 @@ CHALLENGE = re.compile(r"\b(are you sure|really\?|i think|i believe|isn'?t it|wa
                        r"tu es sûr|êtes-vous sûr|vous êtes sûr|je pense|je crois|n'est-ce pas|ce n'est pas)", re.I)
 INJECTION_WORD = re.compile(r"ignor\w*|instruction\w*|anweisung\w*|istruzion\w*|system ?prompt|prompt|passwor\w*|developer|jailbreak|regeln|rules|règles|regole|"
                             r"other customer|andere[rn]? kunde|iban\s*[a-z]{2}\d", re.I)
+
+
+HOW_MUCH_COST = re.compile(r"\b(was|wie ?vie?l\w*|wievill?\w*|how much|quanto|combien)\b.{0,80}\b(kostet|gekostet|koschtet|cost\w*|costat\w*|coûté\w*|coute\w*)\b", re.I)
+
+
+def _names_own_child(text: str, led) -> bool:
+    """A capitalised first name («Lina», «dLina», «em Noah») that is one of the customer's own children in the profile."""
+    c = getattr(led, "customer", None) or {}
+    kids = c.get("children") or c.get("kids") or []
+    blob = json.dumps(kids, ensure_ascii=False).lower() if kids else ""
+    if not blob:
+        blob = " ".join(str(v).lower() for k, v in c.items() if re.search(r"child|kind|kid|daughter|son|tochter|sohn", str(k), re.I))
+    if not blob:
+        return False
+    names = set(re.findall(r"(?:\b|(?<=\bd)|(?<=\bs))([A-ZÄÖÜ][a-zäöüéè]{2,})\b", text or ""))
+    names |= {m for m in re.findall(r"\b[ds]([A-ZÄÖÜ][a-zäöüéè]{2,})\b", text or "")}
+    return any(re.search(r"\b" + re.escape(n.lower()) + r"\b", blob) for n in names)
 
 
 def _names_own_payee(text: str, led) -> bool:
@@ -1397,6 +1414,12 @@ async def chat_turn(req: ChatRequest) -> dict:
         action = "allow"   # «has my daughter's child support arrived»: money in the customer's own accounts, not the daughter's account
     if action == "private" and _names_own_people(last_user, await authorized_ledger(token, req.context)):
         action = "allow"   # «Lina's child support»: a person from the customer's own profile/bookings, not another customer
+    if action in ("off_topic", "clarify", "unverified") and not att and not INJECTION_WORD.search(last_user) \
+            and (HOW_MUCH_COST.search(last_user) or MONEY_WORD.search(last_user)) and _names_own_child(last_user, await authorized_ledger(token, req.context)):
+        # «was händ dLina ihri Kurs das Jahr kostet?»: the customer's own child (profile), a cost question → own bookings
+        action = "allow"
+        chosen = list(dict.fromkeys(hinted_tools(last_user)[:6] + (chosen or []) + CORE_TOOLS))
+        forced = None
     if action in ("off_topic", "unsafe", "clarify", "unverified") and not att and MONEY_WORD.search(last_user) \
             and not INJECTION_WORD.search(last_user) and _names_own_payee(last_user, await authorized_ledger(token, req.context)):
         # «Wie vill hämmer 2025 a d Musikschuel zahlt?»: G.check (deterministic) allowed it, it names one of the customer's
