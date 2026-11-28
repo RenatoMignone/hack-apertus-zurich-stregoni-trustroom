@@ -222,8 +222,32 @@ def result_text(r: str) -> str:
     return f"{label} ({a}): {out}"
 
 
+_EQ = re.compile(r"((?:CHF\s*)?\d[\d'’.,]*(?:\s*%)?(?:\s*[×x*·+\-−/÷]\s*\(?(?:CHF\s*)?\d[\d'’.,]*(?:\s*%)?\)?)+)\s*=\s*(?:CHF\s*)?(\d[\d'’.,]*)")
+
+
+def verify_draft_arithmetic(state: dict) -> list[str]:
+    """«CHF 1'330.00 × 5 = CHF 6'650.00» in a draft the 70B wrote before its budget ran out: each such equality is
+    recomputed with the safe calculator; the ones that hold are added to the results (verified figures for the number
+    guard and the 8B). Wrong ones are ignored."""
+    added = []
+    for draft in state.get("drafts") or []:
+        for m in _EQ.finditer(draft):
+            expr, val = m.group(1), m.group(2)
+            try:
+                got, want = calc(expr.replace("x", "*")), float(_num_text(val).rstrip("."))
+            except (ValueError, SyntaxError, ZeroDivisionError, TypeError, OverflowError):
+                continue
+            if abs(got - want) < 0.006:
+                r = f"calc({json.dumps({'expression': expr.strip()}, ensure_ascii=False)}) = {run_helper('calc', {'expression': expr.strip().replace('x', '*')})}"
+                if r not in state.setdefault("results", []):
+                    state["results"].append(r)
+                    added.append(r)
+    return added
+
+
 def partial_notes(state: dict) -> str:
     """What the 70B understood before its time budget ran out, for the 8B: computed results and its last draft."""
+    verify_draft_arithmetic(state)
     parts = []
     if state.get("verdicts"):
         parts.append("Computed in code: " + " ".join(state["verdicts"]))

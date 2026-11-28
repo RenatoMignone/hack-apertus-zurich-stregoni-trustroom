@@ -102,3 +102,10 @@ def test_working_draft_is_not_handed_on():
     draft = ("First, compute the annual difference as given in the document:\n- Zins/Jahr: CHF 4'655.00\n\nDifference per year = 4655 - 3325\n\n"
              "Now compute the total over 5 years:\nexpression: \"4655 - 3325\"\n\nNow executing the calculations:")
     assert leaks.has_working(draft)
+
+
+def test_draft_arithmetic_is_verified_in_code():
+    st = {"drafts": ["Mehrkosten pro Jahr: CHF 1'330.00\n\nGesamtmehrkosten über 5 Jahre: CHF 1'330.00 × 5 = CHF 6'650.00\nFalsch: 2 × 3 = 7"]}
+    added = doc70.verify_draft_arithmetic(st)
+    assert len(added) == 1 and "6650.00" in added[0]
+    assert "6650.00" in doc70.partial_notes(st)

@@ -1124,7 +1124,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         else:
             msgs[0]["content"] += "\nAnswer from the tool result above with its exact figures and dates; do not ask for a contract number or account."
     document_result = {}
-    d70_state, d70_cut = {}, False
+    d70_state, d70_cut, d70_fallback, d70_timed_out = {}, False, "", False
     doc_reply = ""   # the 70B whole-document answer (assistant/doc70.py), when it succeeded
     if att:
         doc_args = {"doc_id": att[-1], "doc_ids": att, "question": last_user}
@@ -1171,12 +1171,23 @@ async def chat_turn(req: ChatRequest) -> dict:
                 print("doc70 partial notes: " + notes[:900].replace("\n", " | "), flush=True)
                 msgs[0]["content"] += "\n\n" + notes
                 sources += [d70_state.get("facts") or "", *d70_state.get("results", [])]
+                d70_fallback = next((d_ for d_ in reversed(d70_state.get("drafts") or []) if not leaks.has_working(d_)), "")
     for rnd in range(0 if doc_reply else MAX_ROUNDS):
         try:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
             extra |= {"tools": tools} if tools else {}
             with stage(f"llm_round_{rnd}"):
-                resp = await llm.chat.completions.create(model=PLANNER_FALLBACK_MODEL if replan else LLM_NAME, messages=msgs, temperature=0, max_tokens=700, **extra)
+                call_ = llm.chat.completions.create(model=PLANNER_FALLBACK_MODEL if replan else LLM_NAME, messages=msgs, temperature=0, max_tokens=700, **extra)
+                if d70_cut and d70_fallback:
+                    # the 70B document reader already used its budget: the 8B gets the rest of the turn; when it is slow
+                    # (gateway spike), the 70B's own clean draft (its arithmetic re-checked in code) is the answer
+                    resp = await asyncio.wait_for(call_, timeout=max(2.5, TURN_DEADLINE_S - (time.time() - t0)))
+                else:
+                    resp = await call_
+        except asyncio.TimeoutError:
+            print(f"8B after doc70 cut over the turn deadline: the 70B draft is used", flush=True)
+            reply, d70_timed_out = d70_fallback, True
+            break
         except OpenAIError as exc:
             print(f"LLM error round {rnd}: {type(exc).__name__}: {str(exc)[:900]!r}", flush=True)
             raise HTTPException(502, "The banking assistant model is unavailable.") from exc
@@ -1293,7 +1304,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                 sources.append(L.dumps(cres))
             break
     reply = no_working(reply)   # «<call>…</call>», «Now I'll provide…», «Result from Step 1»: never shown
-    if not reply.strip() and (blocks or document_result):
+    if not reply.strip() and (blocks or document_result) and not d70_timed_out:
         # the model sometimes stops after the tool call: ask once more for the wording, without tools
         try:
             with stage("llm_retry"):
@@ -1375,9 +1386,9 @@ async def chat_turn(req: ChatRequest) -> dict:
         reply = G.T["credit"][lang].split(". ")[0].rstrip(".") + ". " + reply.strip() + "\n\n" + G.T["credit_hardship"][lang].strip()
     if reply.strip() and document_result.get("must_mention") and document_result.get("must_mention_key", "") not in reply:
         reply = reply.rstrip() + "\n\n" + document_result["must_mention"]
-    if d70_cut and (cds := d70_state.get("code_dates")) and reply.strip():
-        # the 70B was cut by its budget and the 8B answered: a date computed in code (earliest notice date) must not be
-        # replaced by the 8B's own (often already past) date: the code sentence goes first, past-date sentences are dropped
+    if (cds := d70_state.get("code_dates")) and reply.strip():
+        # a date computed in code (earliest notice date) is never replaced by a model's own (often already past) date:
+        # the code sentence goes first, notice sentences with a past date are dropped (70B or the 8B after a cut)
         key = next((k for v in cds for k in re.findall(r"\d\d\.\d\d\.\d{4}", v)[:1]), None)
         today_ = led.today
 
