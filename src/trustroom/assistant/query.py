@@ -575,6 +575,11 @@ async def resolve_extract(text: str, led: Ledger, voc: dict[str, str] | None = N
         spec["merchants"] = list(r["payees"])
         spec["slots"], spec["categories"], spec["counterparty_text"], spec["types"] = [], [], [], []
         spec["resolved_words"] = words
+        if "period" not in det and re.search(r"\b(im monat|pro monat|per month|a month|monthly|monatlich\w*|im monet|pro monet|al mese|"
+                                             r"mensil\w*|par mois|mensuel\w*)\b", norm(text)):
+            # «was kostet mich der Hort im Monat?»: this year so far, with the average per month and the amount per payment
+            spec["period"], spec["avg"] = [f"{led.today.year}-01-01", led.today.isoformat()], True
+            det |= {"period", "avg"}
         if len(spec["merchants"]) >= 2 and spec["group_by"] == "none" and not spec["avg"]:
             spec["group_by"] = "merchant"
         det.add("merchants")
@@ -617,6 +622,8 @@ def is_query_question(text: str, spec: dict) -> bool:
 # ------------------------------------------------------------------------------------------------ follow-ups
 FOLLOW_MARK = re.compile(r"^\W*(und|and|e|ed|et|aber|but|ma|mais|nur|only|solo|seulement|just|jetzt|now|bitte|please|mach\w*|zeig\w*|show|"
                          r"as|als|come|en|comme|what about|wie isch|wie ist|was ist mit|e per|et pour|und im|und in|und fur)\b", re.I)
+ANNUAL_RX = re.compile(r"\b(aufs (ganze )?jahr|ubers (ganze )?jahr|pro jahr|im jahr|jahrlich|aufs johr|per year|a year|yearly|annual\w*|"
+                       r"all'anno|annu\w*|par an|sur l'annee)\b")
 ONLY_RX = re.compile(r"\b(nur|only|solo|soltanto|seulement|uniquement|just)\b", re.I)
 
 
@@ -634,7 +641,11 @@ def followup(text: str, prev: dict, led: Ledger, voc: dict[str, str] | None = No
     new = {**empty_spec(), **{k: v for k, v in prev.items() if k in empty_spec()}}
     changed = []
     comparing = bool(COMPARE_RX.search(t))
-    if SAME_LAST_YEAR.search(t) and new.get("period"):
+    if ANNUAL_RX.search(t) and "period" not in det and new.get("merchants") and new.get("avg"):
+        # «und aufs Jahr gerechnet?» after a monthly figure of a payee: this year so far, the total
+        new["period"], new["avg"] = [f"{led.today.year}-01-01", led.today.isoformat()], False
+        changed.append("period")
+    elif SAME_LAST_YEAR.search(t) and new.get("period"):
         shifted = list(shift_year(tuple(new["period"]), led.today, exact=bool(SAME_WORD.search(t))))
         if comparing:   # «and compared to the same 8 weeks last year?»: both periods
             new["compare_period"] = shifted
