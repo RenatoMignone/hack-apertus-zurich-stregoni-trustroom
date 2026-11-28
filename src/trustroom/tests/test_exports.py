@@ -73,7 +73,7 @@ def test_termination_letter_uses_computed_date_and_landlord():
     assert f["termination_date"] == "28.02.2027" and f["notice_must_arrive_by"] == "30.11.2026"
     t = _text(L.build_docx(led, "termination", f, "de"))
     assert "ENTWURF" in t and "28.02.2027" in t and "Kramgasse 48" in t and "3011 Bern" in t and "Jana Widmer" in t
-    assert "Bern, 27. November 2026" in t
+    assert "Bern, 27. November 2026" in t and "3011 Bern Jana" not in t
 
 
 def test_instalment_letter_from_qr_and_reminder():

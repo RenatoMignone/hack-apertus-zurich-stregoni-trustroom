@@ -58,7 +58,7 @@ def chf(x: float) -> str:
 # ------------------------------------------------------------------------------------------------ facts from code
 def landlord_address(text: str) -> list[str]:
     t = " ".join(text.split())
-    m = re.search(r"vertreten durch ([^,]+), ([^,]+?\d+\w?), (\d{4} [A-ZÄÖÜ][\w.-]+(?: [A-ZÄÖÜ][\w.-]+)?)", t)
+    m = re.search(r"vertreten durch ([^,]+), ([^,]+?\d+\w?), (\d{4} [A-ZÄÖÜ][\w.-]+)", t)   # one-word town: the tenant's name follows in the contract
     if m:
         owner = re.search(r"(Eigentümerschaft [^,]+)", t)
         return ([owner[1]] if owner else []) + [f"c/o {m[1]}", m[2], m[3]]
