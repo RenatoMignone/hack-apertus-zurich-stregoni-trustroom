@@ -4,6 +4,8 @@ Two formats: the **2-minute video** (submission) and the **7-minute live pitch +
 Every beat proves one judging criterion: customer value & freedom (30 %), reliable & traceable output (30 %),
 sovereign architecture & model choice (20 %), feasibility of integration (20 %).
 
+[Feature inventory and judging map](FEATURES.md) covers the full implementation and the evidence behind each claim.
+
 Before recording: `bash src/start-demo.sh`, «Reset demo data» in the e-banking footer, TrustRoom page in full-page mode,
 browser zoom 110 %, no other tabs. Log in as **daniela / daniela2026** first. The figures below are from the demo data with `DEMO_TODAY=2026-11-27`; check them live before recording.
 
