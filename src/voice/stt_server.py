@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -64,10 +65,24 @@ def pick_language(audio: np.ndarray) -> str:
 
 HOT = {w.strip().lower() for w in HOTWORDS.split(",") if w.strip()}
 
+# Whisper's classic «ghost» lines on silence or noise (learned from YouTube subtitles)
+GHOST = re.compile(r"thanks? (you )?for watching|see you in the next video|(please|like and) subscribe|link .{0,30}description|"
+                   r"untertitel(ung)? (im auftrag|von|der)|vielen dank (fürs|für's|für das) zu(sehen|schauen)|bis zum nächsten mal|"
+                   r"sottotitoli (creati|a cura)|amara\.org|grazie per la visione|"
+                   r"sous-titres (réalisés|par)|merci d'avoir regardé|"
+                   r"(\bbye\b[ .!,]*){3,}|(\bciao\b[ .!,]*){3,}|(\btschüss\b[ .!,]*){3,}", re.I)
+# a clip that is only one of these is what Whisper says on noise, not what a customer asks
+GHOST_ALONE = {"thank you", "thanks", "thank you very much", "you", "bye", "okay", "ok", "danke", "danke schön", "dankeschön",
+               "vielen dank", "tschüss", "grazie", "grazie mille", "ciao", "merci", "merci beaucoup", "au revoir", "amen", "hmm", "mhm"}
+MIN_PEAK = float(os.environ.get("STT_MIN_PEAK") or 0.01)        # quieter than this = no voice in the clip
+MIN_RMS = float(os.environ.get("STT_MIN_RMS") or 0.004)
+
 
 def hallucinated(text: str) -> bool:
     """Whisper sometimes «transcribes» the hotword list (or repeats one phrase) when the audio is not a banking question:
     «Säule 3a, Lohn, Säule 3a, Lohn, Miete, Steuern, Hypothek, …». Such a text is dropped, the app asks to repeat."""
+    if GHOST.search(text) or re.sub(r"[^\w\s']", "", text).strip().lower() in GHOST_ALONE or not re.search(r"\w", text):
+        return True
     parts = [x.strip(" .!?").lower() for x in text.split(",") if x.strip(" .!?")]
     if len(parts) >= 4 and sum(x in HOT for x in parts) >= 0.6 * len(parts):
         return True
@@ -75,11 +90,21 @@ def hallucinated(text: str) -> bool:
     return len(words) >= 8 and len(set(words)) <= 0.35 * len(words)
 
 
+def silent(audio: np.ndarray) -> bool:
+    """No voice in the clip: Whisper invents text on silence, so it is not transcribed at all."""
+    if len(audio) < SR // 3:
+        return True
+    return float(np.abs(audio).max()) < MIN_PEAK or float(np.sqrt(np.mean(audio ** 2))) < MIN_RMS
+
+
 def run(audio: np.ndarray) -> tuple[str, str]:
+    if silent(audio):
+        return "", "de"
     lang = pick_language(audio)
     # VAD only for long recordings: on a short question it cut off the first, quieter words («How much …»)
     segs, _ = model.transcribe(audio, language=lang, beam_size=BEAM, vad_filter=len(audio) > 30 * 16000,
                                condition_on_previous_text=False, hotwords=HOTWORDS)
+    segs = [s for s in segs if not (s.no_speech_prob > 0.6 and s.avg_logprob < -0.8)]   # the model itself says: no speech
     text = " ".join(s.text.strip() for s in segs).strip()
     if hallucinated(text):
         print(f"STT dropped a hallucinated transcript ({len(text)} chars)", flush=True)
