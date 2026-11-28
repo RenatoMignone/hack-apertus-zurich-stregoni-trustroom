@@ -182,6 +182,8 @@ CRITIC_REPLAN_BUDGET_S = float(os.getenv("CRITIC_REPLAN_BUDGET_S") or 6)
 # the critic never pushes a turn past this (seconds from the request): judge ≤ 4 s, re-plan ≤ 6 s, second judge in the rest
 TURN_DEADLINE_S = float(os.getenv("TURN_DEADLINE_S") or 9.5)
 PLAN_FALLBACK_BUDGET_S = float(os.getenv("PLAN_FALLBACK_BUDGET_S") or 4)
+# after a doc70 cut the 8B answers, may translate a code verdict and the reviewer runs: ~4 s kept for that
+DOC70_RESERVE_S = float(os.getenv("DOC70_RESERVE_S") or 4.2)
 CRITIC_MIN_JUDGE_S = 1.0
 CRITIC_MIN_REPLAN_S = 2.5
 CRITIC_JUDGE2_RESERVE_S = 1.5
@@ -1159,7 +1161,8 @@ async def chat_turn(req: ChatRequest) -> dict:
                 # the 70B gets a time budget; when it is used up, what it understood so far (calculations, draft) goes to the 8B
                 d70 = await asyncio.wait_for(doc70.answer(ddocs[:4], last_user, history, led, lang,
                                                           [document_result["verdict"]] if isinstance(document_result.get("verdict"), str) else [],
-                                                          state=d70_state), timeout=DOC70_BUDGET_S)
+                                                          state=d70_state),
+                                       timeout=min(DOC70_BUDGET_S, max(3.0, TURN_DEADLINE_S - DOC70_RESERVE_S - (time.time() - t0))))
             except asyncio.TimeoutError:
                 d70 = None
                 print(f"doc70 budget {DOC70_BUDGET_S}s used up: partial notes to the 8B", flush=True)
@@ -1169,7 +1172,8 @@ async def chat_turn(req: ChatRequest) -> dict:
                 sources += d70["sources"]   # calculator results of this turn and the banking facts count as verified
             elif (notes := doc70.partial_notes(d70_state)):
                 print("doc70 partial notes: " + notes[:900].replace("\n", " | "), flush=True)
-                msgs[0]["content"] += "\n\n" + notes
+                # the notes are English: the language line comes again after them (no translation round, ~2-3 s)
+                msgs[0]["content"] += "\n\n" + notes + f"\nAnswer in {LANG_NAME[lang]}."
                 sources += [d70_state.get("facts") or "", *d70_state.get("results", [])]
                 d70_fallback = next((d_ for d_ in reversed(d70_state.get("drafts") or []) if not leaks.has_working(d_)), "")
     for rnd in range(0 if doc_reply else MAX_ROUNDS):
