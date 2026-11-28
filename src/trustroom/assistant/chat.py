@@ -561,8 +561,9 @@ def horizon_candidate(question: str, last_bot: str, today) -> bool:
     """«30'000 francs and by the next 2 months» right after we asked for the cost and date, or «can I afford Japan for
     30'000 by the end of January?» at once (a goal with a cost and a date)."""
     q = question or ""
-    if AF.cost_in(q) is None or AF.CANCEL_Q.search(q):
-        return False
+    if AF.cost_in(q) is None or AF.CANCEL_Q.search(q) or AF.FLOOR_ASKED.search(q) or AF.NO_SAVINGS.search(q) or AF.HALF_RX.search(q) \
+            or re.search(r"instal|\braten?\b|\brate\b|mensualit|buffer|puffer|notgroschen|cuscinetto|coussin|\bpays?\b|zahlt|paga|paie", q, re.I):
+        return False   # a floor, «without savings», instalments, a buffer or a shared cost: the existing afford_plan computes it
     if _asked_lang(last_bot, ASK_PREFIX):
         return True
     bills = AF.BILL_RX.search(re.sub(r"\b(month|monat|mese|mois)\b", " ", q, flags=re.I))
