@@ -1492,8 +1492,21 @@ function exportButtons(block) {
         if (!r.ok || !b.download_url || !safePath(b.download_url)) throw new Error(typeof b.detail === "string" ? b.detail : "The file could not be created.");
         const file = await fetch(b.download_url, { headers: { "X-Token": ctx.access_token || "" } });
         if (!file.ok) throw new Error("The file could not be downloaded.");
-        const url = URL.createObjectURL(await file.blob());
-        const link = h("a", { href: url, download: b.filename || ("trustroom." + fmt) });
+        const blob = await file.blob();
+        const name = b.filename || ("trustroom." + fmt);
+        const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        const f = (typeof File === "function") ? new File([blob], name, { type: blob.type || (fmt === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv") }) : null;
+        if (IOS && f && navigator.canShare && navigator.canShare({ files: [f] })) {
+          // iPhone/iPad: the WebView ignores <a download> (an .xlsx would just not open); the share sheet saves it
+          // («Save to Files», Excel, Numbers). Sharing needs a fresh tap, so the button becomes «Save …».
+          btn.disabled = false; btn.textContent = fmt === "xlsx" ? "Save Excel file" : "Save CSV file";
+          const share = async (ev) => { ev.stopImmediatePropagation(); btn.removeEventListener("click", share, true);
+            try { await navigator.share({ files: [f], title: name }); } catch (_) {} btn.textContent = old; };
+          btn.addEventListener("click", share, true);
+          return;
+        }
+        const url = URL.createObjectURL(f || blob);
+        const link = h("a", { href: url, download: name });
         document.body.append(link); link.click(); link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         btn.textContent = old;
