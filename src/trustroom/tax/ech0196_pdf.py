@@ -184,7 +184,38 @@ def _parse(xml_bytes: bytes) -> dict:
             "payments": [{"date": p.get("paymentDate"), "name": p.get("name", ""), "amount": float(p.get("amount") or 0),
                           "a": float(p.get("grossRevenueA") or 0), "b": float(p.get("grossRevenueB") or 0),
                           "vst": float(p.get("withHoldingTaxClaim") or 0)} for p in ba.findall(q("payment"))]})
-    return {"id": root.get("id"), "creation": root.get("creationDate", ""), "period": root.get("taxPeriod"),
+    liabilities = []
+    for la in root.iter(q("liabilityAccount")):
+        tv = la.find(q("taxValue"))
+        liabilities.append({
+            "number": la.get("bankAccountNumber") or la.get("iban") or "", "name": la.get("bankAccountName", ""),
+            "currency": la.get("bankAccountCurrency", "CHF"), "tax_value": float(la.get("totalTaxValue") or 0),
+            "ref": tv.get("referenceDate") if tv is not None else "", "interest": float(la.get("totalGrossRevenueB") or 0),
+            "payments": [{"date": p.get("paymentDate"), "name": p.get("name", ""), "amount": float(p.get("amount") or 0),
+                          "booking": p.get(f"{{{EXT_NS}}}bookingId") or ""} for p in la.findall(q("payment"))]})
+    lol = root.find(q("listOfLiabilities"))
+    securities = []
+    for dep in root.iter(q("depot")):
+        for sec in dep.findall(q("security")):
+            tv = sec.find(q("taxValue"))
+            g = (lambda k: tv.get(k) if tv is not None else None)  # noqa: E731
+            securities.append({
+                "depot": dep.get("depotNumber", ""), "isin": sec.get("isin", ""), "name": sec.get("securityName", ""),
+                "currency": sec.get("currency", "CHF"), "quantity": g("quantity") or "", "unit_price": g("unitPrice"),
+                "fx": g("exchangeRate"), "value": float(g("value")) if g("value") is not None else None,
+                "price_date": g(f"{{{EXT_NS}}}priceDate"), "note": g(f"{{{EXT_NS}}}note") or "Kurs per Stichtag fehlt",
+                "payments": [{"date": p.get("paymentDate"), "name": p.get("name", ""), "amount": float(p.get("amount") or 0),
+                              "a": float(p.get("grossRevenueA") or 0), "b": float(p.get("grossRevenueB") or 0),
+                              "vst": float(p.get("withHoldingTaxClaim") or 0)} for p in sec.findall(q("payment"))]})
+    los = root.find(q("listOfSecurities"))
+    lba = root.find(q("listOfBankAccounts"))
+    fl = lambda el, k: float(el.get(k) or 0) if el is not None else 0.0  # noqa: E731
+    return {"liabilities": liabilities, "debt_total": fl(lol, "totalTaxValue"), "debt_interest": fl(lol, "totalGrossRevenueB"),
+            "securities": securities, "sec_total": fl(los, "totalTaxValue"), "sec_a": fl(los, "totalGrossRevenueA"),
+            "sec_b": fl(los, "totalGrossRevenueB"), "sec_vst": fl(los, "totalWithHoldingTaxClaim"),
+            "bank_total": fl(lba, "totalTaxValue") if lba is not None else float(root.get("totalTaxValue") or 0),
+            "bank_a": fl(lba, "totalGrossRevenueA"), "bank_b": fl(lba, "totalGrossRevenueB"), "bank_vst": fl(lba, "totalWithHoldingTaxClaim"),
+            "id": root.get("id"), "creation": root.get("creationDate", ""), "period": root.get("taxPeriod"),
             "from": root.get("periodFrom"), "to": root.get("periodTo"), "canton": root.get("canton"),
             "total_tax_value": float(root.get("totalTaxValue") or 0), "total_a": float(root.get("totalGrossRevenueA") or 0),
             "total_b": float(root.get("totalGrossRevenueB") or 0), "total_vst": float(root.get("totalWithHoldingTaxClaim") or 0),
@@ -251,7 +282,8 @@ def build_ech0196_pdf(xml_bytes: bytes, meta: dict | None = None) -> tuple[bytes
     h1 = ParagraphStyle("h1", parent=base, fontName="Helvetica-Bold", fontSize=15, leading=19, spaceAfter=2)
     warn = ParagraphStyle("w", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14,
                           textColor=colors.HexColor("#b71c1c"), spaceAfter=6)
-    h2 = ParagraphStyle("h2", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, spaceBefore=8, spaceAfter=4)
+    h2 = ParagraphStyle("h2", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, spaceBefore=8, spaceAfter=4,
+                        keepWithNext=1)
     P = lambda t, s=cell: Paragraph(escape(str(t)), s)  # noqa: E731
     accent = colors.HexColor("#1f3a5f")
     grid = TableStyle([("BACKGROUND", (0, 0), (-1, 0), accent), ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -275,19 +307,35 @@ def build_ech0196_pdf(xml_bytes: bytes, meta: dict | None = None) -> tuple[bytes
     it.setStyle(TableStyle([("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
     story += [it, Spacer(1, 3 * mm)]
 
-    # ---- summary (Steuerwert / Bruttoertrag A (mit VSt) / B (ohne VSt) / Verrechnungssteueranspruch)
+    # ---- summary (Steuerwert / Bruttoertrag A (mit VSt) / B (ohne VSt) / Verrechnungssteueranspruch / Schuldzinsen)
+    # assets (bank accounts + securities) and debts are totalled SEPARATELY: never netted
     story.append(Paragraph("Zusammenfassung (Beträge in CHF)", h2))
-    sw = [55 * mm, 45 * mm, 45 * mm, 45 * mm, 45 * mm]
-    st = Table([[P("", head), Paragraph(f"Steuerwert per {_de(ref)}", head_r),
-                 Paragraph("Bruttoertrag mit Verrechnungssteuer (A)", head_r),
-                 Paragraph("Bruttoertrag ohne Verrechnungssteuer (B)", head_r), Paragraph("Verrechnungssteueranspruch", head_r)],
-                [P("Bankkonten", bold), P(_chf(d["total_tax_value"]), cell_r), P(_chf(d["total_a"]), cell_r),
-                 P(_chf(d["total_b"]), cell_r), P(_chf(d["total_vst"]), cell_r)],
-                [P("Total", bold), P(_chf(d["total_tax_value"]), cell_r), P(_chf(d["total_a"]), cell_r),
-                 P(_chf(d["total_b"]), cell_r), P(_chf(d["total_vst"]), cell_r)]], colWidths=sw, hAlign="LEFT")
+    has_sec, has_debt = bool(d["securities"]), bool(d["liabilities"])
+    sw = [65 * mm, 37.6 * mm, 37.6 * mm, 37.6 * mm, 37.6 * mm, 37.6 * mm] if has_debt else [65 * mm, 47 * mm, 47 * mm, 47 * mm, 47 * mm]
+    Z = lambda v: P(_chf(v), cell_r)  # noqa: E731
+    srows = [[P("", head), Paragraph(f"Steuerwert per {_de(ref)}", head_r),
+              Paragraph("Bruttoertrag mit Verrechnungssteuer (A)", head_r),
+              Paragraph("Bruttoertrag ohne Verrechnungssteuer (B)", head_r), Paragraph("Verrechnungs-<br/>steueranspruch", head_r)]
+             + ([Paragraph(f"Schuldzinsen {d['period']}", head_r)] if has_debt else []),
+             [P("Bankkonten", bold), Z(d["bank_total"]), Z(d["bank_a"]), Z(d["bank_b"]), Z(d["bank_vst"])]]
+    if has_sec:
+        srows.append([P("Wertschriften", bold), Z(d["sec_total"]), Z(d["sec_a"]), Z(d["sec_b"]), Z(d["sec_vst"])])
+    srows.append([P("Total Vermögen" + (" (Bankkonten + Wertschriften)" if has_sec else ""), bold), Z(d["total_tax_value"]),
+                  Z(d["total_a"]), Z(d["total_b"]), Z(d["total_vst"])])
+    if has_debt:
+        srows.append([P("Schulden (Total)", bold), Z(-d["debt_total"]), P("", cell_r), P("", cell_r), P("", cell_r), Z(d["debt_interest"])])
+    if has_debt:   # the Schuldzinsen column is empty on the asset rows
+        srows = [srows[0]] + [r if len(r) == 6 else r + [P("", cell_r)] for r in srows[1:]]
+    st = Table(srows, colWidths=sw, hAlign="LEFT")
     st.setStyle(grid)
-    story += [st, Paragraph("Zinsen bis CHF 200 pro Konto und Jahr unterliegen nicht der Verrechnungssteuer (Spalte B). "
-                            "Säule-3a-Guthaben sind kein steuerbares Vermögen und nicht aufgeführt.", small)]
+    tot_rows = [len(srows) - (2 if has_debt else 1)] + ([len(srows) - 1] if has_debt else [])
+    for r in tot_rows:
+        st.setStyle(TableStyle([("LINEABOVE", (0, r), (-1, r), 0.9, accent)]))
+    notes = ["Zinsen bis CHF 200 pro Konto und Jahr unterliegen nicht der Verrechnungssteuer (Spalte B).",
+             "Säule-3a-Guthaben sind kein steuerbares Vermögen und nicht aufgeführt."]
+    if has_debt:
+        notes.append("Vermögen und Schulden sind getrennt ausgewiesen und nicht miteinander verrechnet; Schulden mit Minuszeichen.")
+    story += [st, Paragraph(" ".join(notes), small)]
 
     # ---- accounts
     story.append(Paragraph("Bankkonten", h2))
@@ -301,12 +349,62 @@ def build_ech0196_pdf(xml_bytes: bytes, meta: dict | None = None) -> tuple[bytes
         for p in a["payments"]:
             rows.append([P(_de(p["date"])), P("Zins: " + p["name"]), P("CHF"), P(_chf(p["amount"]), cell_r), P(""),
                          P(_chf(p["a"]), cell_r), P(_chf(p["b"]), cell_r), P(_chf(p["vst"]), cell_r)])
-    rows.append([P(""), P("Total Bankkonten", bold), P("CHF"), P(""), P(_chf(d["total_tax_value"]), cell_r),
-                 P(_chf(d["total_a"]), cell_r), P(_chf(d["total_b"]), cell_r), P(_chf(d["total_vst"]), cell_r)])
+    rows.append([P(""), P("Total Bankkonten", bold), P("CHF"), P(""), P(_chf(d["bank_total"]), cell_r),
+                 P(_chf(d["bank_a"]), cell_r), P(_chf(d["bank_b"]), cell_r), P(_chf(d["bank_vst"]), cell_r)])
     at = Table(rows, colWidths=[20 * mm, 68 * mm, 18 * mm, 28 * mm, 28 * mm, 28 * mm, 28 * mm, 25 * mm],
                repeatRows=1, hAlign="LEFT")
     at.setStyle(grid)
-    story += [at, Spacer(1, 4 * mm),
+    story += [at]
+
+    # ---- securities
+    if d["securities"]:
+        story.append(Paragraph("Wertschriften", h2))
+        rows = [[P("Datum", head), P("Bezeichnung / ISIN / Depot", head), Paragraph("Anzahl", head_r), Paragraph("Kurs / Devisenkurs", head_r),
+                 Paragraph("Steuerwert CHF", head_r), Paragraph("Ertrag A (mit VSt)", head_r),
+                 Paragraph("Ertrag B (ohne VSt)", head_r), Paragraph("VSt-Anspruch", head_r)]]
+        for x in d["securities"]:
+            if x["value"] is not None:
+                kurs = f"{x['currency']} {x['unit_price']}" + (f"<br/>FX {x['fx']}" if x.get("fx") else "") + \
+                       (f"<br/><font size=6.5>Kurs vom {_de(x['price_date'])}</font>" if x.get("price_date") else "")
+                val = P(_chf(x["value"]), cell_r)
+            else:
+                kurs, val = "–", Paragraph(f"<i>{escape(x['note'])}</i>", cell_r)
+            ga = sum(p["a"] for p in x["payments"])
+            gb = sum(p["b"] for p in x["payments"])
+            gv = sum(p["vst"] for p in x["payments"])
+            rows.append([P(_de(ref)), Paragraph(f"<b>{escape(x['name'])}</b><br/>{escape(x['isin'])} · Depot {escape(x['depot'])}", cell),
+                         P(x["quantity"], cell_r), Paragraph(kurs, cell_r), val, P(_chf(ga), cell_r), P(_chf(gb), cell_r), P(_chf(gv), cell_r)])
+            for p in x["payments"]:
+                rows.append([P(_de(p["date"])), P("Ertrag: " + p["name"]), P(""), P(""), P(""),
+                             P(_chf(p["a"]), cell_r), P(_chf(p["b"]), cell_r), P(_chf(p["vst"]), cell_r)])
+        rows.append([P(""), P("Total Wertschriften", bold), P(""), P(""), P(_chf(d["sec_total"]), cell_r),
+                     P(_chf(d["sec_a"]), cell_r), P(_chf(d["sec_b"]), cell_r), P(_chf(d["sec_vst"]), cell_r)])
+        wt = Table(rows, colWidths=[20 * mm, 68 * mm, 22 * mm, 30 * mm, 28 * mm, 28 * mm, 28 * mm, 25 * mm], repeatRows=1, hAlign="LEFT")
+        wt.setStyle(grid)
+        story += [wt, Paragraph("Stückzahl per Stichtag aus den Depottransaktionen; Steuerwert = letzter Schlusskurs bis zum "
+                                "Stichtag × Devisenkurs der Bank. Erträge brutto aus den Gutschriften (VSt-Anspruch = abgezogene "
+                                "Verrechnungssteuer). Massgebend für die Veranlagung ist die ESTV-Kursliste.", small)]
+
+    # ---- liabilities (Schulden) with the debt interest paid in the period
+    if d["liabilities"]:
+        story.append(Paragraph("Schulden", h2))
+        rows = [[P("Datum", head), P("Bezeichnung / Vertragsnummer", head), P("Währung", head),
+                 Paragraph(f"Schuld per {_de(ref)}", head_r), Paragraph("Steuerwert CHF", head_r),
+                 Paragraph(f"Schuldzinsen {d['period']}", head_r), P("Buchung", head)]]
+        for x in d["liabilities"]:
+            nm = x["name"].replace(x["number"], "").strip() or x["name"]
+            rows.append([P(_de(x["ref"])), Paragraph(f"<b>{escape(nm)}</b><br/>Nr. {escape(x['number'])}", cell), P(x["currency"]),
+                         P(_chf(x["tax_value"]), cell_r), P(_chf(-x["tax_value"]), cell_r), P(_chf(x["interest"]), cell_r), P("")])
+            for p in x["payments"]:
+                rows.append([P(_de(p["date"])), P(p["name"]), P("CHF"), P(""), P(""), P(_chf(p["amount"]), cell_r), P(p["booking"])])
+        rows.append([P(""), P("Total Schulden / Total Schuldzinsen", bold), P("CHF"), P(_chf(d["debt_total"]), cell_r),
+                     P(_chf(-d["debt_total"]), cell_r), P(_chf(d["debt_interest"]), cell_r), P("")])
+        lt = Table(rows, colWidths=[20 * mm, 80 * mm, 18 * mm, 32 * mm, 32 * mm, 32 * mm, 31 * mm], repeatRows=1, hAlign="LEFT")
+        lt.setStyle(grid)
+        story += [lt, Paragraph("Hypotheken und Kredite bei der Bank. Schuldzinsen = im Zeitraum belastete Zinsen, jede Zahlung "
+                                "mit ihrer Buchung; Amortisationen sind keine Schuldzinsen und nicht enthalten.", small)]
+
+    story += [Spacer(1, 4 * mm),
               Paragraph(escape(f"Die letzten {n_sheets} Seite(n) enthalten den maschinenlesbaren Inhalt (XML nach eCH-0196) "
                                f"als {len(segments)} PDF417-Barcode(s). Jede Seite trägt am linken Rand einen CODE128C-"
                                f"Seitenbarcode nach der Technischen Wegleitung der SSK. Es wird keine Steuer berechnet."), small)]
