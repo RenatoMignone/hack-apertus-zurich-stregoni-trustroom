@@ -278,11 +278,13 @@ def payslip(text: str, led, q: str) -> dict:
         if rs["verdict"]:
             rs["facts"] = {**rs["facts"], "payslip_checks": checks}
             return rs
+    match_q = None
     if allowances and re.search(r"child|kinder|allocation|assegn|zulage", ql):
         a = allowances[0]
         verdict = (f"Yes: the child allowance of CHF {a['amount']:.2f} is included; it is added after the deductions, "
                    f"so the payout is CHF {payout:.2f}" + (f", credited on {booking and _entry(booking)['date']}." if booking else "."))
-    elif re.search(r"match|received|credited|on my account|erhalten|gutgeschrieben|überein|ricevut|corrispond|reçu|correspond", ql) and payout is not None:
+    elif (match_q := re.search(r"match|received|credited|arrived|on my account|erhalten|gutgeschrieben|überein|angekommen|eingegangen|auf meinem konto|"
+                               r"ricevut|arrivat|corrispond|reçu|arrivé|correspond", ql)) and payout is not None:
         if booking and checks.get("payout_matches_salary_booking"):
             verdict = (f"Yes: the payout of CHF {payout:.2f} on the payslip ({f['period']}) matches the salary credited to your account on "
                        f"{_entry(booking)['date']}, CHF {booking.amount:.2f}." + (" The amounts on the payslip also add up." if all_ok else ""))
@@ -291,6 +293,10 @@ def payslip(text: str, led, q: str) -> dict:
                        f"(difference CHF {f['difference_booking_minus_payout']:.2f}).")
         else:
             verdict = f"The payslip shows a payout of CHF {payout:.2f}, but no salary credit was found in your account for that month yet."
+        if re.search(r"prozent|percent|%|per ?cento|pour ?cent|abzüg|deduct|ded[uo]z|déduct|brutto|gross|lordo|brut", ql) and gross and total is not None and net is not None:
+            # two questions in one («what share goes to deductions? and did the payout really arrive?»): both answers
+            verdict = (f"Your gross salary is CHF {gross:.2f}; deductions of CHF {-total:.2f} are {f['deductions_share_of_gross_pct']} % of gross, "
+                       f"leaving a net salary of CHF {net:.2f}. " + verdict)
     elif re.search(r"lower|gross|brutto|why|warum|net", ql) and gross and net is not None:
         verdict = (f"Your gross salary is CHF {gross:.2f}; deductions of CHF {-total:.2f} ({f['deductions_share_of_gross_pct']} % of gross) "
                    f"for social insurances and the pension fund leave a net salary of CHF {net:.2f}.")
@@ -301,6 +307,7 @@ def payslip(text: str, led, q: str) -> dict:
     else:
         verdict = None
     return {"facts": f, "checks": checks, "all_checks_ok": all_ok, "notes": notes, "verdict": verdict,
+            "verdict_keys": re.findall(r"\d\d\.\d\d\.\d{4}", verdict or "")[:1] if match_q else [],
             "_table": ("Payslip " + (f["period"] or ""), [{"item": "Gross salary", "amount": gross}] + deductions +
                        [{"item": "Net salary", "amount": net}] + allowances + [{"item": "Payout", "amount": payout}],
                        [booking] if booking else [])}
@@ -342,6 +349,39 @@ def rental(text: str, led, q: str) -> dict:
     every, options = options, options[:5]
     f["next_possible_termination_dates"] = options
     ql = q.lower()
+    yearly = re.search(r"(pro|per|im|a|par|all') ?(jahr|year|anno|an)\b|annual|jährlich|jaehrlich|annu\w*|yearly", ql)
+    order = re.search(r"überweis\w*|dauerauftrag|standing order|each month|every month|jeden monat|monatlich|ogni mese|chaque mois|"
+                      r"ordine permanente|ordre permanent|stimmt|match|übereinstimm\w*|überein|corrispond\w*|correspond\w*", ql)
+    gross_m = f.get("gross_rent_month") or (r2((f.get("net_rent_month") or 0) + (f.get("service_charges_month") or 0)) or None)
+    if (yearly or order) and gross_m:
+        # «what does the flat cost per year in total, incl. the deposit insurance? does my monthly transfer match the contract?»
+        prem_y = f.get("deposit_insurance_premium_year") or 0
+        rent_y = r2(gross_m * 12)
+        f["rent_year"] = rent_y
+        f["total_year"] = r2(rent_y + prem_y)
+        rent_pay = [e for e in led.entries if e.amount < 0 and led.today.isoformat() >= e.date >= (led.today - dt.timedelta(days=100)).isoformat()
+                    and re.search(r"miete|mietzins|loyer|affitto|rent\b|wohnung|liegenschaft|verwaltung|immobil|wohnbau", f"{e.text} {e.counterparty}", re.I)
+                    and 0.5 * gross_m <= -e.amount <= 1.5 * gross_m and not re.search(r"steuer|tax|impôt|impost", f"{e.text} {e.counterparty}", re.I)]
+        exact = [e for e in rent_pay if abs(-e.amount - gross_m) < 0.011]
+        rent_pay = exact or rent_pay
+        parts = [f"By the contract the flat costs CHF {_chf(gross_m)} per month (rent incl. service charges), i.e. 12 × CHF {_chf(gross_m)} = CHF {_chf(rent_y)} per year"
+                 + (f"; with the rent-deposit insurance premium (Kautionsversicherung) of CHF {_chf(prem_y)} per year the total is CHF {_chf(f['total_year'])} per year." if prem_y else ".")]
+        keys = [f"{f['total_year']:.2f}"]
+        if rent_pay:
+            last = rent_pay[-1]
+            f["monthly_payment_found"] = _entry(last)
+            same = abs(-last.amount - gross_m) < 0.011
+            parts.append((f"Your monthly payment matches the contract: CHF {_chf(-last.amount)} to {last.counterparty} on {_entry(last)['date']}"
+                          + (f" (also {len(rent_pay) - 1} earlier months with the same amount)" if len(rent_pay) > 1 and all(abs(-e.amount - gross_m) < 0.011 for e in rent_pay) else "") + ".")
+                         if same else
+                         f"Your monthly payment does not match: CHF {_chf(-last.amount)} to {last.counterparty} on {_entry(last)['date']}, "
+                         f"the contract says CHF {_chf(gross_m)} (difference CHF {_chf(r2(-last.amount - gross_m))}).")
+        elif order:
+            parts.append("I found no rent payment in your account in the last three months to compare with.")
+        return {"facts": f, "verdict": " ".join(parts), "verdict_keys": keys, "_table": ("Rent by the contract", [
+            {"item": "Gross rent per month", "amount": gross_m}, {"item": "Rent per year (12 ×)", "amount": rent_y}]
+            + ([{"item": "Deposit insurance premium per year", "amount": prem_y}, {"item": "Total per year", "amount": f["total_year"]}] if prem_y else []),
+            [e for e in rent_pay[-3:]])}
     if re.search(r"deposit|kaution|caution|cauzione|garantie", ql) and f.get("deposit"):
         return _deposit(text, led, f)
     if re.search(r"salary|income|earn|lohn|gehalt|einkommen|stipendio|salaire|revenu", ql):
@@ -479,6 +519,11 @@ def instalment(text: str, led, q: str) -> dict:
         ck["last_paid"] = _entry(paid[-1])
     if n and rate:
         rem = max(n - len(paid), 0)
+        if first:   # the contract's own payment plan: instalments due after today (debits can be missing or booked late)
+            sched = sum(1 for i in range(n) if add_months(first, i) > led.today)
+            ck["instalments_due_after_today_by_plan"] = sched
+            if sched != rem:
+                rem = sched
         ck["instalments_remaining"] = rem
         ck["remaining_to_pay_if_instalments_continue"] = r2(rem * rate)
         if first:
@@ -495,11 +540,20 @@ def instalment(text: str, led, q: str) -> dict:
     if re.search(r"Eigentumsvorbehalt", t):
         f["ownership"] = "The item remains the lender's property until fully paid."
     verdict = None
+    keys = []
     if "remaining_to_pay_if_instalments_continue" in ck:
-        verdict = (f"{ck['instalments_paid_found_in_account']} of {n} instalments of CHF {rate:.2f} have been debited; "
-                   f"{ck['instalments_remaining']} remain, CHF {ck['remaining_to_pay_if_instalments_continue']:.2f} in total"
-                   + (f", the last on {f['last_instalment']}." if f["last_instalment"] else "."))
-    return {"facts": f, "check": ck, "verdict": verdict,
+        verdict = (f"{ck['instalments_remaining']} of {n} instalments of CHF {rate:.2f} are still to pay"
+                   + (f" (next on {ck['next_instalment_date']}, the last on {f['last_instalment']})" if ck.get("next_instalment_date") and f["last_instalment"] else "")
+                   + f": CHF {ck['remaining_to_pay_if_instalments_continue']:.2f} in total. {ck['instalments_paid_found_in_account']} instalments have been debited from your account so far.")
+        keys = [f"{ck['remaining_to_pay_if_instalments_continue']:.2f}"]
+        if ck.get("estimated_interest_saved") is not None and re.search(
+                r"save|spar|risparm|économ|pay\w* (it |this |the rest )?off|abzahl|ablös|vorzeitig|early|repay|zurückzahl|rimbors|rembours|estingu|solde|now|jetzt|subito|maintenant", q, re.I):
+            verdict += (f" If you repay the rest now, the interest for the unused credit period is waived (Art. 17 KKG): instead of "
+                        f"CHF {ck['remaining_to_pay_if_instalments_continue']:.2f} you would pay about CHF {ck['estimated_early_payoff_today']:.2f}, "
+                        f"saving about CHF {ck['estimated_interest_saved']:.2f} (estimate from the effective annual rate of {eff:.2f} %; "
+                        f"ask {f['lender'] or 'the lender'} for the exact payoff amount).")
+            keys.append(f"{ck['estimated_interest_saved']:.2f}")
+    return {"facts": f, "check": ck, "verdict": verdict, "verdict_keys": keys if verdict else [],
             "_table": ("Instalments", [{"item": "Paid (debits found)", "amount": ck["paid_so_far"]},
                                        {"item": "Still to pay", "amount": ck.get("remaining_to_pay_if_instalments_continue")},
                                        {"item": "Estimated payoff today", "amount": ck.get("estimated_early_payoff_today")}], paid)}
@@ -576,14 +630,73 @@ def renewal(text: str, led, q: str) -> dict:
                      + "; a fixed-rate option costs more today but keeps rate and cost certain for the whole term, and leaving it before maturity usually costs a prepayment penalty. "
                        "This is a neutral comparison, not a recommendation; the bank's mortgage adviser can discuss it with you.")
         verdict += " " + risk_note
-    if re.search(r"answer|don.t|no reply|15|deadline|reagier|antwort|répond|rispond", q.lower()) and f["if_no_answer"]:
-        verdict = (f"If you do not answer by {f['answer_deadline']}, the bank says: {f['if_no_answer']}")
+    keys = []
+    scen = re.search(r"saron[^\d]{0,25}?(-?\d+(?:[.,]\d+)?)\s*(?:%|prozent|percent|pour ?cent|per ?cento)", q, re.I)
+    if scen and mg is not None and f["tranche_amount"] and ranked:
+        s_ = float(scen[1].replace(",", "."))
+        amt_ = f["tranche_amount"]
+        scen_rows = []
+        for v in ranked:
+            if "SARON" in v["type"]:
+                rate_ = round(s_ + mg, 2)
+                cost = r2(amt_ * rate_ / 100)
+            else:
+                rate_ = pct([v["rate"]])
+                cost = v["interest_per_year"]
+            yrs = re.search(r"(\d+)\s*Jahre", v["option"])
+            scen_rows.append({"option": v["option"], "rate_pct": rate_, "interest_per_year": cost, "years": int(yrs[1]) if yrs else None,
+                              "term": v.get("term")})
+        scen_rows.sort(key=lambda r: r["interest_per_year"])
+        sr = next(r for r in scen_rows if "SARON" in r["option"])
+        best = scen_rows[0]
+        f["saron_scenario"] = {"saron_pct": s_, "margin_pct": mg, "amount": amt_, "options_sorted_by_cost_per_year": scen_rows}
+        pos = scen_rows.index(sr) + 1
+        three = next((r for r in scen_rows if r["years"] == 3 and "SARON" not in r["option"]), None)
+        verdict = (f"If SARON is at {s_:.2f} %, the SARON mortgage costs SARON + {mg:.2f} % = {sr['rate_pct']:.2f} % on CHF {_chf(amt_)}, "
+                   f"i.e. CHF {_chf(sr['interest_per_year'])} per year instead of CHF {_chf(next(v['interest_per_year'] for v in ranked if 'SARON' in v['type']))} today"
+                   + (" – the most expensive option" if pos == len(scen_rows) else f" (rank {pos} of {len(scen_rows)})") + ". "
+                   f"The cheapest per year would then be {best['option']} at {best['rate_pct']:.2f} % = CHF {_chf(best['interest_per_year'])} per year"
+                   + (f" ({best['term']})" if best.get("term") else "") + ". "
+                   + (f"Over the same 3 years (the SARON frame) the SARON mortgage would cost CHF {_chf(r2(sr['interest_per_year'] * 3))}, "
+                      f"{three['option']} CHF {_chf(r2(three['interest_per_year'] * 3))}. " if three else "")
+                   + "A neutral calculation with the offer's own margin, not a forecast or a recommendation.")
+        keys = [f"{sr['interest_per_year']:.2f}"]
+    term_q = re.search(r"(\d+)\s*(?:-\s*)?(?:jahre?s?|years?|yrs?|anni|anno|ans?)\b", q, re.I)
+    if (term_q or re.search(r"laufzeit|over the (whole |full )?term|whole term|ganze[nr]? (laufzeit|dauer)|durata|durée|total\w* (interest|zins)", q, re.I)) \
+            and sar and not scen:
+        # «with the 5-year fixed, how much more interest over the whole term than SARON at today's rate?»: both over the same
+        # years, from the offer's own yearly figures (SARON kept at today's rate: a what-if, not a forecast)
+        fixed_rows = []
+        for v in ranked:
+            yrs = re.search(r"(\d+)\s*Jahre", v["option"])
+            if yrs and "SARON" not in v["type"]:
+                fixed_rows.append((int(yrs[1]), v))
+        n_want = int(term_q[1]) if term_q else None
+        pick = next((x for x in fixed_rows if x[0] == n_want), None) or (max(fixed_rows, key=lambda x: x[0]) if fixed_rows and not n_want else None)
+        if pick:
+            n, fv = pick
+            tot_f, tot_s = r2(fv["interest_per_year"] * n), r2(sar["interest_per_year"] * n)
+            diff = r2(tot_f - tot_s)
+            f["term_comparison"] = {"years": n, "fixed_option": fv["option"], "fixed_per_year": fv["interest_per_year"], "fixed_total": tot_f,
+                                    "saron_per_year_today": sar["interest_per_year"], "saron_total_at_today_rate": tot_s, "difference": diff}
+            verdict = (f"Over {n} years {fv['option']} costs {n} × CHF {_chf(fv['interest_per_year'])} = CHF {_chf(tot_f)} interest. "
+                       f"The SARON mortgage at today's rate costs {n} × CHF {_chf(sar['interest_per_year'])} = CHF {_chf(tot_s)}. "
+                       + (f"The fixed rate would cost CHF {_chf(diff)} more over the {n} years" if diff >= 0 else f"The fixed rate would cost CHF {_chf(-diff)} less over the {n} years")
+                       + (f" ((CHF {_chf(fv['interest_per_year'])} − CHF {_chf(sar['interest_per_year'])}) × {n})." if diff >= 0 else ".")
+                       + " This assumes SARON stays at today's level for the whole term; nobody can predict that, and the SARON rate is reset quarterly. "
+                         "A neutral calculation from the offer's own figures, not a recommendation.")
+            keys = [f"{abs(diff):.2f}"]
+    if re.search(r"answer|don.t|no reply|15|deadline|reagier|antwort|répond|rispond|nothing|nichts|niente|nulla|rien|do nothing|nichts machen|nichts tun", q.lower()) and f["if_no_answer"]:
+        verdict = (f"{f['if_no_answer']}"
+                   + (f" Today that SARON option would cost CHF {_chf(sar['interest_per_year'])} per year (SARON 0 % + margin {mg:.2f} %); "
+                      f"the rate is set quarterly and rises when SARON rises." if sar and mg is not None else ""))
+        keys = [f["answer_deadline"]] if f["answer_deadline"] else []
     if re.search(r"pay back|repay|zurückzahl|rimbors|rembours|teilweise|partial", q.lower()):
         rp = _repay(led, text, _doc_text(led, "mortgage_contract"))
         if rp["verdict"]:
             rp["facts"] = {**rp["facts"], "answer_deadline": f["answer_deadline"], "if_no_answer": f["if_no_answer"]}
             return rp
-    return {"facts": f, "verdict": verdict, **({"must_mention_more": [("risk", risk_note)]} if risk_note and verdict and risk_note in verdict else {}),
+    return {"facts": f, "verdict": verdict, "verdict_keys": keys, **({"must_mention_more": [("risk", risk_note)]} if risk_note and verdict and risk_note in verdict else {}),
             "note": "Neutral comparison of the offer only; TrustRoom gives no recommendation. The choice depends on how much interest-rate risk you can carry; the bank's mortgage adviser can discuss it.",
             "_table": ("Renewal options (cost per year today)", [{"item": v["option"], "amount": v["interest_per_year"], "rate": v["rate"]} for v in ranked], [])}
 
@@ -681,6 +794,50 @@ def _age(led) -> int | None:
 
 
 # ------------------------------------------------------------------------------------------- pension certificate
+def pension_by_age(text: str) -> list[dict]:
+    """The certificate's table «Voraussichtliche Leistungen bei Pensionierung»: age, date, savings, pension per year."""
+    out = []
+    for r in rows(text):
+        if r and re.fullmatch(r"\d{2}", r[0].strip()) and 55 <= int(r[0]) <= 70:
+            m = money(r[1:])
+            d = next((c for c in r[1:] if DATE_RE.fullmatch(c.strip())), None)
+            if len(m) >= 2:
+                out.append({"age": int(r[0]), "date": d, "savings": m[0], "pension_per_year": m[1],
+                            "conversion_rate": next((c for c in r[1:] if "%" in c), None)})
+    return out
+
+
+def early_retirement(table: list[dict], q: str) -> dict | None:
+    """«with 62 instead of 65, how much less per month?»: two rows of the certificate's own table, difference in code."""
+    if len(table) < 2:
+        return None
+    ages = [int(a) for a in re.findall(r"\b(5[5-9]|6\d|70)\b", q or "")]
+    by = {r["age"]: r for r in table}
+    asked = [a for a in ages if a in by]
+    if not asked:
+        return None
+    base_age = 65 if 65 in by else max(by)
+    other = next((a for a in asked if a != base_age), None)
+    if other is None:
+        return None
+    if len(asked) >= 2 and asked[1] != other and asked[1] in by:
+        base_age = asked[1]
+    a, b = by[other], by[base_age]
+    dy = r2(b["pension_per_year"] - a["pension_per_year"])
+    dm = r2(dy / 12)
+    calc = {"age": other, "pension_per_year": a["pension_per_year"], "pension_per_month": r2(a["pension_per_year"] / 12),
+            "compared_with_age": base_age, "compared_pension_per_year": b["pension_per_year"],
+            "compared_pension_per_month": r2(b["pension_per_year"] / 12), "difference_per_year": dy, "difference_per_month": dm}
+    less = dy > 0
+    verdict = (f"Retiring at {other} instead of {base_age}, the certificate projects a pension of CHF {_chf(a['pension_per_year'])} per year "
+               f"(CHF {_chf(calc['pension_per_month'])} per month) instead of CHF {_chf(b['pension_per_year'])} (CHF {_chf(calc['compared_pension_per_month'])} per month): "
+               f"CHF {_chf(abs(dm))} {'less' if less else 'more'} per month, CHF {_chf(abs(dy))} per year"
+               + (f", with savings of CHF {_chf(a['savings'])} instead of CHF {_chf(b['savings'])}" if a.get("savings") and b.get("savings") else "")
+               + (f" and a conversion rate of {a['conversion_rate']} instead of {b['conversion_rate']}" if a.get("conversion_rate") and b.get("conversion_rate") else "")
+               + ". This is the fund's projection at today's salary and interest, not guaranteed.")
+    return {"verdict": verdict, "keys": [f"{abs(dm):.2f}"], "calc": calc}
+
+
 def pension(text: str, led, q: str) -> dict:
     t = " ".join(text.split())
     ret = row(text, r"^65$")
@@ -743,6 +900,16 @@ def pension(text: str, led, q: str) -> dict:
                "Disability, spouse/partner and orphan pensions are paid per year if you become disabled or die before retirement.",
                "Voluntary buy-in: extra payments are possible up to the amount shown; the certificate notes they are usually tax-deductible and cannot be withdrawn as a lump sum for 3 years."]
     ql = q.lower()
+    table = pension_by_age(text)
+    if table:
+        f["projected_pension_by_retirement_age"] = table
+    early = early_retirement(table, q)
+    if early:
+        out = {"facts": f, "verdict": early["verdict"], "verdict_keys": early["keys"], "early_retirement": early["calc"],
+               "note": "Projection of the certificate (today's salary and interest, not guaranteed); the pension fund's regulations are binding. No advice.",
+               "_table": ("Projected pension by retirement age", [{"item": f"Age {r['age']} ({r['date']})", "amount": r["pension_per_year"],
+                                                                  "per_month": r2(r["pension_per_year"] / 12)} for r in table], [])}
+        return out
     if re.search(r"partner|girlfriend|boyfriend|wife|husband|freundin|freund|ehefrau|ehemann|lebenspartner|concubin|compagn|happens to me|if i die|death|tod\b|stirb|stirbt|décès|morte", ql) and f["partner_pension_per_year"]:
         who = partner.get("partner_in_profile") or "your partner"
         verdict = (f"Not automatically: the certificate lists a partner's pension of CHF {_chf(f['partner_pension_per_year'])} per year, but {who} only gets it "
@@ -762,6 +929,13 @@ def pension(text: str, led, q: str) -> dict:
                    f"on an insured salary of CHF {_chf(f['insured_salary'])} (annual salary CHF {_chf(f['annual_salary'])} minus the coordination deduction of "
                    f"CHF {_chf(-f['coordination_deduction'] if f['coordination_deduction'] else None)}). If you stay until 65 at today's salary, the fund projects "
                    f"CHF {_chf(f['projected_savings_at_65_with_interest'])} in savings and a pension of CHF {_chf(f['projected_pension_per_year_at_65'])} per year (not guaranteed).")
+    if re.search(r"buy.?in|einkauf|einkaufen|riscatt|rachat", ql) and f["max_voluntary_buy_in"]:
+        verdict = (f"Your certificate allows a voluntary buy-in of up to CHF {_chf(f['max_voluntary_buy_in'])} " + (f"(as of {bi[1]}). " if (bi := re.search(r"Einkauf per (\d\d\.\d\d\.\d{4})", t)) else ". ") +
+                   "According to the certificate, buy-ins are usually deductible from taxable income, and benefits from them cannot be withdrawn as a lump sum "
+                   "for the next three years. A buy-in raises your retirement savings (and so the projected pension), but the money is tied up until retirement; "
+                   "whether it pays off for you depends on your tax situation and how much liquidity you need – the TrustRoom gives no advice on this, "
+                   "the pension fund or your advisor can calculate it.")
+        keys = [f"{f['max_voluntary_buy_in']:.2f}"]
     out = {"facts": f, "verdict": verdict, "verdict_keys": keys, "explanations": explain,
            "note": "Explanation of the certificate only; the pension fund's regulations are binding. No advice on buy-ins or other products.",
            "_table": ("Pension fund certificate", [
@@ -966,7 +1140,10 @@ def travel(text: str, led, q: str) -> dict:
     fx = re.search(r"Kursänderung von mehr als\s*-?\s*(\d+) %", t)
     share = 0.5 if re.search(r"half|hälfte|halb|metà|moitié|50 ?%|split|teilen", ql) else 1.0
     savs = [a for a in led.accounts if a.get("type") == "savings"]
-    acc = next((a for a in savs if re.search(r"reise|travel|trip|ferien|urlaub|holiday|vacanz|vacances|viaggio|voyage", str(a.get("savings_goal") or ""), re.I)), None) \
+    def _named(a):   # «nur vom Sparkonto Rücklagen»: the account the customer names wins
+        ws = [w for w in re.findall(r"[a-zäöüéè]{4,}", (a.get("name") or "").lower()) if w not in ("sparkonto", "konto", "account", "savings", "conto", "compte")]
+        return bool(ws) and all(w in ql for w in ws)
+    acc = next((a for a in led.accounts if _named(a)), None) or next((a for a in savs if re.search(r"reise|travel|trip|ferien|urlaub|holiday|vacanz|vacances|viaggio|voyage", str(a.get("savings_goal") or ""), re.I)), None) \
         or next((a for a in savs if re.search(r"langfrist|long", a["name"], re.I)), None) or (max(savs, key=lambda a: a["current_balance_chf"]) if savs else None)
     f = {**trip, "package_total": total, "persons": int(persons[1]) if persons else None, "not_included_estimate": extra,
          "deposit": {"pct": int(dep[1]), "amount": num(dep[2]), "when": "within 10 days after booking confirmation"} if dep else None,
@@ -996,6 +1173,9 @@ def travel(text: str, led, q: str) -> dict:
                     + f". Your account «{acc['name']}» holds CHF {_chf(bal)}, so CHF {_chf(f['remaining_after_your_share'])} would remain.")
                    if bal >= need else
                    f"Not fully: your share is CHF {_chf(need)}, your account «{acc['name']}» holds CHF {_chf(bal)}; CHF {_chf(r2(need - bal))} are missing.")
+        if share >= 1 and f["deposit"] and f["balance_payment"]:
+            verdict += (f" Payment schedule: deposit CHF {_chf(f['deposit']['amount'])} ({f['deposit']['pct']} %) within 10 days of booking, "
+                        f"the rest CHF {_chf(f['balance_payment']['amount'])} by {f['balance_payment']['due']}.")
         if share < 1 and f["deposit"] and f["balance_payment"]:
             verdict += (f" If you pay the whole package first and {other} pays you back: deposit CHF {_chf(f['deposit']['amount'])} within 10 days of booking, "
                         f"the rest CHF {_chf(f['balance_payment']['amount'])} by {f['balance_payment']['due']}.")
@@ -1015,8 +1195,8 @@ def _rent_share(led, rent_text: str | None, pay_text: str | None) -> dict:
     gross_rent = amt(rent_text, r"Bruttomietzins") if rent_text else None
     net_rent = amt(rent_text, r"Nettomietzins") if rent_text else None
     charges = amt(rent_text, r"Akontozahlung|Nebenkosten") if rent_text else None
-    rent_bk = [e for e in led.entries if e.amount < 0 and e.category.startswith("Wohnen") and e.type in ("standing_order", "ebill", "qr_bill", "domestic")
-               and e.date >= (led.today - dt.timedelta(days=100)).isoformat() and (not gross_rent or abs(-e.amount - gross_rent) < 0.011)]
+    rent_bk = [e for e in __import__("trustroom.assistant.resolver", fromlist=["x"]).rent_bookings(led)   # the recurring rent, never a one-off invoice
+               if e.date >= (led.today - dt.timedelta(days=100)).isoformat() and (not gross_rent or abs(-e.amount - gross_rent) < 0.011)]
     if gross_rent is None and rent_bk:
         gross_rent = -rent_bk[-1].amount
     gross = net = payout = None

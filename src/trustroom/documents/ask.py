@@ -66,9 +66,11 @@ TEMPLATE_Q = {
     "reminder": r"mean|bedeut|signif|instal|ratenzahl|monatsrat|\brate|pay|zahl|pag|inkasso|collection|consequen|folgen|"
                 r"conseguen|conséquen|afford|enough|reicht|\brent\b|miete|this month|diesen monat|help|hilfe|aiuto|aide",
     "instalment_contract": r"owe|left|remain|still|noch|\brest\b|paid off|abbezahlt|early|vorzeitig|instal|\brate|how many|wie viele|"
-                           r"quant[ei] rat|\bend\b|\bende\b|\bfine\b|fin\b|repay|zurückzahl|rimbors|rembours",   # interest cost, rate: asked from the contract text
+                           r"quant[ei] rat|\bend\b|\bende\b|\bfine\b|fin\b|repay|zurückzahl|rimbors|rembours|pay\w* (it |this |the rest )?off|abzahl|ablös|"
+                           r"save|spar|risparm|économ|estingu|solde",   # interest cost, rate: asked from the contract text
     "renewal_offer": r"cheap|günstig|economic|conveni|option|variant|compare|vergleich|confront|compar|risk|risiko|rischi|risque|"
-                     r"answer|reply|respond|deadline|antwort|reagier|rispond|répond|pay back|repay|zurückzahl|which|welche|quale|quelle|saron|fix",
+                     r"answer|reply|respond|deadline|antwort|reagier|rispond|répond|pay back|repay|zurückzahl|which|welche|quale|quelle|saron|fix|"
+                     r"nothing|nichts|niente|nulla|rien|happen|passiert|geschieht|succede|arrive",
     "interest_statement": r"interest|zins|debit|belast|tax|steuer|tass|impôt|match|correct|stimmt|corrett|exact",
     "pension_certificate": r"partner|girlfriend|boyfriend|wife|husband|freundin|freund|ehefrau|ehemann|lebenspartner|concubin|compagn|"
                            r"happens to me|if i die|death|\btod|stirb|décès|morte|retire|pension|rente|buy.?in|einkauf|riscatt|rachat|"
@@ -96,8 +98,16 @@ FREE_FIRST = re.compile(r"\bswitch|change (my |the )?(insurer|insurance|health i
                         r"cancel\w* (\d+|the trip|20|30)|annul|storn|what does it cost if we cancel|cost if (we|i) cancel", re.I)
 
 
+# a computed answer the fixed check gives even when FREE_FIRST wording («bis wann», «deadline») is in the question
+COMPUTED_FIRST = {
+    "rental_contract": re.compile(r"cancel|notice|kündig|terminat|move out|ausziehen|auszug|résili|disdett|disdic|preavvis", re.I),
+    "pension_certificate": re.compile(r"\b(5[89]|6[0-4])\b", re.I),
+}
+
+
 def is_template_question(dtype: str, question: str) -> bool:
-    if FREE_FIRST.search(question or "") and dtype in ("insurance_policy", "travel_offer", "rental_contract", "pension_certificate"):
+    if FREE_FIRST.search(question or "") and dtype in ("insurance_policy", "travel_offer", "rental_contract", "pension_certificate") \
+            and not (dtype in COMPUTED_FIRST and COMPUTED_FIRST[dtype].search(question or "")):
         return False
     rx = TEMPLATE_Q.get(dtype)
     return bool(rx and re.search(rx, question or "", re.I))

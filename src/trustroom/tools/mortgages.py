@@ -105,6 +105,20 @@ def _canton(led: Ledger) -> str:
         return "unknown"
 
 
+def tranche_table(led: Ledger) -> list[dict]:
+    """Every tranche from the loan data: balance, rate, maturity and interest per year at today's rate (code, never «not documented»)."""
+    out = []
+    for x in sorted(led.loans, key=lambda x: x.get("maturity_date") or "9999"):
+        bal, rate = x.get("balance"), x.get("interest_rate")
+        per_year = x.get("annual_interest_chf")
+        if per_year is None and bal is not None and rate is not None:
+            per_year = round(float(bal) * float(rate) / 100, 2)
+        out.append({"tranche": _loan_label(x), "rate_type": "SARON" if (x.get("rate_type") or "").lower() == "saron" else "fixed",
+                    "balance": bal, "rate": rate, "maturity": x.get("maturity_date"), "maturity_text": _ddmmyyyy(x.get("maturity_date")),
+                    "interest_per_year": per_year})
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ 1 interest paid
 def mortgage_interest_paid(led: Ledger, year: int | None = None) -> tuple[dict, list]:
     if not led.loans and not _loan_bookings(led, "interest"):
@@ -143,7 +157,7 @@ def mortgage_interest_paid(led: Ledger, year: int | None = None) -> tuple[dict, 
                + (f"The amortisation of CHF {_fmt(amort)} is repayment of the mortgage, not interest. " if amos else "")
                + "No tax amount is calculated here.")
     res = {"verdict": verdict, "year": year, "total_interest_chf": total, "per_tranche": [{k: r[k] for k in ("tranche", "rate", "interest")} for r in rows],
-           "amortisation_chf": amort, "where_in_tax_return": where,
+           "amortisation_chf": amort, "where_in_tax_return": where, "tranches_today": tranche_table(led),
            "note": "State the verdict and where it goes. Do not compute a tax saving, tax amount or deduction limit."}
     blocks = [{"kind": "table", "title": f"Mortgage interest paid {year}", "pinnable": True, "booking_ids": _ids(ints + amos)[:400],
                "spec": {"type": "table", "title": f"Mortgage interest paid {year}", "currency": "CHF",
@@ -151,11 +165,10 @@ def mortgage_interest_paid(led: Ledger, year: int | None = None) -> tuple[dict, 
                         "columns": [{"key": "tranche", "label": "Tranche"}, {"key": "rate", "label": "Rate"},
                                     {"key": "charges", "label": "Charges", "format": "number"},
                                     {"key": "interest", "label": "Interest paid", "format": "currency"}],
-                        "rows": [{**{k: r[k] for k in ("tranche", "rate", "charges", "interest")}, "_booking_ids": r["ids"]} for r in rows]
-                        + ([{"tranche": "Amortisation (repayment, not interest)", "rate": "", "charges": len(amos), "interest": amort,
-                             "_booking_ids": _ids(amos)}] if amos else []),
+                        "rows": [{**{k: r[k] for k in ("tranche", "rate", "charges", "interest")}, "_booking_ids": r["ids"]} for r in rows],
                         "footer": {"tranche": "Total interest", "interest": total},
-                        "footnote": where + " No tax is calculated."}}]
+                        # amortisation is repayment, never interest: not a row of this table (a view of it would add it to the total)
+                        "footnote": (f"Amortisation {year} (repayment, not interest): CHF {_fmt(amort)}. " if amos else "") + where + " No tax is calculated."}}]
     return res, blocks
 
 
@@ -255,15 +268,13 @@ def mortgage_maturities(led: Ledger) -> tuple[dict, list]:
         verdict += f" Decision needed by {dl_txt} ({days_left} days from today)."
     if default_en:
         verdict += f" Without a decision, {default_en}."
-    rows = [{"tranche": _loan_label(x), "balance": x.get("balance"), "rate": x.get("interest_rate"),
-             "rate_type": "SARON" if (x.get("rate_type") or "") == "saron" else "fixed",
-             "maturity": x.get("maturity_date"), "interest_per_year": x.get("annual_interest_chf")} for x in loans]
+    rows = [{k: r[k] for k in ("tranche", "balance", "rate", "rate_type", "maturity", "interest_per_year")} for r in tranche_table(led)]
     res = {"verdict": verdict,
            "next_tranche": {"tranche": _loan_label(nxt), "balance": nxt["balance"], "rate_pct": nxt["interest_rate"],
                             "maturity_date": nxt["maturity_date"], "interest_per_year_today": nxt.get("annual_interest_chf"),
                             "decision_deadline": dl_txt, "days_left": days_left, "if_no_decision": default_en} if nxt else None,
            "options": options,
-           "tranches": [{k: r[k] for k in ("tranche", "rate", "maturity")} for r in rows],
+           "tranches": [{k: r[k] for k in ("tranche", "balance", "rate", "maturity", "interest_per_year")} for r in rows],
            "advisor": {k: adv.get(k) for k in ("name", "phone")} if adv else None,
            "note": "List the options neutrally. NEVER say which option is better or cheaper overall, never forecast rates. "
                    "The decision belongs to the customer and the advisor."}

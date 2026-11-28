@@ -100,6 +100,10 @@ def scrub_tools(reply: str) -> str:
 def apply_answer_conventions(reply: str, question: str, lang: str, sources: list[str]) -> str:
     """Put the computed yes/no first and add the relevant tax or exchange-rate note."""
     reply = swiss_thousands(reply)
+    # raw tool fields echoed by the model («Affordable: false», «Usable savings: CHF 0.00») are not customer wording
+    reply = re.sub(r"(?im)^\s*[A-Z][a-z]+(?: [a-z]+)?:\s*(?:true|false|none|null)\s*$\n?", "", reply)
+    reply = re.sub(r"\s*\b[A-Z][a-z]+(?: [a-z]+)?:\s*(?:true|false)\b\.?", "", reply)
+    reply = re.sub(r"(?im)^\s*usable savings:\s*CHF\s*0\.00\s*$\n?", "", reply).strip()
     # internal tool names (left_until_next_salary, get_upcoming_payments …) never reach the customer
     reply = scrub_tools(reply)
     if YN_QUESTION.search(question or "") and reply.strip() and not YN_START.search(reply[:40]):
@@ -307,8 +311,70 @@ def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
                 vs.append(v)
         if vs:
             return " ".join(vs[:3]), bad
-    text = " ".join(keep).strip() or "I could not verify the figures for this answer against your transactions, so I am not showing them. The charts below are computed directly from your bookings."
+    text = " ".join(keep).strip() or computed_template(sources) or \
+        "I could not verify the figures for this answer against your transactions, so I am not showing them. The charts below are computed directly from your bookings."
     return text, bad
+
+
+_TPL = {
+    "total": {"en": "Total", "de": "Total", "it": "Totale", "fr": "Total"},
+    "period": {"en": "Period", "de": "Zeitraum", "it": "Periodo", "fr": "Période"},
+    "lead": {"en": "Computed from your bookings", "de": "Aus Ihren Buchungen berechnet", "it": "Calcolato dalle sue registrazioni",
+             "fr": "Calculé à partir de vos écritures"},
+}
+_LABEL_KEYS = ("label", "category", "merchant", "counterparty", "name", "month", "account", "payee", "title", "date")
+_VALUE_KEYS = ("value", "amount", "total", "chf", "amount_chf", "balance", "sum", "spent")
+
+
+def _num(x) -> float | None:
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+
+
+def _chf(x: float) -> str:
+    return f"{x:,.2f}".replace(",", "'")
+
+
+def computed_template(sources: list[str], lang: str | None = None) -> str:
+    """When the model's wording is withheld (number guard / reviewer), a fixed sentence built from the tool results
+    themselves, in the customer's language: what was computed, the total, the period, the top rows. Every figure is
+    copied from a tool result, so it passes the number guard; empty when no result carries figures."""
+    lang = lang or (G.TURN_LANG.get() if hasattr(G, "TURN_LANG") else None) or "en"
+    out = []
+    for src in sources or []:
+        if not isinstance(src, str) or not src.lstrip().startswith("{"):
+            continue
+        try:
+            d = json.loads(src)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or d.get("error"):
+            continue
+        parts = []
+        title = next((str(d[k]) for k in ("title", "label", "name") if isinstance(d.get(k), str) and len(d[k]) < 80), "")
+        tot = next((_num(d[k]) for k in ("total", "total_chf", "sum", "total_spent", "spent") if _num(d.get(k)) is not None), None)
+        if tot is not None:
+            parts.append(f"{_TPL['total'][lang]}: CHF {_chf(abs(tot))}")
+        per = d.get("period")
+        if not isinstance(per, str):
+            f, t = d.get("date_from"), d.get("date_to")
+            per = f"{f} – {t}" if isinstance(f, str) and isinstance(t, str) else None
+        if per and len(per) < 40:
+            parts.append(f"{_TPL['period'][lang]}: {per}")
+        rows = next((v for v in d.values() if isinstance(v, list) and v and all(isinstance(r, dict) for r in v[:3])), None)
+        if rows:
+            items = []
+            for r in rows[:5]:
+                lab = next((str(r[k]) for k in _LABEL_KEYS if isinstance(r.get(k), (str, int)) and str(r.get(k)).strip()), None)
+                val = next((_num(r[k]) for k in _VALUE_KEYS if _num(r.get(k)) is not None), None)
+                if lab and val is not None:
+                    items.append(f"{lab[:40]}: CHF {_chf(val)}")
+            if items:
+                parts.append("; ".join(items))
+        if parts and (tot is not None or len(parts) > (1 if per and len(per) < 40 else 0)):   # a figure, not only a period
+            out.append((title + " — " if title else "") + ". ".join(parts) + ".")
+        if len(out) >= 2:
+            break
+    return (_TPL["lead"][lang] + ": " + " ".join(out)) if out else ""
 
 
 # sentences that SUGGEST new credit are dropped; describing the customer's existing contract («the financing costs
@@ -397,3 +463,63 @@ def checked_blocks(blocks: list[dict]) -> list[dict]:
             block = G.redact_block(block)
         checked.append(block)
     return checked
+
+
+# ------------------------------------------------------------------------------------------- instruction leaks
+_INSTR_LINE = re.compile(r"\b(never|always|do not|don't|must|should|suggest|propose|offer to|answer|use the|call |tool|the customer|say so)\b", re.I)
+
+
+def instruction_texts(sources: list, system: str = "") -> list[str]:
+    """Internal instructions the reply must never reproduce: every tool `note` and the instruction lines of the system prompt."""
+    out = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in ("note", "estimate_note", "instructions") and isinstance(v, str):
+                    out.append(v)
+                else:
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    for s_ in sources or []:
+        if isinstance(s_, str) and s_.lstrip().startswith("{"):
+            try:
+                walk(json.loads(s_))
+            except Exception:
+                pass
+    for line in re.split(r"\n+|(?<=[.!?])\s+", system or ""):
+        if len(line) >= 40 and _INSTR_LINE.search(line):
+            out.append(line)
+    return out
+
+
+def strip_instruction_leaks(reply: str, instructions: list[str], keep: list[str] | None = None, min_len: int = 45) -> str:
+    """Drop every sentence of the reply that copies ≥ min_len characters of an internal instruction (tool note, system
+    prompt), unless the same text is also in a customer-facing verdict (keep)."""
+    from difflib import SequenceMatcher
+    if not reply or not instructions:
+        return reply
+    low_instr = [i.lower() for i in instructions if len(i) >= min_len]
+    low_keep = [k.lower() for k in (keep or []) if k]
+
+    def leaks(sent: str) -> bool:
+        s_ = sent.lower().strip()
+        if len(s_) < min_len:
+            return False
+        for ins in low_instr:
+            m = SequenceMatcher(None, s_, ins, autojunk=False).find_longest_match(0, len(s_), 0, len(ins))
+            if m.size >= min_len:
+                frag = s_[m.a:m.a + m.size]
+                if not any(frag in k for k in low_keep):
+                    return True
+        return False
+    out_lines = []
+    for line in reply.split("\n"):
+        sents = re.split(r"(?<=[.!?])\s+", line)
+        kept = [x for x in sents if not leaks(x)]
+        if line.strip() and not kept:
+            continue
+        out_lines.append(" ".join(kept))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip()

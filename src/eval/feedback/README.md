@@ -1,3 +1,3 @@
 # Team feedback
-The Good/Bad/Terribly bad clicks of everyone are shared automatically (every 5 minutes while start-demo runs) to the GitHub branch `feedback`, folder `feedback/`.
-Summary: `git fetch origin feedback && git worktree add /tmp/fb origin/feedback && python3 src/eval/feedback_report.py /tmp/fb/feedback/*_feedback.jsonl`
+The Good/Bad/Terribly bad clicks stay on this computer, in `src/trustroom/data/feedback.jsonl` (git-ignored). Nothing is uploaded.
+Summary: `python3 src/eval/feedback_report.py src/trustroom/data/feedback.jsonl`

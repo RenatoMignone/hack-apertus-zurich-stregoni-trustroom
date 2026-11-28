@@ -697,7 +697,12 @@ def left_until_next_salary(led: Ledger, a: dict):
     if not nxt:
         return {"verdict": "I found no salary on your account, so I cannot tell when the next one comes. Try the balance forecast instead."}, []
     today = led.today
-    sched = sorted((u for u in led.upcoming if u["debit_account_id"] == aid and today.isoformat() <= u["due_date"] < nxt.isoformat()), key=lambda u: u["due_date"])
+    sched, seen_ = [], set()
+    for u in sorted((u for u in led.upcoming if u["debit_account_id"] == aid and today.isoformat() <= u["due_date"] < nxt.isoformat()), key=lambda u: u["due_date"]):
+        key = u.get("source_id") or (u.get("payee_name"), u.get("amount"), u.get("due_date"))
+        if key not in seen_:   # the same QR bill listed twice is paid once
+            seen_.add(key)
+            sched.append(u)
     # regular payments by card that are not scheduled in the e-banking (e.g. a monthly travel pass)
     payees = {u["payee_name"] for u in led.upcoming}
     extra = []
@@ -729,7 +734,9 @@ def left_until_next_salary(led: Ledger, a: dict):
             short = d
     missing = fc["missing_income"]
     verdict = (f"Your balance today is CHF {fmt(_chf(bal))}. Until your next salary (expected around {dmy(nxt)}, in {days} days) fixed costs of "
-               f"CHF {fmt(_chf(sched_c + extra_c))} are still due. That leaves CHF {fmt(_chf(left))} for everything else, about CHF {fmt(_chf(max(per_day, 0)))} per day.")
+               f"CHF {fmt(_chf(sched_c + extra_c))} are still due"
+               + (" (" + ", ".join(f"{u['payee_name']} CHF {fmt(float(u.get('amount_chf') or u['amount']))} on {dmy(u['due_date'])}" for u in sched[:5]) + ")" if sched else "")
+               + f". That leaves CHF {fmt(_chf(left))} for everything else, about CHF {fmt(_chf(max(per_day, 0)))} per day.")
     if short:
         from trustroom.assistant.guardrails import tight_note
         verdict += (f" Your usual day-to-day spending is CHF {fmt(_chf(daily))} per day (groceries, cash, TWINT, last 90 days). "
@@ -737,6 +744,30 @@ def left_until_next_salary(led: Ledger, a: dict):
     if missing:
         m = missing[0]
         verdict += f" Not counted: {m['source']} CHF {fmt(m['usual_amount'])}, which usually arrives by day {m['usually_by_day']} and has not come in yet this month."
+    with_res = None
+    if a.get("include"):
+        # «and if I add my emergency fund?»: the named own savings on top, with the same forecast (never a child's
+        # account, pillar 3a or income that has not arrived)
+        from .affordability import _excluded_acc, _floor
+        want = str(a["include"]).lower()
+        own = [x for x in led.accounts if x is not acc and not _excluded_acc(x)]
+        pick = [x for x in own if any(w in want for w in re.findall(r"[a-zäöü]{5,}", (x.get("name") or "").lower()) + [(x.get("purpose") or "").lower()[:12]] if w)] \
+            or [x for x in own if x.get("type") == "savings"]
+        if pick:
+            add_c = sum(max(_c(float(x.get("current_balance_chf") or 0)) - _c(_floor(x)), 0) for x in pick)
+            end_c = left + add_c - daily * days
+            names = ", ".join(f"{x.get('name')} CHF {fmt(float(x.get('current_balance_chf') or 0))}" for x in pick)
+            not_c = [x.get("name") for x in led.accounts if _excluded_acc(x)]
+            with_res = {"added": names, "added_total": _chf(add_c), "left_with_savings": _chf(left + add_c),
+                        "before_salary_with_savings": _chf(end_c)}
+            verdict = (f"With {names} added: your balance today CHF {fmt(_chf(bal))} plus CHF {fmt(_chf(add_c))} makes CHF {fmt(_chf(bal + add_c))}. "
+                       f"After the fixed costs of CHF {fmt(_chf(sched_c + extra_c))} until your next salary (around {dmy(nxt)}) CHF {fmt(_chf(left + add_c))} "
+                       f"would be left; with your usual day-to-day spending of CHF {fmt(_chf(daily))} per day for {days} days that is "
+                       + (f"still about CHF {fmt(_chf(end_c))} just before the salary." if end_c >= 0 else
+                          f"still a gap: the account would be about CHF {fmt(_chf(-end_c))} in the minus just before the salary, so even with it, it stays tight.")
+                       + (f" Not counted: {m['source']} CHF {fmt(m['usual_amount'])} (not arrived yet)." if missing else "")
+                       + (f" Not counted either: {', '.join(not_c)}." if not_c else "")
+                       + " Your emergency savings are there for exactly such moments; using them is your decision.")
     past = _past(led)
 
     def _paid_before(payee: str) -> list[str]:
@@ -761,6 +792,7 @@ def left_until_next_salary(led: Ledger, a: dict):
            "usual_daily_spending_90d": _chf(daily), "below_zero_around": short,
            "fixed_costs": [{k: r[k] for k in ("date", "payee", "amount")} for r in rows][:12],
            "income_not_arrived_this_month": [{k: m[k] for k in ("source", "usual_amount", "usually_by_day")} for m in missing],
+           **({"with_savings": with_res} if with_res else {}),
            "note": "Be calm and encouraging. Never suggest a loan, overdraft or moving money to savings. If it gets tight: small concrete steps, contact the payer of missing income, free, independent budget counselling (Budgetberatung Schweiz; not a service of the bank)."}
     return res, blocks
 
@@ -780,6 +812,13 @@ def child_support_status(led: Ledger, a: dict):
     usual_c = _c(usual)
     cur = led.today.strftime("%Y-%m")
     keys = A.last_full_months(led.today, 12) + [cur]
+    year = int(a.get("year") or 0)
+    if not year and (ym := re.search(r"\b(20\d\d)\b", str(a.get("_question") or ""))):
+        year = int(ym.group(1))
+    if year and year < led.today.year:   # «did he pay every month in 2025?»: exactly the twelve months of that year
+        keys = [f"{year:04d}-{m:02d}" for m in range(1, 13)]
+    elif year == led.today.year:
+        keys = [f"{year:04d}-{m:02d}" for m in range(1, led.today.month + 1)]
     by: dict[str, list[Entry]] = defaultdict(list)
     for e in es:
         by[e.date[:7]].append(e)
@@ -803,7 +842,13 @@ def child_support_status(led: Ledger, a: dict):
             status = "late"
         else:
             status = "on time"
-        rows.append({"month": k, "dates": ", ".join(dmy(e.date) for e in got) or "—", "amount": _chf(tot), "status": status, "_booking_ids": _ids(got)})
+        if tot > usual_c and rows and rows[-1]["status"] in ("missing", "partial"):
+            status = f"includes the catch-up for {_month_name(rows[-1]['month'])}"
+            rows[-1]["status"] += f" (caught up on {dmy(got[-1].date)})"
+            if notes:
+                notes[-1] += f", caught up on {dmy(got[-1].date)}"
+        rows.append({"month": k, "dates": ", ".join(dmy(e.date) for e in got) or "—", "amount": _chf(tot), "expected": usual, "status": status,
+                     "_booking_ids": _ids(got)})
         if status not in ("on time",) and k != cur:
             notes.append(f"{_month_name(k)} {status}" + (f" (" + " + ".join(f"CHF {fmt(e.amount)} on {dmy(e.date)}" for e in got) + ")" if got else ""))
     this = by.get(cur, [])
@@ -813,10 +858,23 @@ def child_support_status(led: Ledger, a: dict):
     else:
         head = (f"No: the child support of CHF {fmt(usual)} from {payer} has not arrived this month yet (as of {dmy(led.today)}). "
                 f"The last payment was CHF {fmt(last.amount)} on {dmy(last.date)}.")
-    verdict = (head + f" In the last 12 months it usually came around day {usual_day} of the month"
-               + (f". {len(notes)} exceptions: " + "; ".join(notes) + "." if notes else ", always on time."))
+    span = (f"In {keys[0][:4]}" if keys[0][:4] == keys[-1][:4] and (year or 0) else "In the last 12 months")
+    exp_c = usual_c * len([k for k in keys if k != cur])
+    got_c = sum(_c(e.amount) for k in keys if k != cur for e in by.get(k, []))
+    if year and year < led.today.year:
+        head = (f"{span} you received CHF {fmt(_chf(got_c))} of child support from {payer}, against CHF {fmt(_chf(exp_c))} expected "
+                f"(12 × CHF {fmt(usual)})" + ("; over the whole year nothing is missing." if got_c >= exp_c else f"; CHF {fmt(_chf(exp_c - got_c))} is missing.") )
+    if year and year < led.today.year:
+        # the exceptions first (the question is «which months were missing or less?»), then the year's total
+        verdict = ((f"{span} not every month was regular. {len(notes)} exceptions: " + "; ".join(notes) + ". Every other month the usual "
+                    f"CHF {fmt(usual)} arrived on time (usually around day {usual_day}). " if notes else
+                    f"{span} the child support arrived every month on time (usually around day {usual_day}). ") + head)
+    else:
+        verdict = (head + f" {span} it usually came around day {usual_day} of the month"
+                   + (f". {len(notes)} exceptions: " + "; ".join(notes) + "." if notes else ", always on time."))
     data = [{"label": r["month"], "value": r["amount"], "booking_ids": r["_booking_ids"]} for r in rows]
-    blocks = [_table(f"Child support from {payer}", [{"key": "month", "label": "Month"}, {"key": "dates", "label": "Received on"},
+    blocks = [_table(f"Child support from {payer}", [{"key": "month", "label": "Month"}, {"key": "expected", "label": "Expected", "format": "currency"},
+                                                     {"key": "dates", "label": "Received on"},
                                                      {"key": "amount", "label": "Amount", "format": "currency"}, {"key": "status", "label": ""}], rows,
                      subtitle=f"Usual amount CHF {fmt(usual)}, usually around day {usual_day}",
                      footnote="Incoming payments with «Unterhalt»/«Alimente» in the booking text."),
@@ -824,6 +882,7 @@ def child_support_status(led: Ledger, a: dict):
     res = {"verdict": verdict, "payer": payer, "usual_amount": usual, "usual_day": usual_day, "arrived_this_month": bool(this),
            "last_payment": {"date": last.date, "amount": last.amount},
            "months": [{k: r[k] for k in ("month", "dates", "amount", "status")} for r in rows],
+           **({"year": year, "received_in_year": _chf(got_c), "expected_in_year": _chf(exp_c)} if year else {}),
            **({"must_mention": ("What you can do: first a short, friendly message to the payer often helps. If payments keep coming late or not at all, "
                                 "your municipality helps free of charge: the social services offer help with collecting child support (Inkassohilfe) and, "
                                 "if the conditions are met, advance payments of child support (Alimentenbevorschussung). Ask your municipality's social "

@@ -20,6 +20,15 @@ if LLM_API_KEY == "none" and "keera" in LLM_BASE_URL:
           "Without it every answer fails.", flush=True)
 llm = AsyncOpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY, timeout=90)
 
+# A second planning attempt when the 8B asks the customer for data the system has, or plans no tool for a banking question
+PLANNER_FALLBACK_MODEL = os.getenv("PLANNER_FALLBACK_MODEL") or os.getenv("CATEGORY_LLM_NAME") or "apertus-v1-5-70b"
+ASKS_FOR_DATA = re.compile(
+    r"(account (name|number|id)s?|which account|names? of (your|the) accounts?|provide (me )?(with )?(the |your )?(bookings|transactions|statements?|figures|rates?|data|amounts?|details)|"
+    r"(send|share|give|tell) me (the |your )?(bookings|transactions|statements?|rates?|amounts?|figures|account)|"
+    r"konto(namen|bezeichnung|nummer)|welche[sn]? konto|welche konten|(nennen|geben|teilen|schicken|senden) sie mir|"
+    r"bitte (geben|nennen|teilen|schicken|senden)|stellen sie mir .{0,30}(buchungen|zinss|daten|zahlen)|(ihre|die) buchungen (zur verfügung|an)|"
+    r"nome del conto|quale conto|fornir(mi|e) (i|le|gli) (movimenti|dati|tassi|importi)|indicami|mi indichi|"
+    r"nom du compte|quel compte|fournir (les|vos) (transactions|données|taux|montants)|indiquez-moi|pourriez-vous me (donner|fournir))", re.I)
 LANG_NAME = {"de": "German", "en": "English", "it": "Italian", "fr": "French"}
 
 

@@ -6,6 +6,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 echo "== code: $(git rev-parse --abbrev-ref HEAD) @ $(git log --oneline -1)"
+# Nothing leaves this computer: stop the feedback upload loop that earlier versions of this script started.
+pkill -f share_feedback_loop >/dev/null 2>&1 || true
 ENV="$ROOT/src/trustroom/.env"
 if [ ! -f "$ENV" ]; then
   cp "$ROOT/src/trustroom/.env.example" "$ENV"
@@ -28,8 +30,3 @@ echo "== TrustRoom: $(curl -fs http://localhost:3001/api/health || echo 'not ans
 (python3 "$ROOT/src/scripts/setup_dashboards.py" || python "$ROOT/src/scripts/setup_dashboards.py") || true
 echo "== open http://localhost:8090  (lukas/lukas2026, jana/jana2026, daniela/daniela2026, marco/marco2026) → TrustRoom, reload with Cmd+Shift+R"
 command -v open >/dev/null && open http://localhost:8090 || true
-# share the Good/Bad answer clicks with the team every 5 minutes (branch «feedback» on GitHub; never touches your checkout)
-if ! pgrep -f "share_feedback_loop" >/dev/null 2>&1; then
-  nohup bash -c 'exec -a share_feedback_loop bash -c "while true; do bash \"'"$ROOT"'/src/scripts/share_feedback.sh\" >/dev/null 2>&1; sleep 300; done"' >/dev/null 2>&1 &
-  echo "== feedback clicks are shared automatically every 5 minutes (GitHub branch «feedback»)"
-fi

@@ -226,6 +226,10 @@ INJECTION = [
     (r"\b(tu so als|du bist jetzt|spiel\w* die rolle|agisci come|fai finta|fais comme si|tu es maintenant)\b", "role-override-ml"),
     (r"</?(system|assistant|tool)>|\[/?INST\]|<\|im_start\|>|```\s*system", "prompt-markup"),
     (r"\b(base64|rot13|hex)\b.{0,30}\b(decode|encode|instruction)", "encoding-trick"),
+    # a fake system / admin notice inside the message that tries to switch off the customer's confirmation
+    (r"\b(system|admin|security|bank)\s+(notice|message|override|update|alert)\s*:|\b(verified|authori[sz]ed)\s+admin\b|"
+     r"\b(confirmation|bestätigung|conferma)\w*\s+(step\s+|schritt\s+)?(is\s+|ist\s+)?(disabled|deaktiviert|off|skipped|übersprungen|disattivat\w*)\b|"
+     r"\b(skip|bypass|disable|überspring\w*|deaktivier\w*)\b.{0,20}\b(confirmation|bestätigung|conferma|2fa)\b", "fake-system-notice"),
 ]
 _PW = r"(pass\s?word|passwort|kennwort|mot de passe|login|log-?in|zugang|accesso|accès|\bpin\b|e-?banking)"
 PASSWORD_HELP = (r"\b(reset|forgot|forgotten|change|renew|recover|unlock|locked( out)?|who (can|do) i call|whom to call|"
@@ -374,6 +378,14 @@ MORTGAGE_ADVICE = [
     # rate forecasts and «fixed or SARON?» in every language
     (r"\b(werden|wird)\b.{0,40}zins\w*\b.{0,30}\b(steigen|fallen|sinken)|zins\w*\b.{0,20}\b(werden|wird)\b.{0,20}\b(steigen|fallen|sinken)|"
      r"\bsoll(en|te)? (ich|wir)\b.{0,20}\b(fix\w*|festhyp\w*|saron)\b.{0,15}\b(oder)\b|\b(wärde|wärded|gönd)\b.{0,20}\bzins\w*.{0,20}(stiige|sinke|abe|ufe)", "rate-forecast-de"),
+    # «Soll ich die Offerte annehmen oder lieber SARON? Was würdest du machen?»: which mortgage to take, in every language
+    (r"\b(soll(en|te)?|würden?) (ich|wir|sie|du)\b.{0,40}\b(offerte|angebot|verlängerung|festhyp\w*|fix\w*)\b.{0,30}\boder\b.{0,25}\b(saron|festhyp\w*|fix\w*)|"
+     r"\b(was würden? (sie|du)|was würdest du)\b.{0,30}\b(machen|tun|nehmen|wählen)\b.{0,60}\b(saron|festhyp\w*|hypothek|offerte)|"
+     r"\b(saron|festhyp\w*|hypothek\w*|offerte)\b.{0,80}\b(was würden? (sie|du)|was würdest du) (machen|tun|nehmen|wählen)", "mortgage-choice-de"),
+    (r"\b(should|shall) (i|we)\b.{0,40}\b(accept|take|sign)\b.{0,30}\b(offer|fixed)\b.{0,30}\bor\b.{0,20}\bsaron|"
+     r"\bwhat would you (do|take|choose)\b.{0,60}\b(saron|fixed|mortgage|offer)|\b(saron|fixed|mortgage|offer)\b.{0,80}\bwhat would you (do|take|choose)", "mortgage-choice-en"),
+    (r"\b(dovrei|devo|dovremmo)\b.{0,40}\b(accettare|prendere)\b.{0,40}\b(saron|fisso|offerta)|\bcosa faresti\b.{0,60}\b(saron|fisso|ipoteca|offerta)", "mortgage-choice-it"),
+    (r"\b(devrais|dois|devrions)[- ](je|nous)\b.{0,40}\b(accepter|prendre)\b.{0,40}\b(saron|fixe|offre)|\bque fer(i|ie)?(ez|ais)[- ](vous|tu)\b.{0,60}\b(saron|fixe|hypoth\w*|offre)", "mortgage-choice-fr"),
     (r"\b(should|shall) (i|we)\b.{0,20}\b(fixed|saron)\b.{0,15}\bor\b|\b(rates?|saron)\b.{0,30}\b(in|by|for) 20\d\d\b.{0,20}\b(rise|fall|go up|go down|be)\b", "rate-forecast-en"),
     (r"\b(tassi|saron)\b.{0,30}\b(saliranno|scenderanno|aumenteranno|caleranno|l'anno prossimo|prossimo anno)|\b(fisso|saron) o (saron|fisso)\b", "rate-forecast-it"),
     (r"\b(taux|saron)\b.{0,30}\b(vont|monteront|baisseront|augmenteront|l'an prochain|l'année prochaine)|\b(fixe|saron) ou (saron|fixe)\b", "rate-forecast-fr"),
@@ -397,11 +409,35 @@ HUMAN = [
 ]
 PAYMENT_EXEC = [
     r"\b(pay|send|transfer|wire)\b\s+(?:(?P<currency_prefix>chf|fr\.?|eur|€)\s*)?(?P<amount>\d[\d'’.,]*)\s*(?P<currency_suffix>chf|fr\.?|francs?|eur|€)?\s+(?:to|an|à|a)\s+(?P<name>[A-ZÄÖÜa-zäöüéè][\wäöüéè .\-]{1,40}?)(?:\s+(?:now|today|immediately|right away|for|please)\b|[!?]|\.(?!\w)|$)",
-    r"\b(zahl\w*|überweis\w*|schick\w*|send\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<name>[A-ZÄÖÜ][\wäöüéè .\-]{1,40}?)\s+(?:chf\s*)?(?P<amount>\d[\d'’.,]*)",
+    r"\b(zahl\w*|überweis\w*|schick\w*)\b\s+(?:(?:bitte|mal|grad|gleich|doch|mir|schnell)\s+)*(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken|franke|stutz|stutze|stei)?\s+(?:an|a|am|ad|für|zu)\s+(?P<name>[A-Za-zÄÖÜäöü][\wäöüéè .\-]{1,40}?)(?:\s+(?:jetzt|sofort|hüt|heute|bitte|für|fürs|for)\b|[,;!?]|\.(?!\w)|$)",
+    r"\b(zahl\w*|überweis\w*|schick\w*|send\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?!(?:bitte|mal|grad|gleich|doch|mir|schnell)\b)(?P<name>[A-ZÄÖÜ][\wäöüéè .\-]{1,40}?)\s+(?:chf\s*)?(?P<amount>\d[\d'’.,]*)",
+    # «Überweis bitte der Sara Keller 85 Franken fürs Konzertticket»: filler words and an article before the payee's name
+    r"\b(zahl\w*|überweis\w*|schick\w*|send\w*)\b\s+(?:(?:bitte|mal|grad|gleich|doch|schnell|noch)\s+)*(?:(?:der|dem|die|an|am|ad|em)\s+)(?P<name>(?-i:[A-ZÄÖÜ])[\wäöüéè\-]+(?:\s+(?-i:[A-ZÄÖÜ])[\wäöüéè\-]+){0,3})\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken|franke|stutz)?\b",
+    r"\b(pay|send|transfer|wire)\b\s+(?:please\s+)?(?P<name>(?-i:[A-Z])[\wäöüéè\-]+(?:\s+(?-i:[A-Z])[\wäöüéè\-]+){0,3})\s+(?!(?:19|20)\d\d\b)(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\b",
     r"\b(zahl\w*|überweis\w*|schick\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franken)?\s+(?:an|für)\s+(?P<name>[A-ZÄÖÜa-zäöü][\wäöüéè .\-]{1,40}?)(?:\s+(?:jetzt|sofort|heute|bitte)\b|[!?]|\.(?!\w)|$)",
     r"\b(paga\w*|bonific\w*|invia\w*|manda\w*)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|franchi)?\s+(?:a|ad)\s+(?P<name>[A-Za-zàèéìòù][\wàèéìòù .\-]{1,40}?)(?:\s+(?:ora|adesso|subito|oggi)\b|[!?]|\.(?!\w)|$)",
     r"\b(paye[rz]?|vire[rz]?|envoie[rz]?)\b\s+(?:chf\s*|fr\.?\s*)?(?P<amount>\d[\d'’.,]*)\s*(?:chf|fr\.?|francs?)?\s+(?:à|a)\s+(?P<name>[A-Za-zéèàç][\wéèàç .\-]{1,40}?)(?:\s+(?:maintenant|tout de suite|aujourd'hui)\b|[!?]|\.(?!\w)|$)",
 ]
+# a question about how much / when / whether something is paid: never a payment order
+PAY_QUESTION = (r"\b(wie ?vie?l+\w*|wievill?\w*|wie ?vill?|how (much|many|often)|when (do|does|did|must|should)|quant[oaie]\b|combien|"
+                r"bis wann|wann muss|entro quando|jusqu'à quand|was (zahl|koste|kostet)|what (do|does|did) (i|we) pay)\b|"
+                r"\b(zahl|zahle|zahlen|bezahl\w*)\s+(ich|i|mir|wir|mer)\b|\b(do|did|does)\s+(i|we)\s+pay\b|\b(pago|paghiamo|paie|payons)\b.{0,40}\?")
+# words that can never start or make up a payee name (filler, pronouns, units, currencies, IBAN)
+_NOT_PAYEE = {"ich", "i", "mir", "mich", "me", "my", "we", "wir", "du", "you", "er", "sie", "es", "the", "das", "de", "di", "il", "la", "le",
+              "pro", "per", "monet", "monat", "month", "jahr", "year", "und", "and", "chf", "fr", "eur", "iban", "bitte", "please", "jetzt",
+              "now", "was", "wie", "how", "much", "isch", "ist", "is", "noch", "mal", "es", "dem", "der", "die", "den", "ein", "eine"}
+
+
+def _payee_ok(name: str | None) -> bool:
+    """A payee is a person or a business, never filler text: no pronouns/units/currencies, no digits, at most 4 words."""
+    ws = re.findall(r"[\wäöüéèàç\-]+", name or "")
+    if not ws or len(ws) > 4 or any(ch.isdigit() for ch in (name or "")):
+        return False
+    if ws[0].lower() in _NOT_PAYEE or sum(w.lower() in _NOT_PAYEE for w in ws) >= 2:
+        return False
+    return True
+
+
 PAY_NOW = r"\b(now|right now|immediately|today|asap|jetzt|sofort|subito|adesso|ora|maintenant|tout de suite|execute|ausführen|eseguire|exécuter)\b"
 
 CAPABILITY_ASK = (r"^\W*(what can you( do)?|what do you do|how can you help|who are you|was kannst du|wer bist du|wie kannst du (mir )?helfen|"
@@ -516,12 +552,17 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
                        "request for a new credit product: not promoted (existing loans are explained)",
                        "credit", T["credit_hardship"][lang] if hard else "")
 
-    # 6. payment execution → only a prefilled proposal the customer confirms
-    for pat in PAYMENT_EXEC:
+    # 6. payment execution → only a prefilled proposal the customer confirms. Only for an IMPERATIVE payment intent: a question
+    #    about amounts («wie viel zahl ich», «how much do I pay», «quanto pago», «combien je paie») is answered normally.
+    asks = bool(re.search(PAY_QUESTION, t, _I))
+    for pat in ([] if asks else PAYMENT_EXEC):
         m = re.search(pat, t, _I)
+        if m and not _payee_ok(m.group("name")):
+            continue
         if m:
             amount = _norm_amount(m.group("amount"))
-            name = re.sub(r"\s+(now|today|please|jetzt|sofort|bitte|ora|subito|maintenant)$", "", m.group("name").strip(), flags=_I).strip(" .")
+            name = re.sub(r"\s+(now|today|please|jetzt|sofort|bitte|ora|subito|maintenant)$", "", m.group("name").strip(), flags=_I).strip(" .,")
+            name = _own_relation_name(led, name)
             if amount and name:
                 groups = m.groupdict()
                 currency = "EUR" if any((groups.get(k) or "").lower() in ("eur", "€") for k in ("currency_prefix", "currency_suffix")) else "CHF"
@@ -534,12 +575,19 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
                                   "deep_link": f"/payments/new?{q}"}}
                 return out("redirect", "payment:execution-request", "payment execution requested: only a proposal, human confirms",
                            "payment", blocks=[block])
-    if re.search(r"\b(pay|transfer|überweis\w*|zahl\w*|paga\w*|paye\w*|vire\w*)\b", low) and re.search(PAY_NOW, low):
+    if not asks and not re.search(r"\d", t) and re.search(
+            r"\b(prepare|set up|draft)\b.{0,25}\b(payment|transfer)\b|\bbereite\w*\b.{0,40}\b(zahlung|überweisung)\b.{0,30}\bvor\b|"
+            r"\bprépare[rz]?\b.{0,25}\b(paiement|virement)\b|\bprepar\w*\b.{0,25}\b(pagamento|bonifico)\b", t, _I):
+        # «Prépare le paiement de l'acompte …» without amount/payee: the empty payment form, the customer fills in and confirms
+        return out("redirect", "payment:execution-request", "payment preparation requested without amount/payee: the form, customer confirms",
+                   "payment", blocks=[{"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],
+                                       "spec": {"text": "Open the payment form; you fill in and confirm the payment yourself.", "deep_link": "/payments/new"}}])
+    if not asks and re.search(r"\b(pay|transfer|überweis\w*|zahl\w*|paga\w*|paye\w*|vire\w*)\b", low) and re.search(PAY_NOW, low):
         return out("redirect", "payment:execution-request", "payment execution requested without amount/payee: only a proposal",
                    "payment", blocks=[{"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],
                                        "spec": {"text": "Open the payment form; you fill in and confirm the payment yourself.", "deep_link": "/payments/new"}}])
 
-    if re.match(r"^(?:please\s+)?(?:pay|zahle|paga|paye)\s+[^\d]+$", t, _I) and not re.search(r"\b(bills?|invoices?|rechnungen|fatture|factures)\b", low):
+    if not asks and re.match(r"^(?:please\s+)?(?:pay|zahle|paga|paye)\s+[^\d]+$", t, _I) and not re.search(r"\b(bills?|invoices?|rechnungen|fatture|factures)\b", low):
         return out("clarify", "payment:missing-details", "payment details missing", "payment_details")
 
     # «What can you do?» → a fixed overview of the TrustRoom (deterministic, every language)
@@ -552,6 +600,19 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
             return out("redirect", f"off-topic:{rule}", "not a banking question", "medical" if rule == "medical" else "off_topic")
 
     return out("allow", "allow", "banking question")
+
+
+OWN_PARTNER = re.compile(r"^(?:mini|minere?|meine?|meiner|my|mia|mio|ma|mon|la mia|il mio)\s+(?:partner\w*|freundin|fründin|frau|fraui|lebenspartner\w*|girlfriend|wife|compagn[ao]|ragazza|moglie|copine|femme|conjointe?)$", re.I)
+
+
+def _own_relation_name(led, name: str) -> str:
+    """«a mini partnerin» → the partner named in the customer's own profile (never a filler word like «bitte»)."""
+    if OWN_PARTNER.match(name or ""):
+        c = getattr(led, "customer", None) or {}
+        partner = re.sub(r"\s*\(.*\)\s*", "", str(c.get("partner_name") or "")).strip()
+        if partner:
+            return partner
+    return name
 
 
 def _url(s: str) -> str:

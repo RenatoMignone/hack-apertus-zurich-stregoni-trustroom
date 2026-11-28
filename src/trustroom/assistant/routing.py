@@ -110,7 +110,7 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
     (re.compile(r"unterhalt|alimente|alimänt\w*|alimenti\b|child support|mantenimento|pension alimentaire|contribution d'entretien|kinderzahlung|"
                 r"\b(daughter|son|kid|child|children|tochter|sohn|kinder?|figli[ao]?|fille|fils|enfants?)\W{0,3}s?\W{0,2}(support|alimony)|"
                 r"\bsupport\b.{0,30}\b(arrived|come in|received|paid|landed)|(arrived|received).{0,30}\bsupport\b|"
-                r"(pa(y|id|ys)|sent|arrived?).{0,25}\bmaintenance\b|\bmaintenance (payment|money)", re.I), ["child_support_status"]),
+                r"(pa(y|id|ys)|sent|arrived?).{0,25}\bmaintenance\b|\bmaintenance (payment|money)|\b(ihre?|ihrem|sein\w*|his|her)\s+(vater|vatter|father|papa|dad)\b.{0,60}\b(zahlt|zahlen|bezahlt|gezahlt|paid|pays|überwiesen|punktlich|pünktlich)|\w+'s (father|dad)\b.{0,40}\b(paid|pay|pays|on time)", re.I), ["child_support_status"]),
     (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|tagesgenau|jede[nm] tag|jede tag|giornalier\w*|ogni giorno|quotidien\w*|chaque jour)", re.I), ["daily_balance"]),
     (re.compile(r"steuer|\btax(es|ation)?\b|tax return|\b(le|delle|sulle|di|per le|alle) tasse\b|\bimpost[ae]\b|dichiarazione dei redditi|impôts?|déclaration d'impôt", re.I), ["tax_dossier", "tax_set_aside"]),
     (re.compile(r"hypothek|mortgage|ipoteca|ipoteche|hypothèque|saron", re.I), ["mortgage_interest_paid", "mortgage_maturities", "saron_scenario", "saron_rate_history"]),
@@ -153,7 +153,7 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
      ["spending_by_category", "aggregate_bookings"]),
     (re.compile(r"(rent|miete|mietzins|affitto|loyer)\b.{0,40}(salary|income|lohn|gehalt|einkommen|stipendio|reddito|salaire|revenu)|"
                 r"(salary|income|lohn|gehalt|einkommen|stipendio|reddito|salaire|revenu).{0,40}\b(rent|miete|mietzins|affitto|loyer)\b", re.I), ["rent_vs_salary"]),
-    (re.compile(r"\b(reminder|mahnung|sollecito|rappel)\b", re.I), ["open_reminders"]),
+    (re.compile(r"\b(reminders?|mahn\w*|sollecit\w*|rappels?)\b", re.I), ["open_reminders"]),
     (re.compile(r"(how (big|large|much)|size of|what size).{0,30}(emergency fund|rainy.day fund)|(emergency fund|rainy.day fund).{0,20}\b(should|must|ought)\b|"
                 r"wie (gross|groß|hoch|viel).{0,30}(notgroschen|notfallreserve|notfallfonds)|(notgroschen|notfallreserve).{0,30}(sollte|soll|muss)|"
                 r"quanto (grande|dovrebbe|deve).{0,30}(fondo (di )?emergenza)|(quelle|quel) (taille|montant).{0,30}(fonds d'urgence|réserve de secours)", re.I), ["emergency_fund_size"]),
@@ -229,7 +229,8 @@ def _year_in(q: str, default: int) -> int:
 _MONTHS_RX = "|".join(periods.MONTHS.values())
 # a period shorter than a year, or «this year» (booked + still scheduled): the period tool, not the yearly tax figure
 SUB_PERIOD = (r"(\b(" + _MONTHS_RX + r")\b|\bq[1-4]\b|quartal|quarter|trimestre|" + periods.THIS_YEAR + "|" + periods.THIS_MONTH +
-              r"|next month|nächsten monat|prossimo mese|mois prochain)")
+              r"|next month|nächsten monat|prossimo mese|mois prochain|"
+              r"\b(last|past|previous|letzte[nm]?|vergangene[nm]?|ultimi|derniers)\s+\d{1,3}\s*(months?|monate?n?|mesi|mois|years?|jahre?n?|anni|ans)\b)")
 MORTGAGE_WORD = r"(mortgage|hypothek|hypo\w*zins|ipotec|hypoth[eéè]\w*|saron)"
 MORTGAGE_MONEY = r"(interest|zins|interess|intér|amorti|ammort)"
 
@@ -266,7 +267,7 @@ PRE_RUN = [  # (pattern, tool, args(question, today)) — run in code, results h
      "get_loans", lambda q, t: {"lease_first": True} if re.search(r"\bleas", q, re.I) else {}),
     (re.compile(r"^(?=.*" + MORTGAGE_MONEY + r")(?=.*(" + MORTGAGE_WORD + r"|zins|amorti|ammort))(?=.*" + SUB_PERIOD + r")", re.I | re.S),
      "mortgage_payments_period", mortgage_period),
-    (re.compile(r"^(?!.*" + SUB_PERIOD + r")(?:.*(mortgage|hypothek|hypo\w*zins|ipotec|hypoth[eéè]\w*)\w*.*(interest|zins|interess|intér)|.*(interest|zins|interess|intér)\w*.*(mortgage|hypothek|ipotec|hypoth[eéè]\w*))", re.I | re.S),
+    (re.compile(r"^(?!.*" + SUB_PERIOD + r")(?:.*\bhypo\w*zins|.*(mortgage|hypothek|hypo\w*zins|ipotec|hypoth[eéè]\w*)\w*.*(interest|zins|interess|intér)|.*(interest|zins|interess|intér)\w*.*(mortgage|hypothek|ipotec|hypoth[eéè]\w*))", re.I | re.S),
      "mortgage_interest_paid", lambda q, t: {"year": _year_in(q, t.year - 1)}),
     # «how much tax have I paid (this year)?»: the tax office payments in the bookings
     (re.compile(r"^(?!.*(interest|zins|interess|intér|3a|säule|pilastro|pilier|pension|vorsorge))(?:.*"
@@ -276,9 +277,18 @@ PRE_RUN = [  # (pattern, tool, args(question, today)) — run in code, results h
      "taxes_paid", lambda q, t: {k: v for k, v in zip(("date_from", "date_to"), periods.resolve(q, t) or ())}),
     # «pay the dentist in instalments or all at once?»: the open reminder / bill, then what is left until the salary
     (BILL_CHOICE_RX, "open_reminders", lambda q, t: {}),
+    # «wie viel muss ich inkl. Mahngebühr zahlen und bis wann?»: the reminder scheduled in the e-banking (amount, fee, due date)
+    (re.compile(r"^(?=.*\b(mahn\w*|reminders?|sollecit\w*|rappels?)\b)(?=.*\b(wie ?viel\w*|how much|quanto|combien|bis wann|by when|entro quando|jusqu'à quand|fällig|due)\b)", re.I | re.S),
+     "open_reminders", lambda q, t: {}),
     (BILL_CHOICE_RX, "left_until_next_salary", lambda q, t: {}),
     (re.compile(r"(tranche|matur|fällig|ablauf|scaden|échéance|renew|verlänger|rinnov|renouvel)", re.I), "mortgage_maturities", lambda q, t: {}),
-    (re.compile(r"(unterhalt|alimente|alimänt|child support|mantenimento|pension alimentaire|(daughter|son|kid|child)\W{0,3}s?\W{0,2}support)", re.I), "child_support_status", lambda q, t: {}),
+    # «what is left this month after the rent?», «the money never lasts until the end of the month»: balance minus the
+    # scheduled bills (QR bills, rent, reminders) until the next salary
+    (re.compile(r"^(?=.*\b(rest\w*|rimane\w*|rimang\w*|übrig|bleibt|blibt|left|reste\w*|reicht|längt|reach|last|enough|dur\w*|bast\w*|suffi\w*)\b)"
+                r"(?=.*(this month|diesen monat|dä monet|de monet|dem monat|questo mese|ce mois|end of (the )?month|ende (des )?mon[ae]t|ände monet|"
+                r"fine (del )?mese|fin du mois|next salary|nächsten lohn|bis zum lohn|prossimo stipendio|prochain salaire))", re.I | re.S),
+     "left_until_next_salary", lambda q, t: {}),
+    (re.compile(r"(unterhalt|alimente|alimänt|child support|mantenimento|pension alimentaire|(daughter|son|kid|child)\W{0,3}s?\W{0,2}support)|\b(ihre?|ihrem|sein\w*|his|her)\s+(vater|vatter|father|papa|dad)\b.{0,60}\b(zahlt|zahlen|bezahlt|gezahlt|paid|pays|überwiesen|punktlich|pünktlich)|\w+'s (father|dad)\b.{0,40}\b(paid|pay|pays|on time)", re.I), "child_support_status", lambda q, t: {}),
 ]
 
 
