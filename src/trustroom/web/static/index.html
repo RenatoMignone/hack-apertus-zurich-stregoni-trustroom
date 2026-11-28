@@ -2014,7 +2014,11 @@ function trustSeal(t) {
 }
 // First sentence of the answer, shown as the subtitle of the hero result (skips the demo disclaimer).
 function heroLede(reply) {
-  const sents = plain(reply || "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/);
+  // only the first line, and only when it is a sentence: a line introducing a list or a table («… in total:», «| Category |»)
+  // would be squashed into «- … - …» on the card, so then no lede (the card's own subtitle/lede says it)
+  const line = plain(reply || "").split(/\n/).map((x) => x.trim()).find(Boolean) || "";
+  if (/[:|]\s*$/.test(line) || /^\s*[-*|•]|\|.*\|/.test(line)) return "";
+  const sents = line.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/);
   const first = sents.find((x) => x && !/^demo answer/i.test(x)) || "";
   return first.length > 200 ? first.slice(0, 199) + "…" : first;
 }
