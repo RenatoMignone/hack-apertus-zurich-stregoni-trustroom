@@ -50,6 +50,31 @@ def _bill_kind(led: Ledger, payee: str, what: str) -> str:
     return CAT_KIND.get(cat or "", "other")
 
 
+def calendar_days(led: Ledger, months_back: int = 12) -> dict:
+    """Day-by-day payments for the interactive dashboard calendar: the customer's booked transactions of the last
+    `months_back` months and the bills scheduled in the e-banking. Compact: {iso date: [[payee, amount, kind, scheduled]]}.
+    Amounts are the bookings' own (negative = money out); nothing is computed here but grouping by day."""
+    first = (led.today.replace(day=1) - dt.timedelta(days=31 * (months_back - 1))).replace(day=1)
+    days: dict[str, list] = {}
+    for e in led.entries:
+        if e.date < first.isoformat():
+            continue
+        kind = ("income" if e.amount > 0 else "saving" if e.own_transfer else
+                {"Wohnen & Nebenkosten": "rent", "Steuern & Gebühren": "tax", "Versicherungen": "insurance",
+                 "Abos & Telekom": "subscription"}.get(e.category, "other"))
+        days.setdefault(e.date[:10], []).append([(e.counterparty or e.text)[:48], round(e.amount, 2), kind, 0])
+    booked_until = max((e.date[:10] for e in led.entries), default="")
+    for u in led.upcoming:
+        d = str(u.get("due_date") or "")[:10]
+        if d and d > booked_until:
+            amt = -abs(float(u.get("amount_chf") or u.get("amount") or 0))
+            days.setdefault(d, []).append([(u.get("payee_name") or "")[:48], round(amt, 2),
+                                           _bill_kind(led, u.get("payee_name") or "", u.get("description") or ""), 1])
+    keys = sorted(days)
+    return {"today": led.today.isoformat(), "first": first.isoformat()[:7], "last": (keys[-1] if keys else led.today.isoformat())[:7],
+            "days": days}
+
+
 def bills_calendar(led: Ledger, a: dict):
     days = int(a.get("days") or 30)
     res, blocks = H.bills_due_soon(led, {**a, "days": days})
