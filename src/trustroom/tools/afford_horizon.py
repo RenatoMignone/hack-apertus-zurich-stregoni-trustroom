@@ -191,7 +191,7 @@ def flexible_spending(led: Ledger, top: int = 3) -> list[dict]:
 
 # ------------------------------------------------------------------------------------------------ texts
 L = {
-    "goal_trip": {"en": "the trip to {d}", "de": "die Reise nach {d}", "it": "il viaggio in {d}", "fr": "le voyage {prep} {d}"},
+    "goal_trip": {"en": "the trip to {d}", "de": "die Reise nach {d}", "it": "il viaggio {itp} {d}", "fr": "le voyage {prep} {d}"},
     "goal_thing": {"en": "your goal «{d}»", "de": "Ihr Ziel «{d}»", "it": "il suo obiettivo «{d}»", "fr": "votre objectif «{d}»"},
     "goal_plain": {"en": "your plan", "de": "Ihr Vorhaben", "it": "il suo progetto", "fr": "votre projet"},
     "yes_income": {"en": "Yes, from your income: by {date} your {main} should hold about CHF {p}, enough for CHF {c} for {what} without touching your savings.",
@@ -246,6 +246,10 @@ L = {
               "de": "Ziel-Widget speichern: {title}. Es zeigt das Ersparte, die verbleibenden Monate und den nötigen Monatsbetrag und wird monatlich aktualisiert. Sagen Sie «ja, speichern» oder wählen Sie unten Speichern.",
               "it": "Salva il widget obiettivo: {title}. Mostra quanto ha risparmiato, i mesi rimanenti e l'importo mensile necessario, aggiornato ogni mese. Dica «sì, salvalo» o scelga Salva qui sotto.",
               "fr": "Enregistrer le widget objectif : {title}. Il montre le montant épargné, les mois restants et le montant mensuel nécessaire, mis à jour chaque mois. Dites «oui, enregistre-le» ou choisissez Enregistrer ci-dessous."},
+    "offer_short": {"en": "Save goal widget: {title}, showing the amount saved, the months left and the monthly amount needed, refreshed every month; say «yes, save it» or choose Save below.",
+                    "de": "Ziel-Widget speichern: {title}, mit dem Ersparten, den verbleibenden Monaten und dem nötigen Monatsbetrag, monatlich aktualisiert; sagen Sie «ja, speichern» oder wählen Sie unten Speichern.",
+                    "it": "Salva il widget obiettivo: {title}, con quanto ha risparmiato, i mesi rimanenti e l'importo mensile necessario, aggiornato ogni mese; dica «sì, salvalo» o scelga Salva qui sotto.",
+                    "fr": "Enregistrer le widget objectif : {title}, avec le montant épargné, les mois restants et le montant mensuel nécessaire, mis à jour chaque mois ; dites «oui, enregistre-le» ou choisissez Enregistrer ci-dessous."},
     # the tight case: warm, short, few figures, no negative amounts
     "t_ack": {"en": "{goal} is a lovely goal. Honestly, CHF {c} by {date} is not within reach right now, and that is nothing to blame yourself for.",
               "de": "{goal} ist ein schönes Ziel. Ehrlich gesagt liegen CHF {c} bis {date} im Moment nicht drin, und das ist nichts, wofür Sie sich Vorwürfe machen müssen.",
@@ -277,6 +281,22 @@ L = {
                 "it": "Ecco il suo widget obiettivo. Selezioni Salva per metterlo nella dashboard; si aggiorna ogni mese.",
                 "fr": "Voici votre widget objectif. Sélectionnez Enregistrer pour l'ajouter au tableau de bord ; il est mis à jour chaque mois."},
     "w_saved": {"en": "Saved towards the goal", "de": "Für das Ziel gespart", "it": "Risparmiato per l'obiettivo", "fr": "Épargné pour l'objectif"},
+    "c_w_saved": {"en": "Covered by {acc}", "de": "Gedeckt durch {acc}", "it": "Coperto da {acc}", "fr": "Couvert par {acc}"},
+    "c_w_foot": {"en": "Covered by {acc} (a general savings account, not set aside for this goal): CHF {saved} of CHF {target} ({pct} %). {left} months left; CHF {per} per month still needed.",
+                 "de": "Gedeckt durch {acc} (allgemeines Sparkonto, nicht für dieses Ziel reserviert): CHF {saved} von CHF {target} ({pct} %). Noch {left} Monate; CHF {per} pro Monat nötig.",
+                 "it": "Coperto da {acc} (conto di risparmio generale, non riservato a questo obiettivo): CHF {saved} di CHF {target} ({pct} %). Mancano {left} mesi; servono CHF {per} al mese.",
+                 "fr": "Couvert par {acc} (compte d'épargne général, non réservé à cet objectif) : CHF {saved} sur CHF {target} ({pct} %). Encore {left} mois ; CHF {per} par mois nécessaires."},
+    "w_status": {"en": "{pct} % saved · CHF {per} per month for {n} months", "de": "{pct} % gespart · CHF {per} pro Monat während {n} Monaten",
+                 "it": "{pct} % risparmiato · CHF {per} al mese per {n} mesi", "fr": "{pct} % épargné · CHF {per} par mois pendant {n} mois"},
+    "c_w_status": {"en": "{pct} % covered · CHF {per} per month for {n} months", "de": "{pct} % gedeckt · CHF {per} pro Monat während {n} Monaten",
+                   "it": "{pct} % coperto · CHF {per} al mese per {n} mesi", "fr": "{pct} % couvert · CHF {per} par mois pendant {n} mois"},
+    "w_done_trip": {"en": "Goal reached: you can go to {d}", "de": "Ziel erreicht: Sie können nach {d} reisen", "it": "Obiettivo raggiunto: può andare a {d}",
+                    "fr": "Objectif atteint : vous pouvez partir pour {d}"},
+    "w_done": {"en": "Goal reached: «{d}» is covered", "de": "Ziel erreicht: «{d}» ist gedeckt", "it": "Obiettivo raggiunto: «{d}» è coperto",
+               "fr": "Objectif atteint : «{d}» est couvert"},
+    "w_slice_saved": {"en": "Saved", "de": "Gespart", "it": "Risparmiato", "fr": "Épargné"},
+    "c_w_slice_saved": {"en": "Covered", "de": "Gedeckt", "it": "Coperto", "fr": "Couvert"},
+    "w_slice_needed": {"en": "Still needed", "de": "Noch nötig", "it": "Ancora necessario", "fr": "Encore nécessaire"},
     "w_foot": {"en": "{acc}: CHF {saved} of CHF {target} ({pct} %). {left} months left; CHF {per} per month still needed.",
                "de": "{acc}: CHF {saved} von CHF {target} ({pct} %). Noch {left} Monate; CHF {per} pro Monat nötig.",
                "it": "{acc}: CHF {saved} di CHF {target} ({pct} %). Mancano {left} mesi; servono CHF {per} al mese.",
@@ -325,12 +345,56 @@ def goal_label(text: str, lang: str) -> tuple[str, str]:
     words = proper + known + [w for w in words if w not in proper and w not in known]
     if not words:
         return _t("goal_plain", lang), {"en": "Goal", "de": "Ziel", "it": "Obiettivo", "fr": "Objectif"}.get(lang, "Goal")
-    name = words[0][:24]
+    name = _expand_name(words[0], text or "", skip)[:32]
     name = name[:1].upper() + name[1:]
-    if AF.TRAVEL_W.search(text or "") or re.search(r"\b(go|fly|travel|reisen|fliegen|andare|viaggiare|aller|partir|voyager|nach|in)\b", text or "", re.I):
-        prep = "en" if name.lower().endswith("e") else "au"
-        return _t("goal_trip", lang, d=name, prep=prep), name
+    if is_trip(name, text):
+        city = " " in name   # «Rio de Janeiro», «New York»: à / a, not au / in
+        prep = "à" if city else "en" if name.lower().endswith("e") else "au"
+        return _t("goal_trip", lang, d=name, prep=prep, itp="a" if city else "in"), name
     return _t("goal_thing", lang, d=name), name
+
+
+def is_trip(name: str, text: str) -> bool:
+    """A journey to a place («Rio de Janeiro»), not a named thing («Ferien in Sardinien», «neues E-Bike»)."""
+    if AF.TRAVEL_W.match(name) or " " in name and not name.split()[-1][:1].isupper():
+        return False
+    return bool(AF.TRAVEL_W.search(text or "") or re.search(r"\b(go|fly|travel|reisen|fliegen|andare|viaggiare|aller|partir|voyager|nach|in)\b", text or "", re.I))
+
+
+CONNECT = re.compile(r"(?:de|da|do|dos|das|del|della|di|du|des|la|le|los|las|of|in|en|sur|am)$", re.I)
+HOLIDAY_W = re.compile(r"(?:ferien|urlaub|holidays?|vacations?|vacanz[ae]|vacances|badeferien|skiferien)", re.I)   # «Ferien in Sardinien»
+ADJ = re.compile(r"(?:neue[nsmr]?|new|nuov[oaie]|nouve(?:au|lle|l)|eigene[nsmr]?)$", re.I)
+
+
+def _expand_name(word: str, text: str, skip: set) -> str:
+    """The whole name around the chosen word: «Rio de Janeiro», «New York», «neues E-Bike», «Ferien in Sardinien»."""
+    toks = re.findall(r"[A-Za-zÄÖÜäöüÉÈéèàìòùç][\wÄÖÜäöüÉÈéèàìòùç'’-]*", text)
+    i = next((k for k, t in enumerate(toks) if t == word), None)
+    if i is None:
+        i = next((k for k, t in enumerate(toks) if word in t.split("-")), None)
+    if i is None:
+        return word
+    lo = hi = i
+
+    def cap(k):   # a capitalised part of the name (not «I», not a question word or verb of the sentence)
+        return 0 <= k < len(toks) and toks[k][:1].isupper() and len(toks[k]) >= 2 and toks[k].lower() not in skip and not AF.TRAVEL_W.fullmatch(toks[k])
+    while hi - lo < 3:
+        if cap(hi + 1):
+            hi += 1
+        elif hi + 2 < len(toks) and CONNECT.match(toks[hi + 1]) and toks[hi + 1].islower() and cap(hi + 2):
+            hi += 2
+        else:
+            break
+    while hi - lo < 3:
+        if cap(lo - 1) and lo - 1 > 0:
+            lo -= 1
+        elif lo >= 2 and CONNECT.match(toks[lo - 1]) and toks[lo - 1].islower() and (cap(lo - 2) or HOLIDAY_W.fullmatch(toks[lo - 2])):
+            lo -= 2
+        else:
+            break
+    if lo >= 1 and ADJ.match(toks[lo - 1]):
+        lo -= 1
+    return " ".join(toks[lo:hi + 1])
 
 
 def _months_to(need: float, per: float) -> int | None:
@@ -383,7 +447,8 @@ def answer(led: Ledger, cost: float, question: str, lang: str, goal_text: str = 
     # the goal widget: the reserve that would carry the goal (or the main account), target and date
     src = res_rows[0] if res_rows else (lt_rows[0] if lt_rows else None)
     title = _t("w_title", lang, name=short_name, target=f(cost).removesuffix(".00"), date=_d(until))
-    gargs = {"name": short_name, "target": round(cost, 2), "target_date": until.isoformat(), "savings_account": (src or {"name": mname})["name"], "lang": lang}
+    gargs = {"name": short_name, "target": round(cost, 2), "target_date": until.isoformat(), "savings_account": (src or {"name": mname})["name"], "lang": lang,
+             "trip": is_trip(short_name, goal_text or question), "earmarked": bool(src and src in mine)}
     block = goal_block(led, gargs)
     if tight:
         neg = pr["below_zero_around"]
@@ -436,9 +501,21 @@ def answer(led: Ledger, cost: float, question: str, lang: str, goal_text: str = 
                  + ((" " + _t("not_counted", lang, items=", ".join(nc_items))) if nc_items else ""))
     # time to afford from income alone (the part not covered by the account at the date)
     need = round(cost - max(p, 0), 2)
+    more, more_ev = time_and_options(need, surplus, cf_ids, tips, free_t, until, lang)
+    lines += more
+    ev += more_ev
+    lines.append(_t("offer", lang, title=title))
+    return {"reply": "\n".join(lines), "evidence": {"accounts": ev, "forecast": pr}, "block": block, "goal_args": gargs,
+            "affordable": ok, "tight": False, "projected": p, "until": until.isoformat(), "missing": missing}
+
+
+def time_and_options(need: float, surplus: float, cf_ids: list, tips: list, free_t: float, start: dt.date, lang: str) -> tuple[list[str], list[dict]]:
+    """The time to afford the part still needed from income alone (from the start date) and up to 3 options from the
+    flexible spending, as reply lines with their evidence (also used by the answer from the customer's own offer)."""
+    lines, ev = [], []
     n = _months_to(need, surplus)
     if need > 0 and n is not None:
-        lines.append(_t("time_months", lang, s=f(surplus), need=f(need), n=n, when=f"{A._month_add(until, n):%m.%Y}"))
+        lines.append(_t("time_months", lang, s=f(surplus), need=f(need), n=n, when=f"{A._month_add(start, n):%m.%Y}"))
         ev.append({"label": "still needed from income", "value": need, "booking_ids": cf_ids})
     elif need > 0:
         lines.append(_t("time_none", lang, s=f(abs(surplus))))
@@ -451,9 +528,33 @@ def answer(led: Ledger, cost: float, question: str, lang: str, goal_text: str = 
         names = [FLEXIBLE[t["category"]].get(lang, FLEXIBLE[t["category"]]["en"]) for t in tips]
         items = ", ".join(_t("tip_item", lang, cat=nm[:1].upper() + nm[1:] if i == 0 else nm, v=f(t["per_month"])) for i, (nm, t) in enumerate(zip(names, tips)))
         lines.append(_t("tips", lang, items=items, t=f(free_t), earlier=earlier))
-    lines.append(_t("offer", lang, title=title))
-    return {"reply": "\n".join(lines), "evidence": {"accounts": ev, "forecast": pr}, "block": block, "goal_args": gargs,
-            "affordable": ok, "tight": False, "projected": p, "until": until.isoformat(), "missing": missing}
+    return lines, ev
+
+
+def offer_widget(led: Ledger, name: str, target: float, due: dt.date, savings_account: str, need: float, affordable: bool,
+                 lang: str, question: str = "", earmarked: bool = False) -> dict:
+    """The goal widget offer for an answer from the customer's own offer document: the goal block (saved so far on the
+    savings account, months left, monthly amount needed), one offer sentence and, when not yet affordable, the time to
+    afford the missing part and the options from the flexible spending."""
+    gargs = {"name": name, "target": round(target, 2), "target_date": due.isoformat(), "savings_account": savings_account, "lang": lang,
+             "trip": is_trip(name, question), "earmarked": earmarked}
+    block = goal_block(led, gargs)
+    lines, ev = [], [{"label": "goal widget target", "target": round(target, 2), "booking_ids": block["booking_ids"][:40]}]
+    if not affordable:
+        cf = A.monthly_cashflow(led, 6)
+        cf_ids = [i for m in cf["months"] for i in m["ids"]][:300]
+        tips = flexible_spending(led)
+        free_t = round(sum(t["cut"] for t in tips), 2)
+        ev.append({"label": "left over per month (6 months)", "net_average": cf["net_average"], "abs": abs(cf["net_average"]), "booking_ids": cf_ids})
+        for t in tips:
+            ev.append({"label": t["category"], "per_month": t["per_month"], "cut": t["cut"], "booking_ids": t["ids"][:200]})
+        if tips:
+            ev.append({"label": "20 % of the flexible spending", "freed": free_t, "booking_ids": [i for t in tips for i in t["ids"]][:200]})
+        more, more_ev = time_and_options(round(need, 2), cf["net_average"], cf_ids, tips, free_t, led.today, lang)
+        lines += more
+        ev += more_ev
+    lines.append(_t("offer_short", lang, title=block["title"]))
+    return {"lines": lines, "evidence": ev, "block": block, "goal_args": gargs}
 
 
 def _lowest(led: Ledger, until: dt.date, counted: set[str]) -> dict:
@@ -479,12 +580,30 @@ def goal_block(led: Ledger, a: dict) -> dict:
     months_left = max((until.year - led.today.year) * 12 + until.month - led.today.month, 0)
     per = round((target - saved) / months_left, 2) if months_left and target > saved else round(max(target - saved, 0), 2)
     pct = int(100 * saved / target) if target else 0
-    title = _t("w_title", lang, name=a.get("name") or "Goal", target=f(target).removesuffix(".00"), date=_d(until))
-    return {"kind": "kpi", "title": title, "pinnable": True, "live_suggested": True, "goal": True,
-            "booking_ids": AF._acc_ids(led, acc, 40),
-            "spec": {"type": "kpi", "title": title, "currency": "CHF", "value": saved, "label": _t("w_saved", lang),
-                     "footnote": _t("w_foot", lang, acc=acc.get("name"), saved=f(saved), target=f(target), pct=pct, left=months_left, per=f(per)),
-                     "target": target, "months_left": months_left, "per_month_needed": per, "progress_pct": pct}}
+    name = a.get("name") or "Goal"
+    title = _t("w_title", lang, name=name, target=f(target).removesuffix(".00"), date=_d(until))
+    # honest progress: money on an account set aside for this goal is «saved»; a general account only «covers» it
+    earmarked = a.get("earmarked")
+    if earmarked is None:
+        earmarked = bool(acc.get("savings_goal")) and AF._matches(AF.goal_words(name), acc.get("savings_goal") or "")
+    pre = "" if earmarked else "c_"
+    if pct >= 100:
+        status = _t("w_done_trip" if a.get("trip", is_trip(name, "")) else "w_done", lang, d=name)
+    else:
+        status = _t(pre + "w_status", lang, pct=pct, per=f(per), n=months_left)
+    foot = _t(pre + "w_foot", lang, acc=acc.get("name"), saved=f(saved), target=f(target), pct=pct, left=months_left, per=f(per))
+    ids = AF._acc_ids(led, acc, 40)
+    slices = [{"label": _t(pre + "w_slice_saved", lang), "value": saved, "booking_ids": ids}]
+    if target - saved > 0.005:
+        slices.append({"label": _t("w_slice_needed", lang), "value": round(target - saved, 2)})
+    return {"kind": "kpi", "title": title, "pinnable": True, "live_suggested": True, "goal": True, "view": "goal_ring",
+            "booking_ids": ids,
+            "spec": {"type": "kpi", "title": title, "currency": "CHF", "value": saved, "label": _t(pre + "w_saved", lang, acc=acc.get("name")),
+                     "subtitle": status, "footnote": foot,
+                     "target": target, "months_left": months_left, "per_month_needed": per, "progress_pct": pct, "earmarked": earmarked},
+            # on the e-banking dashboard: a progress ring (html, web/html_widgets.goal_ring_html) drawn from this donut spec
+            "pin_spec": {"type": "donut", "title": title, "currency": "CHF", "subtitle": status, "footnote": foot, "data": slices,
+                         "progress_pct": pct, "saved": saved, "target": target}}
 
 
 def run(led: Ledger, name: str, a: dict):

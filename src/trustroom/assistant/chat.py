@@ -878,6 +878,11 @@ async def afford_rule_answer(token, context: dict, cid: str, conv: int, question
                 return None
             if out.get("asks"):   # cost and date asked for: also as a form (the frontend renders it; the text question stays)
                 blocks.append(AH.ask_form(lang))
+            if out.get("block"):   # the goal widget offer («yes, save it» → preview → Save), as on the cost+date path
+                from trustroom.banking import trace as BT
+                b = BT.enrich(led, {**out["block"], "id": uuid.uuid4().hex[:10]})
+                calls.record(cid, conv, "goal_progress", out["goal_args"], led.today.isoformat(), b, 0)
+                blocks.append(b)
         else:
             return None
         if not AF.is_fragment(question):

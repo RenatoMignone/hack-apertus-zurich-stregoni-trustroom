@@ -135,3 +135,59 @@ def test_ask_form_contract():
     assert f["type"] == "ask_form" and len(f["id"]) == 32 and f["submit"] == "Prüfen"
     assert [x["name"] for x in f["fields"]] == ["amount", "date"] and f["fields"][0]["kind"] == "money" and f["fields"][1]["kind"] == "month"
     assert "{amount}" in f["template"] and "{date}" in f["template"]
+
+
+def test_goal_name_keeps_multi_word_destinations_and_objects():
+    cases = [("can I afford to go to Rio de Janeiro?", "en", "Rio de Janeiro"), ("Kann ich mir eine Reise nach Rio de Janeiro leisten?", "de", "Rio de Janeiro"),
+             ("Posso permettermi di andare a Rio de Janeiro?", "it", "Rio de Janeiro"), ("Puis-je aller à Rio de Janeiro ?", "fr", "Rio de Janeiro"),
+             ("Can I afford a trip to New York?", "en", "New York"), ("Kann ich nach New York fliegen?", "de", "New York"),
+             ("Posso andare a New York?", "it", "New York"), ("Puis-je me permettre un voyage à New York ?", "fr", "New York"),
+             ("Kann ich mir ein neues E-Bike leisten?", "de", "Neues E-Bike"), ("Can I afford a new E-Bike?", "en", "New E-Bike"),
+             ("Kann ich mir Ferien in Sardinien leisten?", "de", "Ferien in Sardinien"), ("Posso permettermi una vacanza in Sardegna?", "it", "Vacanza in Sardegna"),
+             ("can I afford to go to japan?", "en", "Japan"), ("Kann ich mir die Reise nach Japan leisten?", "de", "Japan"),
+             ("Posso permettermi il viaggio in Giappone?", "it", "Giappone"), ("Puis-je partir au Japon ?", "fr", "Japon")]
+    for q, lang, want in cases:
+        assert H.goal_label(q, lang)[1] == want, (q, H.goal_label(q, lang))
+    assert H.goal_label("Puis-je aller à Rio de Janeiro ?", "fr")[0] == "le voyage à Rio de Janeiro"
+    assert H.goal_label("Posso andare a Rio de Janeiro?", "it")[0] == "il viaggio a Rio de Janeiro"
+    assert H.goal_label("Kann ich mir Ferien in Sardinien leisten?", "de")[0] == "Ihr Ziel «Ferien in Sardinien»"
+
+
+def test_goal_widget_is_a_donut_with_an_honest_status_line():
+    led = ledger()
+    want = {"en": "Goal reached: you can go to Rio de Janeiro", "de": "Ziel erreicht: Sie können nach Rio de Janeiro reisen",
+            "it": "Obiettivo raggiunto: può andare a Rio de Janeiro", "fr": "Objectif atteint : vous pouvez partir pour Rio de Janeiro"}
+    for lang, status in want.items():
+        b = H.goal_block(led, {"name": "Rio de Janeiro", "target": 8467.0, "target_date": "2027-03-31", "savings_account": "Sparkonto Familie",
+                               "lang": lang, "trip": True})
+        ps = b["pin_spec"]
+        assert ps["type"] == "donut" and ps["subtitle"] == status and b["spec"]["subtitle"] == status, (lang, ps)
+        assert [d["value"] for d in ps["data"]] == [8467.0] and ps["data"][0]["booking_ids"] == b["booking_ids"]
+        # Sparkonto Familie is a general account: «covered by», never «saved towards the goal»
+        assert not b["spec"]["earmarked"] and "Sparkonto Familie" in b["spec"]["label"] and "Sparkonto Familie" in ps["footnote"]
+        assert ps["footnote"].startswith({"en": "Covered by", "de": "Gedeckt durch", "it": "Coperto da", "fr": "Couvert par"}[lang])
+    b = H.goal_block(led, {"name": "Neues E-Bike", "target": 30000.0, "target_date": "2027-05-27", "savings_account": "Sparkonto Familie", "lang": "en"})
+    ps = b["pin_spec"]
+    assert [d["label"] for d in ps["data"]] == ["Covered", "Still needed"] and ps["data"][1]["value"] == 10000.0
+    assert ps["subtitle"] == "66 % covered · CHF 1'666.67 per month for 6 months", ps["subtitle"]
+    b = H.goal_block(led, {"name": "Neues E-Bike", "target": 30000.0, "target_date": "2027-05-27", "savings_account": "Sparkonto Familie", "lang": "de",
+                           "earmarked": True})
+    assert b["pin_spec"]["subtitle"].startswith("66 % gespart · CHF 1'666.67 pro Monat während 6 Monaten") and b["pin_spec"]["data"][0]["label"] == "Gespart"
+    from trustroom.web.widgets import widget_custom
+    c = widget_custom({**b, "id": "x"})   # the dashboard tile: a progress ring with the status line, linked to the account's bookings
+    assert c["format"] == "html" and "66%" in c["html"] and "66 % gespart" in c["html"] and c["source"]["booking_ids"] == b["booking_ids"]
+
+
+def test_dashboard_tables_keep_amounts_on_one_line():
+    from trustroom.web.widgets import widget_custom
+    b = {"kind": "table", "title": "Bills due", "pinnable": True, "booking_ids": ["B1"],
+         "spec": {"type": "table", "currency": "CHF", "columns": [{"key": "due_date", "label": "Due", "format": "date"}, {"key": "payee", "label": "To"},
+                                                                  {"key": "amount", "label": "Amount", "format": "currency"}],
+                  "rows": [{"due_date": "2026-12-01", "payee": "Vermieter AG", "amount": 900.0, "_booking_ids": ["B1"]},
+                           {"due_date": "2026-12-02", "payee": "KK AG", "amount": 12345.5}], "footer": {"payee": "Total", "amount": 13245.5}}}
+    spec = widget_custom(b)["spec"]
+    col = spec["columns"][2]
+    assert col["format"] == "text" and col["align"] == "right"
+    assert [r["amount"] for r in spec["rows"]] == ["CHF 900.00", "CHF 12'345.50"] and spec["footer"]["amount"] == "CHF 13'245.50"
+    assert spec["rows"][0]["_booking_ids"] == ["B1"] and spec["columns"][0]["format"] == "date"
+    assert b["spec"]["columns"][2]["format"] == "currency"   # the chat's own table is unchanged

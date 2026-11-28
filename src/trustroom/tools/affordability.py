@@ -717,8 +717,32 @@ def goal_answer(led: Ledger, cid: str, question: str, lang: str) -> dict | None:
             s.append(_t("no", lang, need=_fmt(need), miss=_fmt(need - avail - lt), avail=_fmt(avail + lt)))
             affordable = False
         s += _available_sentences(av, lang)
+    # the goal widget offer, as on the cost+date path (tools/afford_horizon.py): the total with the not-included estimate,
+    # due by the offer's rest payment date, saved on the account set aside for it (else the largest savings account)
+    widget = None
+    due = _due_date(f.get("rest_due"))
+    if due and due > led.today:
+        from trustroom.tools import afford_horizon as AH
+        pool = av["goal"] or sorted(av["reserve"] + av["long_term"], key=lambda r: -r["usable"])
+        sav = (goal_acc or (pool[0] if pool else None) or {"name": av["main"].get("name")})["name"]
+        miss = 0.0 if affordable else round(need - avail - lt, 2)
+        widget = AH.offer_widget(led, AH.goal_label(question, lang)[1], need, due, sav, miss, affordable, lang, question, bool(goal_acc))
+        s += widget["lines"]
+        extra_ev += widget["evidence"]
     ev = _evidence(led, av, extra_ev)
-    return {"reply": " ".join(s), "evidence": ev, "doc": doc, "figures": f, "affordable": affordable, "need": need}
+    out = {"reply": " ".join(s), "evidence": ev, "doc": doc, "figures": f, "affordable": affordable, "need": need}
+    if widget:
+        out.update(block=widget["block"], goal_args=widget["goal_args"])
+    return out
+
+
+def _due_date(text) -> dt.date | None:
+    """«04.03.2027» (the offer's rest payment date) as a date, or None."""
+    m = re.fullmatch(r"\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s*", str(text or ""))
+    try:
+        return dt.date(int(m[3]), int(m[2]), int(m[1])) if m else None
+    except ValueError:
+        return None
 
 
 def doc_evidence(doc: dict, figures: dict | None = None) -> dict:

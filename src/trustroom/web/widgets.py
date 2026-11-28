@@ -85,6 +85,32 @@ def _widget_spec(b: dict) -> dict:
         spec["rows"] = [{k: v for k, v in r.items() if k != "_card_transaction_ids"} if isinstance(r, dict) else r for r in spec["rows"]]
     if note := _card_footnote(b):
         spec["footnote"] = f"{spec['footnote'].rstrip()} {note}" if spec.get("footnote") else note
+    if spec.get("type") == "table":
+        spec = one_line_amounts(spec)
+    return spec
+
+
+def _amount_text(v, currency: str) -> str:
+    """«CHF 900.00» with a non-breaking space: the e-banking joins currency and number with a plain space, so a
+    narrow column wrapped it into «CHF» / «900.00» on two lines."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return v
+    return ("-" if v < 0 else "") + f"{currency}\u00a0" + f"{abs(v):,.2f}".replace(",", "'")
+
+
+def one_line_amounts(spec: dict) -> dict:
+    """Table amounts on one line in the e-banking (custom-widgets.md §3): the currency columns are sent as right-aligned
+    text «CHF 900.00» (non-breaking space) instead of `format: currency`, Swiss style with two decimals as before."""
+    cols = spec.get("columns") or []
+    keys = {c.get("key") for c in cols if isinstance(c, dict) and c.get("format") == "currency"}
+    if not keys:
+        return spec
+    cur = spec.get("currency") or "CHF"
+    spec = dict(spec)
+    spec["columns"] = [{**c, "format": "text", "align": c.get("align") or "right"} if isinstance(c, dict) and c.get("key") in keys else c for c in cols]
+    spec["rows"] = [{k: (_amount_text(v, cur) if k in keys else v) for k, v in r.items()} if isinstance(r, dict) else r for r in spec.get("rows") or []]
+    if isinstance(spec.get("footer"), dict):
+        spec["footer"] = {k: (_amount_text(v, cur) if k in keys else v) for k, v in spec["footer"].items()}
     return spec
 
 
