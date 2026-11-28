@@ -7,3 +7,5 @@ reportlab
 lxml
 pdf417gen==0.8.1
 Pillow
+pypdfium2==5.15.2
+zxing-cpp==3.2.0.post1

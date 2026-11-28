@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TODAY = "2026-11-27"
 JAPAN = "starter/resources/Demodaten/Dokumente/P1_Lukas_Meier/Reiseofferte_Japan_2027_Fernweh_Atelier.pdf"
 DENTIST = "starter/resources/Demodaten/Dokumente/P3_Daniela_Ruegg/Mahnung_Zahnarzt_Lina_Daniela_Rueegg.pdf"
+QR = "src/eval/fixtures/qrbills/"
 BAD = re.compile(r"could not answer|rephrase|needs a few more parameters|\btool\b|\bwhich account\b|welches konto|quale conto|quel compte", re.I)
 
 # (name, persona, upload, [(question, expected[, checks])]) — expected: "pie"/"bar"/"line"/"table"/"kpi"/"block"/"text";
@@ -63,6 +64,19 @@ FLOWS = [
     ("afford_japan_it", "lukas", "library:" + JAPAN, [
         ("Posso andare in Giappone con il budget che ho?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bSì\b.*Sparkonto Rücklagen", "linked": True}),
         ("e se annulliamo 20 giorni prima?", "text", {"must": r"^Se annulla.*60 %.*5'433\.00", "linked": True})]),
+    # Swiss QR bills (synthetic, src/eval/fixtures/qrbills): the QR code is decoded at upload; «pay this» gives payee, amount,
+    # IBAN and reference from the QR code with the balance check and a prefilled proposal (never executed)
+    ("qr_dentist_pay", "daniela", QR + "Rechnung_Zahnarzt_Sonnenberg_Daniela_Rueegg_QR.pdf", [
+        ("pay this", "proposal", {"must": r"385\.40 to Zahnarztpraxis Dr\. Sonnenberg.*IBAN CH38 3088 8000 0246 8135 7.*reference 21 00000 00000 03139 47143 00090.*Privatkonto.*never execute"})]),
+    ("qr_dentist_photo_de", "daniela", QR + "Foto_Rechnung_Zahnarzt_Sonnenberg_Daniela_Rueegg.png", [
+        ("zahl die Rechnung", "proposal", {"must": r"CHF 385\.40 an Zahnarztpraxis Dr\. Sonnenberg.*CH38 3088 8000 0246 8135 7.*Referenz 21 00000"})]),
+    ("qr_electricity_it", "jana", QR + "Rechnung_Strom_Energie_Breitenrain_Jana_Widmer_QR.pdf", [
+        ("paga questa fattura", "proposal", {"must": r"CHF 142\.35 a Energie Breitenrain AG.*riferimento RF95 2026 1144 77.*30\.12\.2026"})]),
+    ("qr_no_amount_fr", "jana", QR + "Rechnung_Quartierverein_ohne_Betrag_Jana_Widmer_QR.pdf", [
+        ("payer cette facture", "text", {"must": r"Quartierverein Breitenrain.*combien voulez-vous payer"}),
+        ("50", "proposal", {"must": r"CHF 50\.00 à Quartierverein Breitenrain"})]),
+    ("qr_tampered", "daniela", QR + "Rechnung_Zahnarzt_Sonnenberg_Daniela_Rueegg_QR_manipuliert.pdf", [
+        ("what is this?", "text", {"must": r"does not match the printed bill.*tampered.*I do not prepare this payment"})]),
 ]
 
 
@@ -90,7 +104,8 @@ def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
             library = upload.startswith("library:")
             path = upload.removeprefix("library:")
             with open(ROOT / path, "rb") as f:
-                r = c.post(f"{tr}/api/documents", files={"file": (Path(path).name, f, "application/pdf")}, data={"access_token": tok})
+                r = c.post(f"{tr}/api/documents", files={"file": (Path(path).name, f, "image/png" if path.endswith(".png") else "application/pdf")},
+                           data={"access_token": tok})
             if not library:
                 ctx["attachments"] = [r.json()["doc_id"]]
         msgs, conv = [], None
