@@ -1474,6 +1474,36 @@ function drawDownload(spec) {
   return wrap;
 }
 
+// «Download Excel» / «Download CSV» for every block with table or chart rows: the server builds the file from the
+// block's computed rows (never model text) and stores it in the e-banking documents + archive
+function exportButtons(block) {
+  const spec = block.spec || {};
+  const has = (Array.isArray(spec.rows) && spec.rows.length && Array.isArray(spec.columns)) || (Array.isArray(spec.data) && spec.data.length);
+  if (!has) return null;
+  const box = h("span", { class: "exports" });
+  for (const [fmt, label] of [["xlsx", "Download Excel"], ["csv", "Download CSV"]]) {
+    const btn = h("button", { class: "link", type: "button", text: label, onclick: async () => {
+      btn.disabled = true; const old = btn.textContent; btn.textContent = "Preparing…";
+      try {
+        const ctx = currentContext();
+        const r = await fetch("/api/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: ctx, format: fmt, conversation_id: window.__trConv || null, block_id: block.id || null, block: { title: block.title || spec.title || "", spec } }) });
+        const b = await r.json().catch(() => ({}));
+        if (!r.ok || !b.download_url || !safePath(b.download_url)) throw new Error(typeof b.detail === "string" ? b.detail : "The file could not be created.");
+        const file = await fetch(b.download_url, { headers: { "X-Token": ctx.access_token || "" } });
+        if (!file.ok) throw new Error("The file could not be downloaded.");
+        const url = URL.createObjectURL(await file.blob());
+        const link = h("a", { href: url, download: b.filename || ("trustroom." + fmt) });
+        document.body.append(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        btn.textContent = old;
+      } catch (e) { btn.textContent = e.message; setTimeout(() => { btn.textContent = old; }, 4000); }
+      btn.disabled = false;
+    } });
+    box.append(btn, " ");
+  }
+  return box;
+}
+
 // ---------------------------------------------------------------- 5b. daily balance (kind "daily", tools/daily_balance.py)
 // One point per day: balance line + money-out bars; hover = tooltip, click/arrow keys = that day's payments below.
 const DAILY_CSS = `
@@ -1865,6 +1895,7 @@ function renderBlock(block, container, opts = {}) {
   if (kind === "advisor") trace.replaceChildren();
   const acts = h("span", { class: "acts" });
   if (["chart", "table", "kpi", "forecast", "daily"].includes(kind) && !DEMO) acts.append(refineButton(block));
+  if (["chart", "table"].includes(kind) || spec.type === "table") { const ex = exportButtons(block); if (ex) acts.append(ex); }
   if (block.pinnable && kind !== "proposal") {
     if (block.live_suggested) acts.append(pinButton(block, true), pinButton(block));
     else acts.append(pinButton(block), pinButton(block, true));
