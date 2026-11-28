@@ -484,7 +484,7 @@
   .sov { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; font-size: 12.5px; line-height: 18px; color: var(--muted-2); white-space: nowrap; }
   .sov-lock { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: var(--r-pill); background: var(--navy); color: #fff; font-weight: 600; font-size: 12px; }
   .sov-m { overflow: hidden; text-overflow: ellipsis; }
-  @media (max-width: 560px) { .sov-m { display: none; } .welcome h1 { font-size: 24px; line-height: 30px; } .welcome { padding-top: var(--s2); } }
+  @media (max-width: 560px) { .sov-m { font-size: 12px; white-space: nowrap; color: var(--muted); } .welcome h1 { font-size: 24px; line-height: 30px; } .welcome { padding-top: var(--s2); } }
 
   /* layout: one centred column before results; then chat and results side by side, split exactly in the middle */
   .chat-col { position: relative; }
@@ -648,7 +648,8 @@
     header.top { height: auto; min-height: 44px; flex-wrap: wrap; row-gap: 2px; gap: 2px; padding: 4px 4px 4px 10px; }
     .top .icon-btn { width: 40px; height: 40px; }
     .top .lang-chip { min-width: 40px; }
-    .sov { flex: 0 1 auto; min-width: 0; margin-right: auto; }
+    .sov { flex: 1 1 100%; min-width: 0; margin-right: 0; }
+    .top .actions { flex: 1 1 100%; display: flex; justify-content: space-between; }
     .top-gap { flex: 0 0 0; }
     .scroll { padding: var(--s3) 10px; font-size: 15px; }
     .card, .card.hero { padding: var(--s3); }
