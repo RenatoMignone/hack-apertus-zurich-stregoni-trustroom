@@ -56,7 +56,7 @@ def test_parse_scor_non_and_empty_amount():
     ({"iban": "CH9300762011623852957"}, "requires a QR-IBAN"),
     ({"ref_type": "SCOR", "ref": "RF18539007547034"}, "QR-IBAN requires a QR reference"),
     ({"iban": "CH9300762011623852957", "ref_type": "SCOR", "ref": "RF19539007547034"}, "ISO 11649"),
-    ({"amount": "12.5"}, "amount"),
+    ({"amount": "12.555"}, "amount"),
     ({"amount": "-5.00"}, "amount"),
     ({"cur": "USD"}, "currency"),
     ({"trailer": "XXX"}, "EPD"),
@@ -127,3 +127,16 @@ def test_qr_answer_tampered_and_invalid():
 def test_decode_fixtures(name, iban, amount, ref_type):
     p = Q.read((FIX / name).read_bytes(), "application/pdf" if name.endswith(".pdf") else "image/png")
     assert p and p["valid"] and p["iban"] == iban and p["amount"] == amount and p["reference_type"] == ref_type
+
+
+def test_amount_formats_seen_on_real_bills():
+    from trustroom.documents.qrbill import parse
+    import re as _re
+    base = None
+    for t in ("1234.5", "1234", "0.00", "1'234.50"):
+        lines = ["SPC", "0200", "1", "CH4431999123000889012", "S", "Robert Schneider AG", "Rue du Lac", "1268", "2501", "Biel",
+                 "CH", "", "", "", "", "", "", "", t, "CHF", "", "", "", "", "", "", "", "QRR", "210000000003139471430009017",
+                 "", "EPD"]
+        r = parse("\n".join(lines))
+        assert r and "amount is not valid" not in (r.get("errors") or []), (t, r.get("errors"))
+    assert parse("\n".join(lines[:18] + ["12.345"] + lines[19:]))["errors"]

@@ -2401,7 +2401,13 @@ async function ask(question) {
   // an attachment alone is a question too: «what is this document and what does it mean for me?»
   if (!question && attachments.length) question = "What is in this document, and what does it mean for my finances?";
   if (!question || busy) return;
-  if (uploading) return toast("Wait until the attachments are ready.");
+  if (uploading) {   // the question waits for the attachments and goes out as soon as they are read
+    toast("Sending as soon as the attachments are ready…");
+    const pending = question;
+    $("question").value = ""; autosize();
+    await (window.__trUploadDone || Promise.resolve());
+    return ask(pending);
+  }
   busy = true;
   $("welcome").hidden = true;
   $("question").value = ""; autosize(); updateSend();
@@ -2465,7 +2471,7 @@ function takeRefine() {
 // ---------------------------------------------------------------- 8. composer + push-to-talk
 const q = $("question");
 function autosize() { if (!q.value) { q.style.height = ""; return; } q.style.height = "auto"; q.style.height = Math.min(120, q.scrollHeight) + "px"; }
-function updateSend() { $("sendBtn").disabled = busy || uploading || (!q.value.trim() && !attachments.length); }
+function updateSend() { $("sendBtn").disabled = busy || (!q.value.trim() && !attachments.length && !uploading); }
 q.addEventListener("input", () => { autosize(); updateSend(); });
 q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(q.value); } });
 $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask(q.value); });
@@ -2505,6 +2511,19 @@ function renderAttach() {
   }));
   updateSend();
 }
+async function shrinkPhoto(file) {
+  try {
+    if (!/^image\/(jpeg|png|heic|heif|webp)$/i.test(file.type || "") || file.size < 1200000) return file;
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    if (k >= 1) return file;
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+    return blob ? new File([blob], (file.name || "photo").replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch (_) { return file; }
+}
 $("clipBtn").addEventListener("click", () => { if (!uploading) $("fileIn").click(); });
 $("fileIn").addEventListener("change", async () => {
   const files = Array.from($("fileIn").files); $("fileIn").value = "";
@@ -2518,13 +2537,15 @@ $("fileIn").addEventListener("change", async () => {
   $("clipBtn").setAttribute("aria-busy", "true");
   updateSend();
   const failures = [];
-  try {
-    for (const file of files) {
+  let doneUpload; window.__trUploadDone = new Promise((r) => { doneUpload = r; });
+  let finished = 0;
+  showUploadBar(`Reading ${files.length} file${files.length > 1 ? "s" : ""}…`);
+  hint("Reading the attachments… you can already type your question and send it.");
+  updateSend();
+  const one = async (file) => {
       if (attachmentRevision !== revision || currentContext().access_token !== token) return;
-      hint("Reading " + file.name + "…");
-      showUploadBar(`Reading ${file.name}… (${files.indexOf(file) + 1}/${files.length})`);
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", await shrinkPhoto(file));
       if (window.__trConv) fd.append("conversation_id", window.__trConv);
       // OCR of a large scan can hang: give up after 90 s so the bar never spins forever
       const ctrl = new AbortController();
@@ -2543,11 +2564,17 @@ $("fileIn").addEventListener("change", async () => {
           : file.name + " could not be read: " + (err.message || "the document could not be attached.") + " Please try again.");
       } finally {
         clearTimeout(timer);
+        finished++;
+        if (files.length > 1) showUploadBar(`Reading ${files.length} files… (${finished}/${files.length} ready)`);
       }
-    }
+  };
+  try {
+    const queue = files.slice();
+    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => { while (queue.length) await one(queue.shift()); }));
     hint(failures.join(" ") || DEFAULT_HINT);
     q.focus();
   } finally {
+    doneUpload();
     uploading = false;
     showUploadBar(null);
     $("clipBtn").classList.remove("busy");

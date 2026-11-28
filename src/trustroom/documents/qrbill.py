@@ -119,8 +119,10 @@ def parse(payload: str) -> dict | None:
     amt_raw = f[18].strip()
     amount = None
     if amt_raw:
-        if re.fullmatch(r"\d{1,9}\.\d{2}", amt_raw) and 0.01 <= float(amt_raw) <= 999_999_999.99:
-            amount = float(amt_raw)
+        a_ = amt_raw.replace("'", "").replace("’", "").replace(" ", "").replace(",", ".")
+        # the standard asks for «1234.50», but real bills also carry «1234.5», «1234» or «0.00» (= amount to be filled in)
+        if re.fullmatch(r"\d{1,9}(\.\d{1,2})?", a_) and float(a_) <= 999_999_999.99:
+            amount = round(float(a_), 2) if float(a_) >= 0.01 else None
         else:
             errors.append("amount is not valid")
     currency = f[19].strip().upper()
