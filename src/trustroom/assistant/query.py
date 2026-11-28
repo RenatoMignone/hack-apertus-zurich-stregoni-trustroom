@@ -515,7 +515,9 @@ seit since da depuis gesamt alles all tutto tout bisher far so etwa ungefahr cir
 gerechnet aufs aufs auf rechnet calcolato compte zusammen und and e et oder or o ou mal times volte fois zahlung zahlungen payments
 buchungen transactions zeig zeige show mostra montre list liste gib give dammi donne kriege krieg bekommen erhalten received
 eingegangen income einnahmen entrate revenu revenus bitte please grazie merci danke noch still ancora encore schon already gia deja
-nur only solo seulement mehr more piu plus weniger less meno moins jedes jeden ogni chaque each every hast hatten gemacht""".split())
+nur only solo seulement mehr more piu plus weniger less meno moins jedes jeden ogni chaque each every hast hatten gemacht
+monthly yearly weekly daily spending spendings expenses expense chart charts graph pie histogram bars table amounts amount category
+categories over show make draw last past next previous compared changed change started working since total overall sum""".split())
 
 
 def _thing_words(text: str, spec: dict) -> list[str]:
@@ -569,16 +571,14 @@ async def resolve_extract(text: str, led: Ledger, voc: dict[str, str] | None = N
     spread = lambda w: len({e.counterparty for e in led.entries if w[:5] in norm(f"{e.counterparty} {e.text}")})   # noqa: E731
     words = "/".join(list(dict.fromkeys(w.capitalize() for w in _thing_words(text, spec) if spread(w) <= 2))[:3])
     det = set(spec["detected"])
-    if r.get("payees"):
+    if r.get("payees") and r.get("confidence", 0) >= 0.6 and len(r["payees"]) <= 3:
         spec["merchants"] = list(r["payees"])
         spec["slots"], spec["categories"], spec["counterparty_text"], spec["types"] = [], [], [], []
         spec["resolved_words"] = words
         if len(spec["merchants"]) >= 2 and spec["group_by"] == "none" and not spec["avg"]:
             spec["group_by"] = "merchant"
         det.add("merchants")
-    elif r.get("categories") and not spec["slots"]:
-        spec["categories"] = list(r["categories"])
-        det.add("categories")
+    # categories alone are not used: a category-wide sum for a specific thing would answer something else
     spec["detected"] = sorted(det)
     return spec
 
