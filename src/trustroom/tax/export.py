@@ -45,6 +45,16 @@ from . import holdings as H
 from .ech0196_pdf import build_ech0196_pdf, statement_id
 from trustroom.banking.ledger import BANKING_API_URL, Ledger, customer_for, ledger_for
 
+# Fonts are EMBEDDED (Bitstream Vera, shipped with reportlab): with the non-embedded base-14 Helvetica, viewers
+# without Helvetica substitute a font and show apostrophes, «·» and «–» as boxes.
+from reportlab.pdfbase import pdfmetrics as _pm
+from reportlab.pdfbase.ttfonts import TTFont as _TTF
+try:
+    _pm.registerFont(_TTF("TRSans", "Vera.ttf")); _pm.registerFont(_TTF("TRSans-Bold", "VeraBd.ttf"))
+    _F, _FB = "TRSans", "TRSans-Bold"
+except Exception:   # never fail the export over a font
+    _F, _FB = "Helvetica", "Helvetica-Bold"
+
 router = APIRouter(prefix="/api/tax", tags=["tax-export"])
 
 BANK_NAME = os.getenv("TRUSTROOM_BANK_NAME", "ti&m Demo Bank AG (synthetische Daten)")
@@ -219,15 +229,15 @@ def build_pdf(led: Ledger, dossier: dict) -> bytes:
     now = dt.datetime.now()
 
     ss = getSampleStyleSheet()
-    base = ParagraphStyle("b", parent=ss["Normal"], fontName="Helvetica", fontSize=9, leading=11.5)
+    base = ParagraphStyle("b", parent=ss["Normal"], fontName=_F, fontSize=9, leading=11.5)
     small = ParagraphStyle("s", parent=base, fontSize=7.5, leading=9.5, textColor=colors.HexColor("#444444"))
     cell = ParagraphStyle("c", parent=base, fontSize=8, leading=10)
     cell_r = ParagraphStyle("cr", parent=cell, alignment=TA_RIGHT)
-    head = ParagraphStyle("h", parent=cell, fontName="Helvetica-Bold", textColor=colors.white)
+    head = ParagraphStyle("h", parent=cell, fontName=_FB, textColor=colors.white)
     head_r = ParagraphStyle("hr", parent=head, alignment=TA_RIGHT)
-    h1 = ParagraphStyle("h1", parent=base, fontName="Helvetica-Bold", fontSize=16, leading=20, spaceAfter=4)
-    h2 = ParagraphStyle("h2", parent=base, fontName="Helvetica-Bold", fontSize=11.5, leading=14, spaceBefore=10, spaceAfter=4)
-    h3 = ParagraphStyle("h3", parent=base, fontName="Helvetica-Bold", fontSize=9.5, leading=12, spaceBefore=8, spaceAfter=3)
+    h1 = ParagraphStyle("h1", parent=base, fontName=_FB, fontSize=16, leading=20, spaceAfter=4)
+    h2 = ParagraphStyle("h2", parent=base, fontName=_FB, fontSize=11.5, leading=14, spaceBefore=10, spaceAfter=4)
+    h3 = ParagraphStyle("h3", parent=base, fontName=_FB, fontSize=9.5, leading=12, spaceBefore=8, spaceAfter=3)
     P = lambda t, s=cell: Paragraph(escape(str(t)).replace("→", "&#8594;"), s)  # noqa: E731
     accent = colors.HexColor("#1f3a5f")
     grid = TableStyle([("BACKGROUND", (0, 0), (-1, 0), accent), ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -243,7 +253,7 @@ def build_pdf(led: Ledger, dossier: dict) -> bytes:
     meta = [["Kunde", name], ["Adresse", addr_s or "–"], ["Kanton", canton if canton != "UNKNOWN" else "unbekannt"],
             ["Steuerjahr", str(year)], ["Erstellt am", now.strftime("%d.%m.%Y %H:%M")],
             ["Datenstand", de_date(led.today)], ["Bank", BANK_NAME], ["Kundennummer", str(cust.get("customer_id", ""))]]
-    mt = Table([[P(k, ParagraphStyle("k", parent=cell, fontName="Helvetica-Bold")), P(v)] for k, v in meta],
+    mt = Table([[P(k, ParagraphStyle("k", parent=cell, fontName=_FB)), P(v)] for k, v in meta],
                colWidths=[32 * mm, 140 * mm])
     mt.setStyle(TableStyle([("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]))
     story += [mt, Spacer(1, 4 * mm), Paragraph(escape(NOTE_DE), small)]
@@ -325,7 +335,7 @@ def build_pdf(led: Ledger, dossier: dict) -> bytes:
 
     def footer(canvas, doc):
         canvas.saveState()
-        canvas.setFont("Helvetica", 7)
+        canvas.setFont(_F, 7)
         canvas.setFillColor(colors.HexColor("#666666"))
         canvas.drawString(18 * mm, 10 * mm, f"{title} · {name} · {PDF_HEADER_NOTE}")
         canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Seite {doc.page}")

@@ -45,6 +45,16 @@ import zlib
 from io import BytesIO
 from xml.sax.saxutils import escape
 
+# Fonts are EMBEDDED (Bitstream Vera, shipped with reportlab): with the non-embedded base-14 Helvetica, viewers
+# without Helvetica substitute a font and show the thousands apostrophe as a box.
+from reportlab.pdfbase import pdfmetrics as _pm
+from reportlab.pdfbase.ttfonts import TTFont as _TTF
+try:
+    _pm.registerFont(_TTF("TRSans", "Vera.ttf")); _pm.registerFont(_TTF("TRSans-Bold", "VeraBd.ttf"))
+    _F, _FB = "TRSans", "TRSans-Bold"
+except Exception:   # never fail the export over a font
+    _F, _FB = "Helvetica", "Helvetica-Bold"
+
 ECH_NS = "http://www.ech.ch/xmlns/eCH-0196/2"
 EXT_NS = "urn:trustroom:ech0196-extension"
 PREVIEW_NOTE = "Vorschau / Entwurf – kein offizieller Steuerauszug der Bank"
@@ -161,7 +171,7 @@ def _draw_page_code(c, code: str, display_h: float):
     c.setFillColorRGB(0, 0, 0)
     c.setStrokeColorRGB(0, 0, 0)
     bc.drawOn(c, 0, 0)
-    c.setFont("Helvetica", digits_h / 0.72)     # cap height of Helvetica ~ 0.72 em -> digits ~3 mm high
+    c.setFont(_F, digits_h / 0.72)     # cap height of Helvetica ~ 0.72 em -> digits ~3 mm high
     c.drawCentredString(bc.width / 2, bc.barHeight + digits_gap, " ".join([code[:3], code[3:5], code[5:10], code[10:13], code[13:]]))
     c.restoreState()
 
@@ -272,17 +282,17 @@ def build_ech0196_pdf(xml_bytes: bytes, meta: dict | None = None) -> tuple[bytes
     page_codes: list[str] = []
 
     ss = getSampleStyleSheet()
-    base = ParagraphStyle("b", parent=ss["Normal"], fontName="Helvetica", fontSize=9, leading=11.5)
+    base = ParagraphStyle("b", parent=ss["Normal"], fontName=_F, fontSize=9, leading=11.5)
     small = ParagraphStyle("s", parent=base, fontSize=7.5, leading=9.5, textColor=colors.HexColor("#444444"))
     cell = ParagraphStyle("c", parent=base, fontSize=8, leading=10)
     cell_r = ParagraphStyle("cr", parent=cell, alignment=TA_RIGHT)
-    head = ParagraphStyle("h", parent=cell, fontName="Helvetica-Bold", textColor=colors.white)
+    head = ParagraphStyle("h", parent=cell, fontName=_FB, textColor=colors.white)
     head_r = ParagraphStyle("hr", parent=head, alignment=TA_RIGHT)
-    bold = ParagraphStyle("k", parent=cell, fontName="Helvetica-Bold")
-    h1 = ParagraphStyle("h1", parent=base, fontName="Helvetica-Bold", fontSize=15, leading=19, spaceAfter=2)
-    warn = ParagraphStyle("w", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14,
+    bold = ParagraphStyle("k", parent=cell, fontName=_FB)
+    h1 = ParagraphStyle("h1", parent=base, fontName=_FB, fontSize=15, leading=19, spaceAfter=2)
+    warn = ParagraphStyle("w", parent=base, fontName=_FB, fontSize=11, leading=14,
                           textColor=colors.HexColor("#b71c1c"), spaceAfter=6)
-    h2 = ParagraphStyle("h2", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, spaceBefore=8, spaceAfter=4,
+    h2 = ParagraphStyle("h2", parent=base, fontName=_FB, fontSize=11, leading=14, spaceBefore=8, spaceAfter=4,
                         keepWithNext=1)
     P = lambda t, s=cell: Paragraph(escape(str(t)), s)  # noqa: E731
     accent = colors.HexColor("#1f3a5f")
@@ -417,7 +427,7 @@ def build_ech0196_pdf(xml_bytes: bytes, meta: dict | None = None) -> tuple[bytes
         page_codes.append(code)
         _draw_page_code(c, code, LH)
         c.saveState()
-        c.setFont("Helvetica", 7)
+        c.setFont(_F, 7)
         c.setFillColor(colors.HexColor("#666666"))
         c.drawString(32 * mm, 8 * mm, f"{title} · {d['client_name']} · ID {d['id']} · {PREVIEW_NOTE}")
         c.drawRightString(LW - 12 * mm, 8 * mm, f"Seite {c.getPageNumber()}")
@@ -426,11 +436,11 @@ def build_ech0196_pdf(xml_bytes: bytes, meta: dict | None = None) -> tuple[bytes
     def content_watermark(c, doc):           # drawn last, translucent, on top of the tables; never near a barcode
         c.saveState()
         c.setFillColor(colors.Color(0.85, 0.1, 0.1, alpha=0.12))      # watermark: human-readable pages only
-        c.setFont("Helvetica-Bold", 46)
+        c.setFont(_FB, 46)
         c.translate(LW / 2, LH / 2)
         c.rotate(25)
         c.drawCentredString(0, 10, "VORSCHAU / ENTWURF")
-        c.setFont("Helvetica-Bold", 22)
+        c.setFont(_FB, 22)
         c.drawCentredString(0, -26, "kein offizieller Steuerauszug der Bank")
         c.restoreState()
 
@@ -460,10 +470,10 @@ def build_ech0196_pdf(xml_bytes: bytes, meta: dict | None = None) -> tuple[bytes
         c.transform(0, 1, -1, 0, PW, 0)                 # (X, Y)display -> (PW - Y, X)mediabox
         _draw_page_code(c, code, LH)
         c.setFillColor(colors.HexColor("#b71c1c"))
-        c.setFont("Helvetica-Bold", 11)
+        c.setFont(_FB, 11)
         c.drawString(32 * mm, LH - 16 * mm, f"{title} – Barcode-Blatt {k + 1}/{n_sheets} – {PREVIEW_NOTE}")
         c.setFillColor(colors.HexColor("#444444"))
-        c.setFont("Helvetica", 8)
+        c.setFont(_F, 8)
         c.drawString(32 * mm, LH - 22 * mm, f"{d['client_name']} · ID {d['id']} · PDF417 Structured Append, "
                                             f"Segmente {k * SEGMENTS_PER_SHEET + 1}–{k * SEGMENTS_PER_SHEET + len(segs)} von {len(segments)}"
                                             f" · Inhalt: XML eCH-0196, zlib-komprimiert")
