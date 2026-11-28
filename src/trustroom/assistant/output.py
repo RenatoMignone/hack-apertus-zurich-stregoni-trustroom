@@ -311,8 +311,9 @@ def guard(answer: str, sources: list[str]) -> tuple[str, list[float]]:
                 vs.append(v)
         if vs:
             return " ".join(vs[:3]), bad
-    text = " ".join(keep).strip() or computed_template(sources) or \
-        "I could not verify the figures for this answer against your transactions, so I am not showing them. The charts below are computed directly from your bookings."
+    if not (text := " ".join(keep).strip() or computed_template(sources)):
+        # the customer-facing «no verified answer» text, in the language of this turn
+        text = G.T["review_failed"].get(G.TURN_LANG.get(), G.T["review_failed"]["en"])
     return text, bad
 
 

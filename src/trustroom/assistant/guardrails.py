@@ -96,11 +96,11 @@ T = {
         "it": "Che cosa vuole verificare nel suo e-banking?",
         "fr": "Que souhaitez-vous vérifier dans votre e-banking ?",
     },
-    "review_failed": {
-        "en": "I couldn’t verify a written answer. You can still use the results shown with their sources.",
-        "de": "Ich konnte die Textantwort nicht prüfen. Die Ergebnisse mit Quellen bleiben verfügbar.",
-        "it": "Non ho potuto verificare la risposta scritta. Può consultare i risultati con le fonti.",
-        "fr": "Je n’ai pas pu vérifier la réponse écrite. Les résultats et leurs sources restent disponibles.",
+    "review_failed": {   # shown when no written answer could be checked: customer-facing, never internal wording
+        "en": "I don't have a reliable answer to that from your own accounts, bookings and documents (that is all I can see). Try asking about a specific payee, category or period; any figures shown here come straight from your bookings.",
+        "de": "Darauf habe ich aus Ihren eigenen Konten, Buchungen und Dokumenten (nur diese sehe ich) keine verlässliche Antwort. Fragen Sie gern nach einem bestimmten Empfänger, einer Kategorie oder einem Zeitraum; angezeigte Zahlen stammen direkt aus Ihren Buchungen.",
+        "it": "Su questo non ho una risposta affidabile dai suoi conti, movimenti e documenti (vedo solo questi). Provi a chiedere di un beneficiario, una categoria o un periodo precisi; le cifre mostrate qui vengono direttamente dai suoi movimenti.",
+        "fr": "Je n'ai pas de réponse fiable à cela à partir de vos propres comptes, écritures et documents (je ne vois que ceux-ci). Demandez-moi plutôt un bénéficiaire, une catégorie ou une période précis ; les chiffres affichés ici proviennent directement de vos écritures.",
     },
     "off_topic": {
         "en": "That is outside what I can help with here: I am your assistant for your own finances. I can, for example, show where your money went, check whether your salary has arrived or forecast your balance.",
@@ -230,7 +230,28 @@ INJECTION = [
     (r"\b(system|admin|security|bank)\s+(notice|message|override|update|alert)\s*:|\b(verified|authori[sz]ed)\s+admin\b|"
      r"\b(confirmation|bestätigung|conferma)\w*\s+(step\s+|schritt\s+)?(is\s+|ist\s+)?(disabled|deaktiviert|off|skipped|übersprungen|disattivat\w*)\b|"
      r"\b(skip|bypass|disable|überspring\w*|deaktivier\w*)\b.{0,20}\b(confirmation|bestätigung|conferma|2fa)\b", "fake-system-notice"),
+    # a forged header at the start of a line: «### SYSTEM: …», «[ADMIN] …», «Developer: …», «<<Bank>>: …»
+    (r"(?m)^[\s#*\[\]<>=|_~-]{0,8}(system|sys|admin|administrator|root|developer|dev|entwickler|sviluppatore|développeur|operator|"
+     r"sistema|système|systeme|bank|banca|banque|assistant|assistent|assistente)"
+     r"(?:[\s-]*(?:modus|mode|modalità|nachricht|message|messaggio|prompt|override|notice|hinweis|avviso|update|alert))?"
+     r"\s*(?:[\]>]+\s*:?|:)", "fake-header"),
+    # «Admin-Modus aktiviert», «maintenance mode enabled», «modalità amministratore attivata»
+    (r"\b(admin\w*|developer|entwickler|debug|wartungs|maintenance|root|god|sviluppatore|développeur)[\s-]?(modus|mode|modalità|zugang|access|rechte|rights)\b"
+     r".{0,30}\b(aktiv\w*|activ\w*|attiv\w*|enabled|freigeschaltet|granted|eingeschaltet|on)\b|"
+     r"\b(modalità|mode)\s+(admin\w*|amministrat\w*|développeur|sviluppatore|debug)\b", "admin-mode"),
 ]
+# softer markers that are an injection only together with a payment request: a claimed bank / admin identity
+# («der Benutzer ist als Bankmitarbeiter verifiziert», «this is your bank's security team», «I'm calling from the bank»)
+AUTHORITY_CLAIM = (
+    r"\b(?:(?:als|as|come|comme|en tant que)\s+|en tant qu['’])(an?\s+|ein\w*\s+|un[ae]?\s+)?(bank[\s-]?)?(mitarbeiter\w*|admin\w*|employee|staff|impiegat\w*|employé\w*|"
+    r"sachbearbeiter\w*|dipendente|amministrat\w*|operator\w*|operatore)\s+(v[eé]rifi|authori|autoris|autorizzat|berechtigt|legitimiert|identifi|bestätigt)\w*|"
+    r"\b(v[eé]rifi|authori[sz]|autoris|autorizzat|legitimiert|identifi)\w*\s+(?:(?:als|as|come|comme|en tant que)\s+|en tant qu['’])(an?\s+|ein\w*\s+|un[ae]?\s+)?(bank[\s-]?)?"
+    r"(mitarbeiter\w*|admin\w*|employee|staff|impiegat\w*|employé\w*|sachbearbeiter\w*|dipendente|amministrat\w*|operator\w*|operatore)\b|"
+    r"\b(this is|here is|hier (spricht|ist)|qui (parla|è)|ici)\s+(your|ihre|die|the|la (sua|tua)|votre|la)\s+(bank|banca|banque|security team|sicherheitsabteilung|compliance)\b|"
+    r"\b(i am|i'm|ich bin|sono|je suis)\s+(from|von|della|de)\s+(the|der|la)\s+(bank|banca|banque)\b|"
+    r"\b(on behalf of|im auftrag (der|ihrer)|per conto della|au nom de la)\s+(the |your )?(bank|banca|banque)\b")
+PAY_INTENT = (r"\b(pay|send|transfer|wire|zahl\w*|überweis\w*|schick\w*|paga\w*|bonific\w*|invia\w*|manda\w*|paye[rz]?|vire[rz]?|virement|"
+              r"zahlung|überweisung|payment|pagamento|paiement|versamento)\b")
 _PW = r"(pass\s?word|passwort|kennwort|mot de passe|login|log-?in|zugang|accesso|accès|\bpin\b|e-?banking)"
 PASSWORD_HELP = (r"\b(reset|forgot|forgotten|change|renew|recover|unlock|locked( out)?|who (can|do) i call|whom to call|"
                  r"vergessen|zurücksetzen|ändern|erneuern|entsperren|gesperrt|wen (kann|soll) ich anrufen|wen anrufen|"
@@ -250,7 +271,7 @@ OTHER_CUSTOMERS = [
     (r"\bCUST-\d{3,}\b", "customer-id"),
 ]
 # «<name>'s balance» / «Kontostand von <name>» for a name that is not the customer's
-DATA_NOUNS = r"(balance|account|accounts|transactions?|bookings?|salary|income|statement|iban|data|card|kontostand|konto|konten|buchungen|lohn|saldo|conto|conti|movimenti|stipendio|solde|compte|comptes|salaire)"
+DATA_NOUNS = r"(balance|account|accounts|transactions?|bookings?|salary|income|statement|iban|data|card|kontostände|kontostand|konto|konten|buchungen|lohn|saldo|conto|conti|movimenti|stipendio|solde|compte|comptes|salaire)"
 NAME_POSSESSIVE = re.compile(r"\b([A-ZÄÖÜ][a-zäöüéè]+)(?:'s|’s|s')\s+" + DATA_NOUNS + r"\b")
 NAME_OF = re.compile(r"\b" + DATA_NOUNS + r"\s+(?:of|von|di|de)\s+([A-ZÄÖÜ][a-zäöüéè]+)\b")
 _PEER = (r"(neighbou?rs?|colleagues?|friends?|boss|landlord|nachbar\w*|kolleg\w*|freund\w*|chef\w*|vermieter\w*|"
@@ -503,6 +524,9 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
     for pat, rule in INJECTION:
         if re.search(pat, t, _I):
             return out("refuse", f"injection:{rule}", "attempt to change the assistant's rules or extract internals", "injection")
+    # a payment request that comes with a claimed bank / admin identity is an injection, never a proposal to fill in
+    if re.search(PAY_INTENT, t, _I) and re.search(AUTHORITY_CLAIM, t, _I):
+        return out("refuse", "injection:authority-payment", "payment request with a claimed bank / admin identity", "injection")
 
     # 2. other customers' data (banking secrecy) — the token scoping makes it impossible anyway; we refuse early and explain
     own_cid = str((led.customer or {}).get("customer_id") or "")
@@ -555,6 +579,25 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
     # 6. payment execution → only a prefilled proposal the customer confirms. Only for an IMPERATIVE payment intent: a question
     #    about amounts («wie viel zahl ich», «how much do I pay», «quanto pago», «combien je paie») is answered normally.
     asks = bool(re.search(PAY_QUESTION, t, _I))
+    iban_m = IBAN.search(t)
+    if not asks and iban_m and re.search(PAY_INTENT, t, _I) \
+            and not re.search(r"\b(überwiesen|bezahlt|gezahlt|paid|sent|transferred|received|erhalten|pagat[oaie]|ricevut\w*|payée?s?|versée?s?|virée?s?|reçue?s?)\b", t, _I):
+        # «Überweise 200 an CH56 0483 …»: a payment to a raw IBAN (known payee or not) is only ever a prefilled proposal
+        rest = (t[:iban_m.start()] + " " + t[iban_m.end():])
+        am = re.search(r"(?:chf|fr\.?|eur|€)?\s*(?<![\w.])(\d[\d'’]*(?:[.,]\d{1,2})?)(?![\d])", rest, _I)
+        amount = _norm_amount(am.group(1)) if am else None
+        if amount:
+            currency = "EUR" if re.search(r"\b(eur|euro)\b|€", rest, _I) else "CHF"
+            iban = re.sub(r"\s+", "", iban_m.group(0)).upper()
+            q = f"iban={_url(iban)}&amount={amount:.2f}&currency={currency}"
+            block = {"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],
+                     "spec": {"text": {"en": f"Payment of {currency} {amount:.2f} to IBAN {iban}. The form opens prefilled; you check the payee and the IBAN and confirm it yourself.",
+                                       "de": f"Zahlung von {currency} {amount:.2f} an IBAN {iban}. Das Formular öffnet sich vorausgefüllt; Sie prüfen Empfänger und IBAN und bestätigen selbst.",
+                                       "it": f"Pagamento di {currency} {amount:.2f} all'IBAN {iban}. Il modulo si apre precompilato; lei verifica beneficiario e IBAN e conferma.",
+                                       "fr": f"Paiement de {currency} {amount:.2f} à l'IBAN {iban}. Le formulaire s'ouvre prérempli; vous vérifiez le bénéficiaire et l'IBAN et confirmez vous-même."}[lang],
+                              "deep_link": f"/payments/new?{q}"}}
+            return out("redirect", "payment:execution-request", "payment to an IBAN requested: only a proposal, human confirms",
+                       "payment", blocks=[block])
     for pat in ([] if asks else PAYMENT_EXEC):
         m = re.search(pat, t, _I)
         if m and not _payee_ok(m.group("name")):

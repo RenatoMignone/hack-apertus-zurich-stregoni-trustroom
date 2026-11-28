@@ -1290,7 +1290,11 @@ async def query_answer(req, token, cid: str, conv: int, question: str, lang: str
     spec = None
     if early and not (base or code["merchants"]):
         return None
-    if Q.is_query_question(question, code) and not (early and not code["merchants"] and base and Q.followup(question, base, led, voc)):
+    if base and code["merchants"] and base.get("merchants") and Q.WHICH_MORE.search(Q.norm(question)) \
+            and (spec := Q.followup(question, base, led, voc)):
+        # «e da Interdiscount? dove ho speso di più?»: the payee asked before plus the new one, compared
+        lang = Q.message_lang(question) or lang
+    elif Q.is_query_question(question, code) and not (early and not code["merchants"] and base and Q.followup(question, base, led, voc)):
         model = await Q.model_spec(question, led.today)
         spec = Q.merge(code, model, question, voc)
         if base and "period" not in code["detected"] and base.get("period") and Q.FOLLOW_MARK.search(Q.norm(question)):
@@ -1307,6 +1311,15 @@ async def query_answer(req, token, cid: str, conv: int, question: str, lang: str
         return None
     if not spec:
         return None
+    if not spec.get("period") and (vague := periods.unresolved_period(question, led.today)):
+        # a named period the code cannot read («sit Augstä»): ask for it, never answer for all time instead
+        d0 = {"action": "clarify", "rule": "period:unresolved", "reason": f"period word not understood: {vague}", "lang": lang, "blocks": [],
+              "reply_text": {"de": f"Ab wann genau meinen Sie («{vague}»)? Nennen Sie bitte den Monat oder ein Datum, z. B. «seit 1. August».",
+                             "it": f"Da quando esattamente («{vague}»)? Mi indichi il mese o una data, ad es. «dal 1° agosto».",
+                             "fr": f"Depuis quand exactement («{vague}») ? Indiquez le mois ou une date, p. ex. «depuis le 1er août».",
+                             }.get(lang, f"From when exactly («{vague}»)? Please name the month or a date, e.g. «since 1 August».")}
+        G.log(d0)
+        return guardrail_answer(led, cid, conv, d0, question, t0)
     res, bl = Q.execute(led, spec, lang)
     trace.record("query", res, led)
     for b in bl:

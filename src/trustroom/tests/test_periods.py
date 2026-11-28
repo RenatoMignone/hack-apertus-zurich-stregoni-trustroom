@@ -162,3 +162,44 @@ def test_ranges_and_since(q, exp):
 ])
 def test_final_round_periods(q, exp):
     assert P.resolve(q, T) == exp
+
+
+# a named period is never dropped: Swiss German, typos, «since X» / «from X», half-years, sport holidays (5 languages)
+@pytest.mark.parametrize("q,exp", [
+    ("wievil hani sit Augschte bim Denner glah?", ("2026-08-01", "2026-11-27")),
+    ("Wie viel seit Agust bei Denner?", ("2026-08-01", "2026-11-27")),
+    ("Seit August bei Denner", ("2026-08-01", "2026-11-27")),
+    ("how much at Denner since Agust?", ("2026-08-01", "2026-11-27")),
+    ("how much at Migros from August", ("2026-08-01", "2026-11-27")),
+    ("from August to October at Migros", ("2026-08-01", "2026-10-31")),
+    ("Quanto ho speso dal setembre alla Coop?", ("2026-09-01", "2026-11-27")),
+    ("quanto da Denner dal agosto", ("2026-08-01", "2026-11-27")),
+    ("Combien chez Denner depuis septembre ?", ("2026-09-01", "2026-11-27")),
+    ("Combien chez Denner depuis sepembre ?", ("2026-09-01", "2026-11-27")),
+    ("dès octobre chez Coop", ("2026-10-01", "2026-11-27")),
+    ("nooch vs hiltl this yr, where do i eat more often?", ("2026-01-01", "2026-11-27")),
+    ("Wie viel hab ich im ersten Halbjahr fürs Activ Fitness bezahlt?", ("2026-01-01", "2026-06-30")),
+    ("im erschte Halbjohr bim Coop", ("2026-01-01", "2026-06-30")),
+    ("zweites Halbjahr 2025 Migros", ("2025-07-01", "2025-12-31")),
+    ("first half of the year at Coop", ("2026-01-01", "2026-06-30")),
+    ("H2 2025 restaurants", ("2025-07-01", "2025-12-31")),
+    ("spese del primo semestre", ("2026-01-01", "2026-06-30")),
+    ("dépenses du premier semestre 2025", ("2025-01-01", "2025-06-30")),
+    ("Was hat uns die Sportferienwoche in Lenzerheide gekostet?", ("2025-12-01", "2026-02-28")),
+    ("Quanto è costata la settimana bianca?", ("2025-12-01", "2026-02-28")),
+])
+def test_named_period_is_resolved(q, exp):
+    assert P.resolve(q, T) == exp
+
+
+@pytest.mark.parametrize("q", ["la maggior parte delle spese", "Marco paid", "aprire un conto", "What did I spend on Netflix?"])
+def test_no_false_month(q):
+    assert P.resolve(q, T) is None
+
+
+def test_unresolved_period_is_flagged_not_dropped():
+    assert P.unresolved_period("wievil sit Augstä bim Denner?", T) == "augstä"
+    assert P.unresolved_period("since Sebtembr at Coop", T) == "sebtembr"
+    assert P.unresolved_period("sit Augschte bim Denner", T) is None   # resolved
+    assert P.unresolved_period("since I started my job", T) is None
+    assert P.unresolved_period("How much at Denner?", T) is None

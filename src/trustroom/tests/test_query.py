@@ -188,3 +188,20 @@ def test_followup_patch_add_compare_and_language():
     avg = Q.followup("wie viel ist das pro Monat im Schnitt, mehr oder weniger als 2025?", base, LED2)
     assert avg["avg"] and avg["compare_period"] == ["2025-01-01", "2025-12-31"]
     assert Q.message_lang("e rispetto alle stesse 8 settimane dell'anno scorso?") == "it"
+
+
+def test_followup_both_together_and_which_more_keep_the_first_payee():
+    base = Q.storable(spec("how much at Migros this year?"))
+    both = Q.followup("and Coop? both together?", base, LED)
+    assert both["merchants"] == ["Migros", "Coop"]
+    more = Q.followup("e da Coop? dove ho speso di più?", base, LED)
+    assert more["merchants"] == ["Migros", "Coop"] and more.get("compare_merchants")
+    swap = Q.followup("and at Coop?", base, LED)
+    assert swap["merchants"] == ["Coop"]
+
+
+def test_brand_word_inside_a_payee_name_is_a_merchant():
+    led = Ledger(dt.date(2026, 11, 27), {"customer_id": "CUST-TEST"}, [{"account_id": "ACC-PRIV", "name": "Privatkonto", "type": "current"}],
+                 [e("BK-1", "2026-03-17", -3.00, "Apple iCloud+", cat="Abos"), e("BK-2", "2026-03-02", -17.90, "Netflix", cat="Abos")], [], [], [])
+    s = Q.extract("Netflix und iCloud dieses Jahr", led)
+    assert set(s["merchants"]) == {"Netflix", "Apple iCloud"}
