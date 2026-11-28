@@ -6,7 +6,7 @@ A deeper write-up than the README: what we built, how it works, and what the num
 - **Challenge:** «TrustRoom» – the customer's own AI space in e-banking
 - **Event:** On-site Zurich
 - **Team:** Stregoni — Renato Mignone, Nicholas Bünger, Rozhina Ahmadi, Sameer Phaniraj Kumble, Ana Shelia
-- **Demo:** video link to be added in this field before upload. Local stack: `bash src/start-demo.sh` (Windows: `src\start-demo.cmd`); script in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
+- **Demo:** [demo video (2 min)](https://drive.google.com/file/d/1vTV10ObqRK7d3qfMhDwAwrjJ38Hv7Z89/view?usp=sharing). Local stack: `bash src/start-demo.sh` (Windows: `src\start-demo.cmd`); script in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
 - **Code:** `main`, commit `5e69bd9` (28.11.2026, 11:51) and later documentation commits
 
 ## 1. Summary

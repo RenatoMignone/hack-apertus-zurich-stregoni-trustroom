@@ -54,3 +54,7 @@
 }
 .archive { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--color-border); }
 .archive h2 { margin: 0; font-size: 1.125rem; }
+/* Long file names (eSteuerauszug_2026_…) wrap inside the card instead of running past the dialog edge. */
+.item, .form, .archive { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.item p, .item span, .archive p, .archive li { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.inbox { min-width: 0; overflow-x: hidden; }
