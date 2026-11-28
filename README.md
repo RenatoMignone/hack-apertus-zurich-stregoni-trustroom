@@ -8,6 +8,8 @@ It also reads Swiss QR bills from a phone photo and prepares the payment as a pr
 
 Built for the ti&m TrustRoom challenge at Hack Apertus Zurich using the partner’s synthetic banking environment. [Challenge brief](challenge_description.md) · [Sprintd challenge](https://app.sprintd.org/events/hack-apertus-zurich/cases/trustroom-the-customer-s-own-ai-space-in-e-banking)
 
+We forked ti&m’s official TrustRoom starter template and used Codex and Claude Code during development. [Starter template](https://github.com/HackApertus/zurich-ti8m)
+
 ## Watch the demo
 
 [![Silent TrustRoom demo with captions showing a personalized dashboard, booking evidence and the eCH-0196 tax statement](docs/assets/trustroom-demo.gif)](https://drive.google.com/file/d/1vTV10ObqRK7d3qfMhDwAwrjJ38Hv7Z89/view?usp=sharing)
