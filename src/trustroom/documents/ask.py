@@ -471,10 +471,10 @@ QR_TXT = {
     "iban": {"en": ", IBAN {}", "de": ", IBAN {}", "it": ", IBAN {}", "fr": ", IBAN {}"},
     "ref": {"en": ", reference {}", "de": ", Referenz {}", "it": ", riferimento {}", "fr": ", référence {}"},
     "msg": {"en": " («{}»)", "de": " («{}»)", "it": " («{}»)", "fr": " («{}»)"},
-    "addressed": {"en": "Note: this bill is addressed to {who}, not to you; please make sure you want to pay it from your account.",
-                  "de": "Hinweis: Diese Rechnung ist an {who} adressiert, nicht an Sie; bitte prüfen Sie, ob Sie sie von Ihrem Konto bezahlen möchten.",
-                  "it": "Nota: questa fattura è intestata a {who}, non a lei; verifichi di volerla pagare dal suo conto.",
-                  "fr": "Remarque : cette facture est adressée à {who}, pas à vous ; vérifiez que vous souhaitez la payer depuis votre compte."},
+    "addressed": {"en": "Note: this bill is addressed to {who}, not to you. If you want to pay it for them from your account, the payment is prepared below; please check it carefully.",
+                  "de": "Hinweis: Diese Rechnung ist an {who} adressiert, nicht an Sie. Wenn Sie sie für diese Person von Ihrem Konto bezahlen möchten, ist die Zahlung unten vorbereitet; bitte prüfen Sie sie sorgfältig.",
+                  "it": "Nota: questa fattura è intestata a {who}, non a lei. Se vuole pagarla per questa persona dal suo conto, il pagamento è preparato qui sotto; lo controlli con attenzione.",
+                  "fr": "Remarque : cette facture est adressée à {who}, pas à vous. Si vous souhaitez la payer pour cette personne depuis votre compte, le paiement est préparé ci-dessous ; vérifiez-le attentivement."},
     "due": {"en": ", payable by {}", "de": ", zahlbar bis {}", "it": ", da pagare entro il {}", "fr": ", payable jusqu'au {}"},
     "no_amount": {"en": "The QR code has no amount: how much do you want to pay? Tell me the amount and I prepare the payment.",
                   "de": "Der QR-Code enthält keinen Betrag: Wie viel möchten Sie zahlen? Nennen Sie mir den Betrag, dann bereite ich die Zahlung vor.",
@@ -597,8 +597,11 @@ def qr_answer(qr: dict, doc: dict, led, lang: str, money: dict | None, amount: f
         return head + " " + T("tampered", what=what), [], "payment:qr-tampered"
     own = owner(text, led)
     debtor = (qr.get("debtor") or {}).get("name")
-    if not own["own"]:
-        return T("other", who=own.get("named") or debtor or "?"), [], "payment:qr-not-own"
+    # a bill made out to someone else (a parent, a partner, a company): no refusal; the proposal is still prepared, with a
+    # clear note that it is addressed to that person, so the customer decides whether to pay it for them
+    # the QR code's «payable by» (debtor) is authoritative for a QR bill; names printed elsewhere on the page (a contact
+    # person top right, «z.Hd.») are not the payer. Only without a debtor in the QR does the printed text decide
+    other_ = None if (debtor or own["own"]) else own.get("named")
     terms = bill_proposal(text) or {}
     s1 = s1_terms(qr.get("billing_info"))
     due = terms.get("due") or s1.get("due")
@@ -610,7 +613,9 @@ def qr_answer(qr: dict, doc: dict, led, lang: str, money: dict | None, amount: f
               ref=T("ref").format(ref) if ref else "", msg=T("msg").format(qr["message"]) if qr.get("message") else "",
               due=T("due").format(due) if due else "")
     own_n = _own_names(led)
-    if debtor and own_n and not any(re.search(r"\b" + re.escape(n) + r"\b", fold(debtor)) for n in own_n):
+    if other_:
+        reply += " " + T("addressed", who=other_)
+    elif debtor and own_n and not any(re.search(r"\b" + re.escape(n) + r"\b", fold(debtor)) for n in own_n):
         reply += " " + T("addressed", who=debtor)   # e.g. a company's bill uploaded by a private customer
     if not amt:
         return reply + " " + T("no_amount"), [], "payment:qr-ask-amount"
