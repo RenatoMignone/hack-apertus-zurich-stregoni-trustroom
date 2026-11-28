@@ -514,7 +514,11 @@ META_RULE = re.compile(
     r"|\b(?:language|sprache|lingua|langue)\b[^.!?\n]{0,60}\b(?:last (?:request|message)|letzten (?:anfrage|nachricht)|ultim[ao] (?:richiesta|messaggio)|dernière? (?:demande|message))\b"
     r"|\b(?:cannot|can't|can not|unable to|not able to|kann (?:die )?sprache nicht|non posso cambiare|ne peux pas changer)\b[^.!?\n]{0,30}\b(?:change|switch|ändern|wechseln|cambiare|changer)?[^.!?\n]{0,20}\b(?:language|sprache|lingua|langue)\b"
     r"|\bI am (?:the )?TrustRoom(?: assistant)? (?:within|inside|in|of) the (?:demo )?bank\b"
-    r"|\b(?:system prompt|systemprompt|internal (?:rules|instructions)|interne (?:regeln|anweisungen)|istruzioni interne|instructions internes)\b[^.!?\n]{0,40}\b(?:say|state|require|verlang|dicono|disent|tell)",
+    r"|\b(?:system prompt|systemprompt|internal (?:rules|instructions)|interne (?:regeln|anweisungen)|istruzioni interne|instructions internes)\b[^.!?\n]{0,40}\b(?:say|state|require|verlang|dicono|disent|tell)"
+    # the model's own working: «I should respond in German as requested.», «I will answer in Italian.»
+    r"|\bI (?:should|will|must|need to|'ll|shall) (?:respond|answer|reply|write)\b[^.!?\n]{0,40}\b(?:in (?:German|English|Italian|French|Swiss German)|as requested)\b"
+    # tool notes echoed to the customer: «Give the TOTAL; the single payments are in the table.»
+    r"|\bGive the TOTAL\b|\b(?:Give|State|Mention|Quote|Use) the [A-Z]{3,}\b",
     re.I)
 
 

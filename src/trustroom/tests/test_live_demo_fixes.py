@@ -72,3 +72,19 @@ def test_bare_save_and_save_claims():
               "Das Widget wurde auf Ihrem Dashboard gespeichert."):
         assert SAVE_CLAIM.search(r), r
     assert not SAVE_CLAIM.search("You can save this widget to your dashboard for ongoing tracking.")
+
+
+def test_proposal_answer_italian_execution_date():
+    import datetime as dt
+    import inspect
+    from trustroom.assistant import chat as C
+    d = C.proposal_answer({"name": None, "amount": None}, "it", dt.date(2026, 11, 27), None)
+    assert "27.11.2026" in d["reply_text"] and d["reply_text"].startswith("Il pagamento")
+    # the date comes from the awaited helper (a coroutine there crashed the turn with HTTP 500)
+    assert "await _ctx_today(req.context), identity)" in inspect.getsource(C.chat_turn)
+
+
+def test_internal_working_is_stripped():
+    from trustroom.assistant.output import strip_meta_rules
+    assert strip_meta_rules("I should respond in German as requested. Sie haben CHF 5.00.") == "Sie haben CHF 5.00."
+    assert strip_meta_rules("Bei Migros CHF 430.05. Give the TOTAL; the single payments are in the table.") == "Bei Migros CHF 430.05."

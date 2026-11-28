@@ -1019,7 +1019,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         # «quando verrebbe eseguito?» right after a payment proposal: answered from that proposal (the form's execution date),
         # never «to whom and how much?» again
         lang0 = G.check(raw, identity, semantic_scope=True)["lang"]
-        d0 = proposal_answer(pq, lang0, _ctx_today(req.context), identity)
+        d0 = proposal_answer(pq, lang0, await _ctx_today(req.context), identity)
         G.log(d0)
         return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
     if re.search(r"QR code has no amount|QR-Code enthält keinen Betrag|codice QR non contiene un importo|code QR ne contient pas de montant", last_bot) \
