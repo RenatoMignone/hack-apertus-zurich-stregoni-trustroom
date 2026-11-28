@@ -126,6 +126,68 @@ FLOWS = [
 ]
 
 
+RENTAL = "starter/resources/Demodaten/Dokumente/P2_Jana_Widmer/Mietvertrag_Wohnung_Moserstrasse22_Jana_Widmer.pdf"
+FLOWS += [
+    # Excel + CSV of a result table: built from the stored block rows, numbers equal, stored in the archive
+    ("export_lukas_spending_xlsx_csv", "lukas", None, [("Show last month's spending by category as a table", "table", {"export": True})]),
+    # Word letter drafts: figures, dates and addresses from code, marked as a draft, stored in the archive
+    ("letter_jana_termination", "jana", RENTAL, [("write my termination letter for the apartment", "download",
+                                                  {"must": r"28\.02\.2027", "letter": [r"28\.02\.2027", r"Kramgasse 48", r"Jana Widmer", r"(DRAFT|ENTWURF)"]})]),
+    ("letter_daniela_dentist_instalments", "daniela", DENTIST, [("write a letter to the dentist asking for instalments", "download",
+                                                  {"must": r"440\.00", "letter": [r"CHF 440\.00", r"2026-0817", r"8400 Winterthur", r"(DRAFT|ENTWURF)"]})]),
+]
+
+
+def exported(c: httpx.Client, tr: str, ctx: dict, conv, blocks: list[dict], out: list[str]) -> bool:
+    import csv, io
+    from openpyxl import load_workbook
+    b = next((b for b in blocks if b.get("kind") == "table" or (b.get("spec") or {}).get("columns")), None)
+    if not b:
+        out.append("      [export: no table block]")
+        return False
+    rows = (b.get("spec") or {}).get("rows") or []
+    cols = (b.get("spec") or {}).get("columns") or []
+    ok = True
+    for fmt in ("xlsx", "csv"):
+        made = c.post(f"{tr}/api/export", json={"context": ctx, "format": fmt, "conversation_id": conv, "block_id": b["id"]}).json()
+        f = c.get(tr + made.get("download_url", "/none"), headers={"X-Token": ctx["access_token"]})
+        good = f.status_code == 200 and made.get("rows") == len(rows)
+        if good and fmt == "xlsx":
+            ws = load_workbook(io.BytesIO(f.content))["Data"]
+            cur = [i for i, col in enumerate(cols) if col.get("format") == "currency"]
+            if cur:
+                k = cols[cur[0]]["key"]
+                vals = [ws.cell(5 + i, cur[0] + 1).value for i in range(len(rows))]
+                good &= all(r.get(k) is None or abs(float(v) - float(r[k])) < 0.005 for v, r in zip(vals, rows))
+        if good and fmt == "csv":
+            good &= f.content.startswith(b"\xef\xbb\xbf") and len(list(csv.reader(io.StringIO(f.content.decode("utf-8-sig")), delimiter=";"))) == len(rows) + 1
+        items = c.get(f"{tr}/api/reminders/documents", headers={"Authorization": "Bearer " + ctx["access_token"]}).json().get("items", [])
+        good &= any(i["document_id"] == made.get("document_id") for i in items)
+        out.append(f"      [export {fmt}: {made.get('document_id')} {'ok' if good else 'BAD'}]")
+        ok &= good
+    return ok
+
+
+def lettered(c: httpx.Client, tr: str, ctx: dict, conv, blocks: list[dict], pats: list[str], out: list[str]) -> bool:
+    import io
+    from docx import Document
+    files = next(((b.get("spec") or {}).get("files") or [] for b in blocks if b.get("kind") == "download"), [])
+    if not files:
+        out.append("      [letter: no download block]")
+        return False
+    made = c.post(tr + files[0]["endpoint"], json={"context": ctx, "conversation_id": conv, **files[0].get("body", {})}).json()
+    f = c.get(tr + made.get("download_url", "/none"), headers={"X-Token": ctx["access_token"]})
+    if f.status_code != 200:
+        out.append(f"      [letter: HTTP {f.status_code} {made}]")
+        return False
+    text = "\n".join(p.text for p in Document(io.BytesIO(f.content)).paragraphs)
+    miss = [p for p in pats if not re.search(p, text)]
+    items = c.get(f"{tr}/api/reminders/documents", headers={"Authorization": "Bearer " + ctx["access_token"]}).json().get("items", [])
+    listed = any(i["document_id"] == made.get("document_id") for i in items)
+    out.append(f"      [letter: {made.get('document_id')} missing={miss} archive={'listed' if listed else 'MISSING'}]")
+    return not miss and listed
+
+
 def matches(blocks: list[dict], want: str) -> bool:
     if want == "text":
         return True
@@ -208,6 +270,10 @@ def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
                 reply += f"  [saved: {saved.get('widget_id')} live={saved.get('live')}]"
             if chk.get("archive"):
                 good &= archived(c, tr, bank, ctx, conv, blocks, q, out)
+            if chk.get("export"):
+                good &= exported(c, tr, ctx, conv, blocks, out)
+            if chk.get("letter"):
+                good &= lettered(c, tr, ctx, conv, blocks, chk["letter"], out)
             if chk.get("linked"):
                 linked = {l.get("text") for l in body.get("figure_links") or []}
                 unlinked = [x for x in re.findall(r"CHF\s*([\d'’]+(?:\.\d{2})?)", reply) if not any(x in (t or "") for t in linked)]
