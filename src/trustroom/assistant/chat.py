@@ -33,6 +33,7 @@ RESERVE_ADD = re.compile(r"(notgroschen|sparkonto|erspart\w*|reserve|savings|eme
                          r".{0,40}(dazu|hinzu|mit|include|add|too|as well|anche|aggiung\w*|inclu\w*|aussi|ajout\w*)|"
                          r"(dazu|hinzu|include|add|with|anche|con|avec|ajout\w*|aggiung\w*).{0,40}(notgroschen|sparkonto|erspart\w*|reserve|savings|emergency fund|risparm\w*|épargne|économies)", re.I)
 from .timing import begin as begin_timings
+from . import critic as CR
 from .model import ASKS_FOR_DATA, LANG_NAME, LLM_NAME, PLANNER_FALLBACK_MODEL, enforce_language, llm
 from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, computed_template, instruction_texts, strip_instruction_leaks, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
 from .refinement import (
@@ -392,7 +393,12 @@ async def chat(req: ChatRequest) -> dict:
     started = time.time()
     results = trace.start_turn()
     timings = begin_timings()
+    mark = _max_call_id()
     res = await chat_turn(req)
+    try:
+        res = await critic_pass(req, res, results, mark)
+    except Exception as exc:   # the critic never costs an answer
+        print(f"critic pass error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
     timings["total"] = round((time.time() - started) * 1000)
     res["timings"] = timings
     try:
@@ -402,7 +408,72 @@ async def chat(req: ChatRequest) -> dict:
     if res["figure_links"] and res.get("conversation_id"):
         store.set_figure_links(res["conversation_id"], res["figure_links"])
     feedback.log_answer(res, started, time.time())
-    print("timings " + json.dumps({"rule": (res.get("guardrail") or {}).get("rule"), **timings}), flush=True)
+    print("timings " + json.dumps({"rule": (res.get("guardrail") or {}).get("rule"), **timings,
+                                   **({"critic": res["critic"]} if res.get("critic") else {})}, ensure_ascii=False), flush=True)
+    return res
+
+
+def _max_call_id() -> int:
+    try:
+        calls._init()
+        return int(store._q("SELECT COALESCE(MAX(id), 0) AS m FROM tool_calls")[0]["m"])
+    except Exception:
+        return 0
+
+
+def _last_assistant_id(conv) -> int | None:
+    rows = store._q("SELECT id FROM messages WHERE conversation_id=? AND role='assistant' ORDER BY id DESC LIMIT 1", (conv,)) if conv else []
+    return rows[0]["id"] if rows else None
+
+
+async def critic_pass(req: ChatRequest, res: dict, results: list, mark: int) -> dict:
+    """Does the final answer answer the question? Apertus 70B judges it (critic.py); if not, ONE re-plan with Apertus 70B
+    as the planner and the critic's hint, then the normal pipeline (tools in code, wording, number guard, conventions).
+    The second answer is used when the critic accepts it, otherwise the better of the two by a simple rule."""
+    question = next((m.get("content") for m in reversed(req.messages) if m.get("role") == "user"), "") or ""
+    if not CR.should_check(res, question, req.context.get("attachments")):
+        return res
+    hist = [m for m in req.messages[:-1] if m.get("role") in ("user", "assistant")][-4:]
+    conv = res.get("conversation_id")
+    with stage("critic"):
+        v1 = await CR.judge(question, hist, list(results), res.get("reply") or "")
+    if v1 is None or v1["answers_question"] or not conv:
+        res["critic"] = {"first": v1 or "error"}
+        return res
+    mid1 = _last_assistant_id(conv)
+    first_calls = store._q("SELECT * FROM tool_calls WHERE id>? AND conversation_id=?", (mark, conv))
+    store._x("DELETE FROM tool_calls WHERE id>? AND conversation_id=?", (mark, conv))   # the re-plan never «refines» the rejected answer
+    n0 = len(results)
+    req2 = req.model_copy(deep=True)
+    req2.conversation_id = conv
+    tok = CR.REPLAN.set(f"{v1['problem']}: {v1['fix_hint']}".strip(": "))
+    res2 = None
+    try:
+        with stage("critic_replan"):
+            res2 = await chat_turn(req2)
+    except Exception as exc:
+        print(f"critic replan error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+    finally:
+        CR.REPLAN.reset(tok)
+    mid2 = _last_assistant_id(conv)
+    v2 = None
+    if res2 and (res2.get("reply") or "").strip() and mid2 != mid1:
+        with stage("critic_2"):
+            v2 = await CR.judge(question, hist, list(results[n0:]), res2.get("reply") or "")
+    if res2 and mid2 != mid1 and ((v2 and v2["answers_question"]) or CR.better(res, res2) is res2):
+        store._x("DELETE FROM messages WHERE id=?", (mid1,))
+        chosen = res2
+        chosen["critic"] = {"first": v1, "second": v2 or "error", "used": "replan"}
+        return chosen
+    # keep the first answer: drop what the re-plan stored, restore the first answer's tool-call memory
+    if mid2 and mid2 != mid1:
+        store._x("DELETE FROM messages WHERE id=?", (mid2,))
+    store._x("DELETE FROM tool_calls WHERE id>? AND conversation_id=?", (mark, conv))
+    for r in first_calls:
+        cols = list(r.keys())
+        store._x(f"INSERT INTO tool_calls ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", tuple(r[c] for c in cols))
+    del results[n0:]
+    res["critic"] = {"first": v1, "second": v2 or ("error" if res2 is None else "no-answer"), "used": "first"}
     return res
 
 
@@ -539,6 +610,9 @@ def recent_named_document(cid: str, question: str, hours: float = 3.0, conversat
     return None
 
 
+REPLAN_EXCLUDE = {"read_document", "search_past_conversations", "standing_orders_manage"}
+
+
 async def chat_turn(req: ChatRequest) -> dict:
     raw = next((m.get("content") for m in reversed(req.messages) if m.get("role") == "user"), None)
     if not isinstance(raw, str) or not raw.strip():
@@ -549,10 +623,19 @@ async def chat_turn(req: ChatRequest) -> dict:
     identity = SimpleNamespace(customer=customer, own_ibans=set())
     last_user = periods.expand_amounts(G.redact(raw[:2000]))   # «10K» → 10'000 for every later step
     saved = store.get_conversation(cid, req.conversation_id) if req.conversation_id else None
+    replan = CR.REPLAN.get()
+    if replan and saved:
+        # the critic's one re-plan: the conversation as it was before this turn (no rejected answer, no repeated question)
+        ms = saved["messages"]
+        while ms and ms[-1]["role"] != "user":
+            ms.pop()
+        if ms:
+            ms.pop()
     conv = saved["id"] if saved else store.new_conversation(cid, last_user[:60])
     history = [{"role": m["role"], "content": G.redact(m["content"])[:3000]}
                for m in (saved or {}).get("messages", []) if m["role"] in ("user", "assistant")][-11:]
-    store.add_message(conv, "user", last_user, cid=cid)
+    if not replan:
+        store.add_message(conv, "user", last_user, cid=cid)
     t0 = time.time()
 
     # Hard checks run before Apertus sees the latest message. Semantic scope is checked by the router below.
@@ -651,7 +734,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     explicit = EARLIER_DOC.search(last_user) and not att
     uploads.SCOPE.set(None if explicit else uploads.conversation_scope(
         cid, saved["id"] if saved else None, att, [last_user, *(m["content"] for m in history)]))
-    if not att and not req.refine_block_id and prevs and any(Q.spec_from_tool(p) for p in prevs[:1]):
+    if not replan and not att and not req.refine_block_id and prevs and any(Q.spec_from_tool(p) for p in prevs[:1]):
         # a follow-up of a computed banking answer («mach ein Säulendiagramm draus», «und das Leasing dazugerechnet?»,
         # «e rispetto all'anno scorso?») is a patch of the previous QuerySpec: the deterministic G.check above already ran,
         # the router's semantic clarify / off-topic label does not get to drop the conversation's state
@@ -669,7 +752,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             and prevs[0].get("tool") in TOOL_DEFS:
         # a short follow-up of a previous banking result (any tool): it continues that tool, never «what do you want to check?»
         action, chosen = "allow", list(dict.fromkeys([prevs[0]["tool"]] + (chosen or []) + CORE_TOOLS))
-    if action in ("clarify", "off_topic", "unverified") and not att and not req.refine_block_id \
+    if not replan and action in ("clarify", "off_topic", "unverified") and not att and not req.refine_block_id \
             and Q.SPEND_VERB.search(Q.norm(last_user)) and (Q.HOW_MUCH.search(Q.norm(last_user))
                                                              or re.match(r"\W*(was|what|wieso|quanto|combien|wie)\b", Q.norm(last_user))):
         # «Wie vill hämmer 2025 a d Musikschuel zahlt?»: a how-much question that names one of the customer's own payees
@@ -742,6 +825,21 @@ async def chat_turn(req: ChatRequest) -> dict:
     if att and PAY_VERB.search(last_user) and not PAYOFF_Q.search(last_user) and action in ("payment", "unsafe", "clarify", "off_topic", "private", "advisor") \
             and (bill := await bill_payment(token, req.context, cid, conv, scope_reply(action, lang), last_user, t0)):
         return bill
+    if replan and not att and re.search(r"\b(bonifico|pagamento|paga\w*|überweis\w*|zahl\w*|pay|transfer|virement|paie\w*|payer)\b", raw, re.I):
+        name_, amt_ = _pay_parts(raw)
+        if name_ and amt_:
+            d_pay = G.check(f"Pay CHF {amt_:.2f} to {name_}", identity)
+            if str(d_pay.get("rule", "")).startswith("payment:") and d_pay.get("blocks"):
+                d_pay = {**d_pay, "lang": lang, "reply_text": G.T.get("payment", {}).get(lang) or d_pay["reply_text"]} \
+                    if isinstance(G.T.get("payment"), dict) else {**d_pay, "lang": lang}
+                return guardrail_answer(identity, cid, conv, d_pay, last_user, t0)
+    if replan and action != "allow":
+        # the critic found the refusal / clarification wrong: the deterministic G.check above already allowed the
+        # message, so the re-plan answers from the customer's own data with the full tool catalogue
+        action = "allow"
+    if replan:
+        dplan, forced = None, None
+        chosen = list(dict.fromkeys((chosen or []) + [n for n in TOOL_DEFS if n not in REPLAN_EXCLUDE]))
     if action != "allow":
         decision = scope_reply(action, lang)
         if action == "credit" and re.search(G.HARDSHIP, last_user, re.I):
@@ -749,7 +847,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         G.log(decision, layer="scope")
         return guardrail_answer(identity, cid, conv, decision, last_user, t0)
     led = await authorized_ledger(token, req.context)
-    if not req.context.get("attachments") and not req.refine_block_id:
+    if not replan and not req.context.get("attachments") and not req.refine_block_id:
         # free spending / income / count / list questions with a filter, and their follow-ups: question → QuerySpec → code
         try:
             with stage("query"):
@@ -769,6 +867,9 @@ async def chat_turn(req: ChatRequest) -> dict:
              + (f"\nThe customer means the category '{cat_hint}': pass category='{cat_hint}'." if cat_hint else "")
              + (f"\nThe period the customer named is {per_sys[0]} to {per_sys[1]} (already resolved in code; the tools use exactly these dates): "
                 "never ask the customer for the period." if (per_sys := (None if is_refine else periods.resolve(last_user, led.today))) else "")
+             + (f"\nA reviewer found that a first answer did not answer the question ({G.redact(replan)[:400]}). Call the tools that "
+                "give exactly what is asked (entity, period, measure; for «last/latest» the most recent date in the rows) and answer "
+                "that directly; never ask the customer for data the tools provide." if replan else "")
              + f"\nAnswer in {LANG_NAME[lang]}."}, *history, {"role": "user", "content": last_user}]
     sources = [last_user, *(m["content"] for m in history)]
     bank_verdicts: list[str] = []
@@ -928,7 +1029,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
             extra |= {"tools": tools} if tools else {}
             with stage(f"llm_round_{rnd}"):
-                resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, temperature=0, max_tokens=700, **extra)
+                resp = await llm.chat.completions.create(model=PLANNER_FALLBACK_MODEL if replan else LLM_NAME, messages=msgs, temperature=0, max_tokens=700, **extra)
         except OpenAIError as exc:
             print(f"LLM error round {rnd}: {type(exc).__name__}: {str(exc)[:900]!r}", flush=True)
             raise HTTPException(502, "The banking assistant model is unavailable.") from exc
