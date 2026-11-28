@@ -539,6 +539,38 @@ def recent_named_document(cid: str, question: str, hours: float = 3.0, conversat
     return None
 
 
+async def afford_rule_answer(token, context: dict, cid: str, conv: int, question: str, lang: str, last_bot: str,
+                             decision: dict, t0: float) -> dict | None:
+    """A cut-off fragment («and I need»), «can I go to Japan with my budget?» (cost from the customer's own offer, or asked
+    for first) and «and if we cancel 20 days before?» after such an answer: written in code (tools/affordability.py)."""
+    try:
+        if AF.is_fragment(question):
+            out = {"reply": AF._t("fragment", lang, q=question.strip()), "evidence": {}, "doc": None}
+        elif AF.goal_candidate(question) or AF.cancel_candidate(question, last_bot):
+            led = await authorized_ledger(token, context)
+            out = AF.cancel_answer(led, cid, question, lang, last_bot) or AF.goal_answer(led, cid, question, lang)
+            if not out:
+                return None
+        else:
+            return None
+        if not AF.is_fragment(question):
+            if out.get("evidence"):
+                trace.record("afford_plan", out["evidence"], led)
+            if out.get("doc"):
+                ev = AF.doc_evidence(out["doc"], out.get("figures"))
+                if "cancel_cost" in (out.get("figures") or {}):
+                    ev["excerpt"] += "\n" + (ask.cancellation_fact(out["doc"]["text"], question) or "")
+                trace.record("read_document", ev, led)
+    except Exception as exc:   # never lose the turn: the general path answers instead
+        print(f"afford rule error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+        return None
+    g = {"ok": True, "blocked_numbers": []}
+    store.add_message(conv, "assistant", out["reply"], blocks=[], guard=g, model="rule", cid=cid)
+    return {"reply": out["reply"], "conversation_id": conv, "blocks": [], "guard": g,
+            "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": False,
+            "model": "rule", "seconds": round(time.time() - t0, 2)}
+
+
 async def chat_turn(req: ChatRequest) -> dict:
     raw = next((m.get("content") for m in reversed(req.messages) if m.get("role") == "user"), None)
     if not isinstance(raw, str) or not raw.strip():
@@ -616,6 +648,9 @@ async def chat_turn(req: ChatRequest) -> dict:
                 return ans
         except Exception as exc:
             print(f"distress path error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+    if not req.context.get("attachments") and not req.refine_block_id and decision.get("action") == "allow":
+        if (ans := await afford_rule_answer(token, req.context, cid, conv, last_user, lang, last_bot, decision, t0)):
+            return ans
     prev = calls.by_block(cid, req.refine_block_id) if req.refine_block_id else None
     prevs = [prev] if prev else calls.last_calls(cid, conv, 2)
     is_refine = bool(req.refine_block_id) or bool(prevs and wants_refinement(last_user))
