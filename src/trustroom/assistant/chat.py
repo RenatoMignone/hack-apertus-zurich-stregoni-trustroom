@@ -1349,7 +1349,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     # tools whose arguments (period, which loan) are resolved in code: run even as the only match, so the 8B never
     # asks for a contract number or picks another year
     single_pre = bool(pre) and len(pre) == 1 and pre[0][0] in ("get_loans", "mortgage_payments_period", "taxes_paid", "open_reminders",
-                                                                   "mortgage_interest_paid", "left_until_next_salary")
+                                                                   "mortgage_interest_paid", "left_until_next_salary", "left_before_salary")
     if (len(pre) >= 2 or followup or single_pre) and not att:
         forced = None
         for i, (tname, targs) in enumerate(pre):

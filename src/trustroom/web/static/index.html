@@ -141,6 +141,10 @@
   .alert.warn:hover { border-left-color: #b7791f; }
   .alert b { display: block; font-size: 13px; font-weight: 600; }
   .alert span { display: block; font-size: 12.5px; color: var(--muted-2); margin-top: 2px; }
+  .alert { position: relative; }
+  .alert .alert-x { position: absolute; top: 4px; right: 6px; display: inline-block; width: 22px; height: 22px; line-height: 20px; margin: 0; text-align: center; font-size: 16px; color: var(--muted-2); border-radius: 6px; cursor: pointer; }
+  .alert .alert-x:hover, .alert .alert-x:focus-visible { background: rgba(0,0,0,.06); color: inherit; }
+  .alert b { padding-right: 22px; }
   /* advisor hand-off */
   .advisor p { margin: 0 0 10px; }
   .advisor .who { font-weight: 600; }
@@ -784,6 +788,7 @@ function setLangPref(lg) {
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("langBtn")?.addEventListener("click", () => {
     setLangPref(LANG_CYCLE[(LANG_CYCLE.indexOf(window.__trLangPref) + 1) % LANG_CYCLE.length]);
+    if (typeof loadAlerts === "function") loadAlerts();
   });
 });
 
@@ -1921,19 +1926,40 @@ function chipIcon(q) {
   return s("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, s("path", { d: P[k] }));
 }
 
-// Proactive hints when the TrustRoom opens (POST /api/alerts, computed in code): calm, max. 3, each asks its question
+// Proactive hints when the TrustRoom opens (POST /api/alerts, computed in code): calm, max. 3, each asks its question,
+// in the reply language (chip / conversation preference); a hint closed with × stays closed in this browser (stable ids)
+const ALERT_HIDE_KEY = "trustroom.alerts.hidden";
+function hiddenAlerts() { try { return new Set(JSON.parse(localStorage.getItem(ALERT_HIDE_KEY) || "[]")); } catch (_) { return new Set(); } }
+function hideAlert(id) {
+  const s = hiddenAlerts(); s.add(id);
+  try { localStorage.setItem(ALERT_HIDE_KEY, JSON.stringify([...s].slice(-200))); } catch (_) {}
+}
 let alertsFor = null;
 async function loadAlerts() {
   const ctx = currentContext();
-  if (DEMO || !ctx.access_token || alertsFor === ctx.access_token) return;
-  alertsFor = ctx.access_token;
+  const key = ctx.access_token + "|" + (window.__trLangPref || "");
+  if (DEMO || !ctx.access_token || alertsFor === key) return;
+  alertsFor = key;
   try {
-    const r = await fetch("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: ctx }) });
+    const r = await fetch("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ context: { ...ctx, ...(window.__trLangPref ? { lang_pref: window.__trLangPref } : {}) }, conversation_id: window.__trConv || null }) });
     const body = await r.json();
-    $("alerts").replaceChildren(...(body.alerts || []).map((a) =>
-      h("button", { class: "alert " + (a.level || "info"), type: "button", title: "Ask: " + a.question, onclick: () => ask(a.question) },
-        h("b", { text: a.title }), h("span", { text: a.text }))));
-    barryAlerts(body.alerts || []);
+    const hidden = hiddenAlerts();
+    const list = (body.alerts || []).filter((a) => !hidden.has(a.id));
+    const ASK = { en: "Ask: ", de: "Fragen: ", it: "Chiedi: ", fr: "Demander: " }[body.lang] || "Ask: ";
+    const CLOSE = { en: "Hide this hint", de: "Hinweis ausblenden", it: "Nascondi questo avviso", fr: "Masquer cet avis" }[body.lang] || "Hide this hint";
+    const render = (items) => {
+      $("alerts").replaceChildren(...items.map((a) => {
+        const x = h("span", { class: "alert-x", role: "button", tabindex: "0", title: CLOSE, "aria-label": CLOSE, text: "×" });
+        const close = (ev) => { ev.stopPropagation(); ev.preventDefault(); hideAlert(a.id); render(items.filter((b) => b.id !== a.id)); };
+        x.addEventListener("click", close);
+        x.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") close(ev); });
+        return h("button", { class: "alert " + (a.level || "info"), type: "button", "data-id": a.id, title: ASK + a.question, onclick: () => ask(a.question) },
+          x, h("b", { text: a.title }), h("span", { text: a.text }));
+      }));
+      barryAlerts(items);
+    };
+    render(list);
   } catch (_) { $("alerts").replaceChildren(); }
 }
 

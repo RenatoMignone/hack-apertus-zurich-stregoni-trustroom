@@ -43,6 +43,9 @@ class Entry:
     statement_id: str = ""
     settlement_id: str = ""
     statement: str = ""     # card purchases: the card statement (STMT-YYYY-MM) they were settled with
+    country: str = ""       # card purchases: merchant country (ISO 3166-1 alpha-2) from the card transaction
+    currency: str = ""      # original currency of a card purchase / foreign booking ("" = CHF booking)
+    balance: float | None = None   # account bookings: balance after this booking (API `balance_after`)
 
     def brief(self) -> dict:
         return {"id": self.id, "date": self.date, "amount": self.amount, "text": self.text[:70],
@@ -144,7 +147,9 @@ async def load(token: str, today: str | None = None) -> Ledger:
                or cat in TRANSFER_CATS)
         entries.append(Entry(b["booking_id"], [b["booking_id"]], b["booking_date"], round(float(b["amount"]), 2),
                              b["booking_text"], b.get("counterparty_name") or "", b["account_id"],
-                             b["transaction_type"], cat, own))
+                             b["transaction_type"], cat, own,
+                             currency=b.get("original_currency") or "",
+                             balance=float(b["balance_after"]) if b.get("balance_after") is not None else None))
     for card_id, t in card_tx:
         settle = settlements.get((card_id, t.get("statement_id")))
         row = {"transaction_type": "credit_card", "amount": -float(t["amount_chf"]),
@@ -156,7 +161,8 @@ async def load(token: str, today: str | None = None) -> Ledger:
         entries.append(Entry(t["card_transaction_id"], [t["card_transaction_id"]], t.get("transaction_date") or t["booking_date"],
                              round(-float(t["amount_chf"]), 2), "Kreditkarte " + t["merchant_text"],
                              t.get("merchant_name") or "", card_id, "credit_card", categorize(row), False,
-                             card_id=card_id, statement_id=t.get("statement_id") or "", settlement_id=settle or "", statement=t.get("statement_id") or ""))
+                             card_id=card_id, statement_id=t.get("statement_id") or "", settlement_id=settle or "", statement=t.get("statement_id") or "",
+                             country=t.get("country") or "", currency=t.get("original_currency") or ""))
     entries.sort(key=lambda e: (e.date, e.id))
     try:   # payees the keyword rules do not know: Apertus picks the category (cached per customer, see categorizer.py)
         from .categorizer import refine

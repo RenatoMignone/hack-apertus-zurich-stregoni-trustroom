@@ -277,3 +277,137 @@ def open_from_friends(led: Ledger, booking_id: str, people: list[str]) -> dict:
         rows.append({"from": r["from"], "owed": r["amount"], "received": _chf(sum(_c(x.amount) for x in paid)),
                      "open": _chf(max(_c(r["amount"]) - sum(_c(x.amount) for x in paid), 0)), "ids": _ids(paid)})
     return {"booking": sp["booking"], "rows": rows, "open_total": _chf(sum(_c(r["open"]) for r in rows))}
+
+
+# ------------------------------------------------------------------------------------------------
+# Proactive hints (POST /api/alerts): missing regular payment, card payment in an unusual country, money left before salary
+CARD_TYPES = ("credit_card", "debit_card")
+_REGULAR_TYPES = SCHEDULED | {"credit_card", "debit_card", "twint_merchant"}
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).strip()
+
+
+def _same_payee(a: str, b: str) -> bool:
+    """«Swisscom (Schweiz) AG» = «Swisscom (Schweiz) AG»; «Wingo (Swisscom Schweiz AG)» ≠ «Swisscom (Schweiz) AG»."""
+    a, b = _norm(a), _norm(b)
+    if not a or not b:
+        return False
+    return a == b or a.startswith(b) or b.startswith(a)
+
+
+def missing_regular_payments(led: Ledger, months: int = 6, grace_days: int = 2) -> list[dict]:
+    """Outgoing payments made to the same payee in (almost) every one of the last `months` full months (≥ months-1,
+    always in the last two), once a month, with a similar amount, that have not been made yet this month although they
+    usually are by day N (the latest day seen, plus `grace_days` for weekends), and that are not already scheduled for
+    this month in the upcoming payments / standing orders."""
+    keys = last_full_months(led.today, months)
+    month = led.today.strftime("%Y-%m")
+    by_cp: dict[str, list[Entry]] = defaultdict(list)
+    for e in external(led):
+        if e.amount < 0 and e.counterparty and e.type in _REGULAR_TYPES and (e.date[:7] in keys or e.date[:7] == month):
+            by_cp[e.counterparty].append(e)
+    scheduled = [u for u in led.upcoming if str(u.get("due_date", ""))[:7] == month]
+    out = []
+    for cp, es in by_cp.items():
+        hist = [e for e in es if e.date[:7] in keys]
+        per_month: dict[str, list[Entry]] = defaultdict(list)
+        for e in hist:
+            per_month[e.date[:7]].append(e)
+        if len(per_month) < max(4, months - 1) or not all(k in per_month for k in keys[-2:]):
+            continue
+        if any(len(v) > 1 for v in per_month.values()):
+            continue   # several payments a month (shopping, going out): not one regular payment
+        amounts = [-e.amount for e in hist]
+        med = statistics.median(amounts)
+        if med <= 0 or any(abs(a - med) > 0.2 * med for a in amounts):
+            continue   # amounts vary too much to be the same bill / subscription
+        if any(e.date[:7] == month for e in es):
+            continue   # already paid this month
+        days = [int(e.date[8:10]) for e in hist]
+        by_day = max(days)
+        if led.today.day <= min(by_day + grace_days, calendar.monthrange(led.today.year, led.today.month)[1] - 1):
+            continue
+        if any(_same_payee(cp, u.get("payee_name", "")) for u in scheduled):
+            continue   # already scheduled for this month (standing order, eBill, direct debit)
+        if any(_same_payee(cp, s.get("payee_name", "")) and str(s.get("next_execution_date") or "")[:7] == month
+               and s.get("status", "active") == "active" for s in led.standing_orders):
+            continue
+        last = hist[-1]
+        out.append({"payee": cp, "usual_amount": _chf(_c(med)), "usually_by_day": by_day, "type": last.type,
+                    "months_seen": len(per_month), "months": keys, "last_paid": last.date, "last_amount": -last.amount,
+                    "ids": _ids(hist)})
+    out.sort(key=lambda r: -r["usual_amount"])
+    return out
+
+
+def unusual_card_countries(led: Ledger, days: int = 30, history_days: int = 365, max_before: int = 1) -> list[dict]:
+    """Card payments (credit and debit card) of the last `days` days in a country, or for debit-card bookings without a
+    country in a foreign currency, that appeared at most `max_before` time(s) in the `history_days` before that window.
+    Home country (customer's country, CH) and CHF are never unusual. One row per country, the largest payment first."""
+    home = str((led.customer or {}).get("country") or "CH").upper()
+    start = led.today - dt.timedelta(days=days)
+    hist_start = start - dt.timedelta(days=history_days)
+
+    def key(e: Entry) -> str | None:
+        if e.type not in CARD_TYPES or e.amount >= 0:
+            return None
+        if e.country:
+            return None if e.country.upper() == home else "country:" + e.country.upper()
+        if e.currency and e.currency.upper() != "CHF":
+            return "currency:" + e.currency.upper()
+        return None
+
+    seen_before: dict[str, int] = defaultdict(int)
+    recent: dict[str, list[Entry]] = defaultdict(list)
+    for e in led.entries:
+        k = key(e)
+        if not k:
+            continue
+        d = dt.date.fromisoformat(e.date)
+        if start < d <= led.today:
+            recent[k].append(e)
+        elif hist_start <= d <= start:
+            seen_before[k] += 1
+    out = []
+    for k, es in recent.items():
+        if seen_before[k] > max_before:
+            continue
+        es.sort(key=lambda e: (e.amount, e.date))   # largest payment first
+        top = es[0]
+        kind, code = k.split(":", 1)
+        out.append({"key": k, "country": code if kind == "country" else None, "currency": top.currency or (code if kind == "currency" else ""),
+                    "merchant": top.counterparty or top.text[:40], "amount": -top.amount, "date": top.date, "booking_id": top.id,
+                    "card": "credit" if top.type == "credit_card" else "debit", "count_recent": len(es),
+                    "times_in_previous_12_months": seen_before[k], "ids": _ids(es)})
+    out.sort(key=lambda r: -r["amount"])
+    return out
+
+
+def balance_before_salary(led: Ledger, months: int = 6) -> dict | None:
+    """Balance of the main account at the end of the day before each salary of the last `months` months (the
+    `balance_after` of the last booking before the salary day), and the average. None without enough data."""
+    acc = led.main_account()
+    aid = acc["account_id"]
+    since = _month_add(led.today.replace(day=1), -months).isoformat()
+    book = [e for e in led.entries if e.account == aid and e.balance is not None and e.date <= led.today.isoformat()]
+    salaries = [e for e in book if e.type == "salary" and e.amount > 0 and e.date >= since]
+    by_month: dict[str, Entry] = {}
+    for s in salaries:   # one salary per month (the first one of the month)
+        by_month.setdefault(s.date[:7], s)
+    rows = []
+    for m, s in sorted(by_month.items())[-months:]:
+        before = [e for e in book if e.date < s.date]
+        if not before:
+            continue
+        b = before[-1]   # entries are sorted by (date, id): the last booking of the last day before the salary
+        rows.append({"salary_date": s.date, "salary_id": s.id, "day_before": (dt.date.fromisoformat(s.date) - dt.timedelta(days=1)).isoformat(),
+                     "balance": b.balance, "balance_booking_id": b.id, "balance_booking_date": b.date})
+    if len(rows) < min(4, months):
+        return None
+    tot, n = sum(_c(r["balance"]) for r in rows), len(rows)
+    avg = (2 * tot + n) // (2 * n)   # rounded to the centime (half up), not truncated
+    return {"account_id": aid, "account_name": acc["name"], "months": len(rows), "average": _chf(avg),
+            "minimum": min(r["balance"] for r in rows), "rows": rows,
+            "ids": [i for r in rows for i in (r["balance_booking_id"], r["salary_id"])]}
