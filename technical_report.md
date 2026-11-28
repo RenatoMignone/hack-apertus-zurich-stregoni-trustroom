@@ -27,7 +27,7 @@ browser ── ti&m e-banking (:8090) ──iframe──► trustroom (our conta
                                                ├─► ocr (:8002, ti&m)          uploaded documents → Markdown
                                                ├─► Apertus v1.5 8B (CSCS)    scope, QuerySpec filling, tool choice, wording, review
                                                ├─► Apertus v1.5 70B (CSCS)   categories of unknown payees (cached)
-                                               ├─► Whisper large-v3-turbo    voice (optional, local)
+                                               ├─► Whisper large-v3-turbo    voice (optional, self-hosted)
                                                └─► SQLite volume /data        conversations, goals, widgets, tool calls
 ```
 
@@ -56,7 +56,7 @@ browser ── ti&m e-banking (:8090) ──iframe──► trustroom (our conta
 
 **Documents.** ti&m's OCR (Docling/Tesseract) → document type checks (`documents/analysis.py`: payslip, rental contract, reminder, instalment plan, renewal/mortgage offer, interest statement, pension certificate, policy, travel offer) → «ask the document» passages for other questions (`documents/ask.py`) → deterministic calculators: notice date, pension by age, instalments, rate scenarios, cancellation scale. Document figures are cross-checked with the bookings.
 
-**Payments** are proposals only: a prefilled ti&m payment form that the customer checks and confirms in e-banking. **Speech** is transcribed locally by Whisper large-v3-turbo.
+**Payments** are proposals only: a prefilled ti&m payment form that the customer checks and confirms in e-banking. **Speech** is transcribed by Whisper large-v3-turbo (open weights), self-hosted on our own GPU server in Switzerland for the demo (in production: the bank's own GPU); a CPU container (Whisper small) is the local fallback. Transcripts that only repeat the vocabulary hint list are dropped and the customer is asked to repeat.
 
 **Data flow of one turn.** TrustRoom validates the bank session, filters recognizable identifiers and uses Apertus to classify scope and select tools. The backend checks the selected tools and arguments against the current bank session. Short approved tool results go to Apertus, while result blocks retain evidence links for the UI. The server checks numbers and structured blocks. When the policy in `output.review_needed` asks for it (a number was removed, a deterministic flag fired, the answer is empty or was written from an uploaded document), Apertus reviews the wording without tools or web access; text written by code is never sent to the reviewer. Payment proposals go to the e-banking review screen. The user clicks Save to apply a server-stored dashboard preview.
 
