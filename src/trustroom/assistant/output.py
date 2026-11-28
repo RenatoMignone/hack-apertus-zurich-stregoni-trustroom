@@ -461,7 +461,12 @@ def checked_blocks(blocks: list[dict]) -> list[dict]:
                 continue
         # Advisor contact details are bound to the authenticated customer's profile and stay in the UI.
         if kind != "advisor":
+            link_ = spec.get("deep_link") if kind == "proposal" else None
             block = G.redact_block(block)
+            if link_:
+                # the payee IBAN of a payment proposal comes from the customer's own bill / request and must reach the
+                # bank's form, which the customer checks and confirms; everything else in the block stays redacted
+                block = {**block, "spec": {**block["spec"], "deep_link": link_}}
         checked.append(block)
     return checked
 

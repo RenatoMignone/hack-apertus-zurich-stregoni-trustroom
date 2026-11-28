@@ -349,6 +349,8 @@ def payment_proposal(docs: list[dict], led, lang: str) -> tuple[str, dict] | Non
         q = {"name": p["payee"], "amount": amount, "currency": p["currency"]}
         if p.get("reference"):
             q["reference"] = p["reference"].replace(" ", "")
+        if p.get("iban"):
+            q["iban"] = str(p["iban"]).replace(" ", "")
         if p.get("message"):
             q["message"] = p["message"]
         block = {"kind": "proposal", "title": "Payment proposal", "pinnable": False, "booking_ids": [],
@@ -481,14 +483,14 @@ QR_TXT = {
               "de": "Ihr {acc} hat heute CHF {bal}; nach den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}) blieben etwa CHF {left}, vor dem Lohn fehlten für diese Rechnung also etwa CHF {short}.",
               "it": "Il suo {acc} ha oggi CHF {bal}; dopo le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}) resterebbero circa CHF {left}, quindi prima dello stipendio per questa fattura mancherebbero circa CHF {short}.",
               "fr": "Votre {acc} a aujourd'hui CHF {bal} ; après les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}) il resterait environ CHF {left}, il manquerait donc environ CHF {short} pour cette facture avant le salaire."},
-    "below": {"en": "Your {acc} has CHF {bal} today, but the bills and usual spending until your next salary (around {sal}) already take it to about CHF {left} before the salary, even without this bill; the CHF {amt} would add to that. You may need to move money from your savings or pay it after the salary.",
-              "de": "Ihr {acc} hat heute CHF {bal}, aber mit den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}) käme er schon ohne diese Rechnung auf etwa CHF {left}; die CHF {amt} kämen noch dazu. Eventuell müssen Sie Geld vom Sparkonto übertragen oder nach dem Lohn zahlen.",
-              "it": "Il suo {acc} ha oggi CHF {bal}, ma con le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}) scenderebbe già senza questa fattura a circa CHF {left}; i CHF {amt} si aggiungerebbero. Potrebbe dover trasferire denaro dai risparmi o pagare dopo lo stipendio.",
-              "fr": "Votre {acc} a aujourd'hui CHF {bal}, mais avec les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}) il descendrait déjà à environ CHF {left} sans cette facture ; les CHF {amt} s'y ajouteraient. Il faudra peut-être transférer de l'épargne ou payer après le salaire."},
-    "below_in": {"en": "Your {acc} has CHF {bal} today, but the bills and usual spending until your next salary (around {sal}), this bill of CHF {amt} included (it is already scheduled in your e-banking), take it to about CHF {left} before the salary. You may need to move money from your savings or pay it after the salary.",
-                 "de": "Ihr {acc} hat heute CHF {bal}, aber mit den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}), diese Rechnung über CHF {amt} eingeschlossen (sie ist im E-Banking schon erfasst), käme er auf etwa CHF {left}. Eventuell müssen Sie Geld vom Sparkonto übertragen oder nach dem Lohn zahlen.",
-                 "it": "Il suo {acc} ha oggi CHF {bal}, ma con le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}), compresa questa fattura di CHF {amt} (è già registrata nell'e-banking), scenderebbe a circa CHF {left}. Potrebbe dover trasferire denaro dai risparmi o pagare dopo lo stipendio.",
-                 "fr": "Votre {acc} a aujourd'hui CHF {bal}, mais avec les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}), cette facture de CHF {amt} comprise (elle est déjà enregistrée dans l'e-banking), il descendrait à environ CHF {left}. Il faudra peut-être transférer de l'épargne ou payer après le salaire."},
+    "below": {"en": "Your {acc} has CHF {bal} today, but the bills and usual spending until your next salary (around {sal}) would leave you about CHF {left} short before the salary, even without this bill; the CHF {amt} would add to that. You may need to move money from your savings or pay it after the salary.",
+              "de": "Ihr {acc} hat heute CHF {bal}, aber mit den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}) fehlten schon ohne diese Rechnung etwa CHF {left}; die CHF {amt} kämen noch dazu. Eventuell müssen Sie Geld vom Sparkonto übertragen oder nach dem Lohn zahlen.",
+              "it": "Il suo {acc} ha oggi CHF {bal}, ma con le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}) mancherebbero già senza questa fattura circa CHF {left}; i CHF {amt} si aggiungerebbero. Potrebbe dover trasferire denaro dai risparmi o pagare dopo lo stipendio.",
+              "fr": "Votre {acc} a aujourd'hui CHF {bal}, mais avec les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}) il manquerait déjà environ CHF {left} sans cette facture ; les CHF {amt} s'y ajouteraient. Il faudra peut-être transférer de l'épargne ou payer après le salaire."},
+    "below_in": {"en": "Your {acc} has CHF {bal} today, but the bills and usual spending until your next salary (around {sal}), this bill of CHF {amt} included (it is already scheduled in your e-banking), would leave you about CHF {left} short before the salary. You may need to move money from your savings or pay it after the salary.",
+                 "de": "Ihr {acc} hat heute CHF {bal}, aber mit den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}), diese Rechnung über CHF {amt} eingeschlossen (sie ist im E-Banking schon erfasst), fehlten etwa CHF {left}. Eventuell müssen Sie Geld vom Sparkonto übertragen oder nach dem Lohn zahlen.",
+                 "it": "Il suo {acc} ha oggi CHF {bal}, ma con le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}), compresa questa fattura di CHF {amt} (è già registrata nell'e-banking), mancherebbero circa CHF {left}. Potrebbe dover trasferire denaro dai risparmi o pagare dopo lo stipendio.",
+                 "fr": "Votre {acc} a aujourd'hui CHF {bal}, mais avec les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}), cette facture de CHF {amt} comprise (elle est déjà enregistrée dans l'e-banking), il manquerait environ CHF {left}. Il faudra peut-être transférer de l'épargne ou payer après le salaire."},
     "fits_in": {"en": "Your {acc} has CHF {bal} today; after the bills and usual spending until your next salary (around {sal}), this bill included (it is already scheduled in your e-banking), about CHF {left} would be left, so the bill fits.",
                 "de": "Ihr {acc} hat heute CHF {bal}; nach den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}), diese Rechnung eingeschlossen (sie ist im E-Banking schon erfasst), blieben etwa CHF {left}, die Rechnung hat also Platz.",
                 "it": "Il suo {acc} ha oggi CHF {bal}; dopo le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}), compresa questa fattura (è già registrata nell'e-banking), resterebbero circa CHF {left}, quindi la fattura ci sta.",
@@ -577,9 +579,9 @@ def qr_answer(qr: dict, doc: dict, led, lang: str, money: dict | None, amount: f
         if sal_txt:
             if money.get("scheduled"):
                 kw = dict(acc=money["main_account"], bal=_chf(money["main_balance"]), sal=sal_txt, left=_chf(left), amt=_chf(amt))
-                reply += " " + (T("below_in", **kw) if left < 0 else T("fits_in", **kw))
+                reply += " " + (T("below_in", **{**kw, "left": _chf(abs(left))}) if left < 0 else T("fits_in", **kw))
             else:
-                reply += " " + (T("below", acc=money["main_account"], bal=_chf(money["main_balance"]), sal=sal_txt, left=_chf(left), amt=_chf(amt))
+                reply += " " + (T("below", acc=money["main_account"], bal=_chf(money["main_balance"]), sal=sal_txt, left=_chf(abs(left)), amt=_chf(amt))
                                 if left < 0 else
                                 T("fits", acc=money["main_account"], bal=_chf(money["main_balance"]), sal=sal_txt, left=_chf(left), after=_chf(left - amt))
                                 if left >= amt else
@@ -591,12 +593,14 @@ def qr_answer(qr: dict, doc: dict, led, lang: str, money: dict | None, amount: f
     elif qr["currency"] != "CHF":
         reply += T("eur")
     reply += " " + T("proposal")
-    # the IBAN is in the reply text only: the output layer redacts IBANs in blocks (as for payment_proposal above)
-    q = {"name": payee, "amount": f"{amt:.2f}", "currency": qr["currency"]}
+    # the IBAN goes into the form link (checked_blocks keeps a proposal's link intact); other block fields stay redacted
+    q = {"name": payee, "iban": (qr.get("iban") or "").replace(" ", ""), "amount": f"{amt:.2f}", "currency": qr["currency"]}
     if qr.get("reference"):
         q["reference"] = qr["reference"]
-    if qr.get("message"):
-        q["message"] = qr["message"]
+    # the bank's form has no reference field: the reference goes into the message so the payment can be matched
+    msg_ = " · ".join(x for x in ((f"Ref. {ref}" if ref else ""), (qr.get("message") or "")) if x)
+    if msg_:
+        q["message"] = msg_[:140]
     block = {"kind": "proposal", "title": "Payment proposal (QR bill)", "pinnable": False, "booking_ids": [],
              "spec": {"text": f"{qr['currency']} {_chf(amt)} to {payee}" + (f", reference {ref}" if ref else "")
                               + (f", payable by {due}" if due else "") + ". The form opens prefilled from the QR code; check it against the bill and confirm it yourself.",

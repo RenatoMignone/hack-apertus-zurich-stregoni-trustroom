@@ -15,6 +15,9 @@ from .web import feedback, support, widgets
 
 STATIC = Path(__file__).parent / "web" / "static"
 
+from . import deps
+
+deps.ensure_in_background()   # new pinned packages after `git pull` (no rebuild needed); AUTO_INSTALL_DEPS=0 turns it off
 app = FastAPI(title="TrustRoom Stregoni")
 if (STATIC / "fixtures").is_dir():
     app.mount("/fixtures", StaticFiles(directory=STATIC / "fixtures"), name="fixtures")
