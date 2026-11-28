@@ -28,7 +28,7 @@ from trustroom.web.sessions import authenticated_customer
 OCR_URL = os.getenv("OCR_URL", "http://localhost:8002")
 MAX_TEXT = 40_000          # characters of Markdown kept per document
 MAX_BYTES = 15 * 1024 * 1024
-MAX_ATTACHMENTS = 4
+MAX_ATTACHMENTS = 8
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 

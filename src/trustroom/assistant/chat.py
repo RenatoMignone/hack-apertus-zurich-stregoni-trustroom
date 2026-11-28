@@ -1445,7 +1445,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             d70_cut = True
             try:
                 # the 70B gets a time budget; when it is used up, what it understood so far (calculations, draft) goes to the 8B
-                d70 = await asyncio.wait_for(doc70.answer(ddocs[:4], last_user, history, led, lang,
+                d70 = await asyncio.wait_for(doc70.answer(ddocs[:6], last_user, history, led, lang,
                                                           [document_result["verdict"]] if isinstance(document_result.get("verdict"), str) else [],
                                                           state=d70_state),
                                        timeout=min(DOC70_BUDGET_S, max(3.0, TURN_DEADLINE_S - DOC70_RESERVE_S - (time.time() - t0))))

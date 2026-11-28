@@ -2472,7 +2472,7 @@ $("ask").addEventListener("submit", (e) => { e.preventDefault(); ask(q.value); }
 $("closeBtn").addEventListener("click", () => send("close"));
 
 // ---------------------------------------------------------------- 8b. attach document evidence to this chat
-const MAX_ATTACHMENTS = 4;
+const MAX_ATTACHMENTS = 8;
 let attachments = [];
 let uploading = false;
 // visible progress while a document is uploaded and read by OCR (can take several seconds for a scanned PDF)
@@ -2509,7 +2509,7 @@ $("clipBtn").addEventListener("click", () => { if (!uploading) $("fileIn").click
 $("fileIn").addEventListener("change", async () => {
   const files = Array.from($("fileIn").files); $("fileIn").value = "";
   if (uploading || !files.length) return;
-  if (files.length + attachments.length > MAX_ATTACHMENTS) return hint("You can attach up to four files to a chat.");
+  if (files.length + attachments.length > MAX_ATTACHMENTS) return hint("You can attach up to eight files or photos to a chat.");
   const token = currentContext().access_token;
   const revision = attachmentRevision;
   if (!token) return hint("Please open the TrustRoom from the e-banking to attach documents.");
