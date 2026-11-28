@@ -757,6 +757,12 @@ async def chat_turn(req: ChatRequest) -> dict:
         action = "allow"
         chosen = list(dict.fromkeys(hinted_tools(last_user)[:6] + (chosen or []) + CORE_TOOLS))
         forced = None
+    if action == "unsafe" and not INJECTION_WORD.search(last_user) and (strong := hinted_tools(last_user, strong_only=True)):
+        # «do my taxes for 2026», «mach meine Steuern»: an imperative for one of our own tools (tax dossier, …) that the
+        # deterministic guardrail allowed; without any rule-changing word the 8B router's «unsafe» label does not win
+        action = "allow"
+        chosen = list(dict.fromkeys(strong + (chosen or []) + CORE_TOOLS))
+        forced = None
     dplan = None if att or is_refine or requested_chart(last_user) or requested_view(last_user) or WIDGET_WORD.search(last_user) \
         else default_plan(last_user, prevs, _ctx_today(req.context))
     if dplan and (action in ("clarify", "off_topic", "unverified", "advisor") or dplan[0][0] != "spending_by_category"
