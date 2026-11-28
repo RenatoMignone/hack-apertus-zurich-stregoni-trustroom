@@ -1550,7 +1550,8 @@ def _block(title: str, rows_: list[dict], entries: list) -> dict:
             "booking_ids": ids, "pinnable": False}
 
 
-def read_document(led, doc_id: str | None, question: str = "", doc_ids: list | None = None) -> tuple[dict, list[dict]]:
+def read_document(led, doc_id: str | None, question: str = "", doc_ids: list | None = None,
+                  context_question: str = "") -> tuple[dict, list[dict]]:
     cid = store._cid(led)
     docs = []
     for i in (doc_ids or [doc_id])[:D.MAX_ATTACHMENTS]:
@@ -1590,6 +1591,11 @@ def read_document(led, doc_id: str | None, question: str = "", doc_ids: list | N
                 res["verdict"] = rv   # computed in code: shown first and used if the answer is not verified
             if facts:
                 res["computed_from_document"] = facts   # percentages of the document's total, computed in code
+        if who["own"] and (ca := computed_answer(doc["doc_type"], doc["text"], q, context_question)):
+            # arithmetic on the document's own table rows (offer difference × term, tranche interest, payslip share):
+            # computed in code, it is the answer and never waits on the document model
+            res["verdict"], res["code_answer"] = ca, True
+            res["computed_from_document"] = [*(res.get("computed_from_document") or []), ca]
     selection = DocumentSelection({d["doc_type"]: d for d in docs}, [doc["filename"]], bool(doc_ids))
     if fn:
         token = _selection.set(selection)
@@ -1645,5 +1651,120 @@ def model_evidence(result: dict) -> str:
 def run(led, name: str, args: dict) -> tuple[dict, list[dict]]:
     if name == "read_document":
         a = args or {}
-        return read_document(led, a.get("doc_id"), a.get("question") or "", a.get("doc_ids"))
+        return read_document(led, a.get("doc_id"), a.get("question") or "", a.get("doc_ids"), a.get("context_question") or "")
     return {"error": f"unknown tool {name}"}, []
+
+
+# ------------------------------------------------------------------------------------------- computed answers (ask path)
+# Free questions on a document whose answer is plain arithmetic on the parsed table rows: computed in code, so the answer
+# never depends on the document model finishing in time. Each returns one English sentence (or None when unsure).
+_N_YEARS = r"(\d{1,2})\s*(?:-\s*)?(?:j(?:ä|ae)hrig\w*|jahre?n?|years?|-?year|anni|annuale|ans?)\b"
+_MORE = re.compile(r"\bmehr\b|\bmore\b|\bpiù\b|\bpiu\b|\bplus\b|teurer|differenz|difference|differenza|différence|zusätzlich|extra", re.I)
+_TERM = re.compile(r"ganze[nr]?|gesamt|insgesamt|total|whole|entire|over the (?:full |whole )?term|in tutto|complessiv|intera?|sur toute|"
+                   r"laufzeit|durata|durée|über (?:die )?\d+ jahre|over \d+ years|in \d+ (?:jahren|years|anni|ans)", re.I)
+_PER_YEAR = re.compile(r"pro jahr|jährlich|per year|a year|yearly|annual|all'anno|annu|par an|l'anno", re.I)
+
+
+def _offer_rows(text: str) -> list[dict]:
+    out = []
+    for r in rows(text):
+        if not re.search(r"hypothek", r[0], re.I) or re.match(r"^\d{4}-", r[0]):
+            continue
+        m = money(r[1:])
+        yrs = re.search(r"(\d+)\s*Jahre", r[0])
+        if len(m) >= 2 and yrs and "saron" not in r[0].lower():
+            out.append({"option": r[0], "years": int(yrs[1]), "rate": next((c for c in r[1:] if "%" in c), ""),
+                        "per_year": m[0], "diff": m[1], "term": next((c for c in r[1:] if re.search(r"\bbis\b", c)), None)})
+    return out
+
+
+def _renewal_answer(text: str, q: str, ctx: str) -> str | None:
+    both = f"{ctx} {q}"
+    opts = _offer_rows(text)
+    if not opts:
+        return None
+    n = re.search(_N_YEARS, q, re.I) or re.search(_N_YEARS, ctx, re.I)
+    if not n:
+        return None
+    o = next((x for x in opts if x["years"] == int(n[1])), None)
+    if not o or not _MORE.search(both):
+        return None
+    t = " ".join(text.split())
+    cur = re.search(r"Heutiger Zins:\s*([\d.]+)\s*%\s*=\s*CHF\s*([\d'.]+)", t)
+    today = f" (today {cur[1]} % = CHF {_chf(num(cur[2]))} per year)" if cur else ""
+    per = (f"The {o['option']} in the offer costs {o['rate']} = CHF {_chf(o['per_year'])} interest per year{today}, "
+           f"i.e. CHF {_chf(o['diff'])} {'more' if o['diff'] >= 0 else 'less'} per year than today")
+    if _TERM.search(q) and not _PER_YEAR.search(q):
+        tot = r2(o["diff"] * o["years"])
+        return (f"Over the whole {o['years']}-year term{(' (' + o['term'] + ')') if o['term'] else ''} that is {o['years']} × CHF {_chf(abs(o['diff']))} = "
+                f"CHF {_chf(abs(tot))} {'more' if tot >= 0 else 'less'} interest than at today's rate "
+                f"(in total CHF {_chf(r2(o['per_year'] * o['years']))} interest). {per}. Figures from the offer; the rates are indicative and become binding only when signed.")
+    return (f"{per}. Over the whole {o['years']}-year term that adds up to CHF {_chf(abs(r2(o['diff'] * o['years'])))}. "
+            "Figures from the offer; the rates are indicative and become binding only when signed.")
+
+
+def _contract_answer(text: str, q: str, ctx: str) -> str | None:
+    if not re.search(r"zins|interest|interess|intérêt", q, re.I):
+        return None
+    fixed_only = re.search(r"fest|fixed|fiss|fixe", q, re.I)
+    tr = []
+    for r in rows(text):
+        if not re.match(r"^\d{4}-\d{4}\.\d+", r[0]):
+            continue
+        m = money(r[1:])
+        rate = pct(r[1:])
+        dates = [c for c in r[1:] if re.fullmatch(r"\d\d\.\d\d\.\d{4}", c)]
+        prod = next((c for c in r[1:] if re.search(r"hypothek", c, re.I)), "")
+        if not m or not dates:
+            return None
+        is_fixed = rate is not None and "saron" not in prod.lower()
+        tr.append({"id": r[0], "product": prod, "amount": m[0], "rate": rate, "maturity": dates[-1], "fixed": is_fixed})
+    sel = [x for x in tr if x["fixed"]] if fixed_only else tr
+    if not sel or any(x["rate"] is None for x in sel):
+        return None
+    parts, tot = [], 0.0
+    for x in sel:
+        y = r2(x["amount"] * x["rate"] / 100)
+        tot += y
+        parts.append(f"{x['product']} ({x['id']}): CHF {_chf(x['amount'])} × {x['rate']:.2f} % = CHF {_chf(y)} per year, maturity {x['maturity']}")
+    return (f"Together the {len(sel)} {'fixed-rate mortgages' if fixed_only else 'tranches'} cost CHF {_chf(r2(tot))} interest per year. " + "; ".join(parts) + "."
+            + " Figures from the contract's tranche table.")
+
+
+def _payslip_answer(text: str, q: str, ctx: str) -> str | None:
+    gross, total, net = amt(text, r"^Bruttolohn"), amt(text, r"^Total Abz"), amt(text, r"^Nettolohn")
+    if not gross or total is None or not net:
+        return None
+    out = []
+    if re.search(r"%|percent|prozent|percentual|pourcent|pour cent|anteil|quota", q, re.I):
+        out.append(f"Deductions are CHF {_chf(abs(total))} of a gross salary of CHF {_chf(gross)}, i.e. {abs(total) / gross * 100:.1f} %; "
+                   f"net pay CHF {_chf(net)}.")
+    if re.search(r"13|dreizehn|tredicesim|thirteenth|treizième", q, re.I) and re.search(r"13\.\s*Monatslohn|13 Auszahlungen|13th", text, re.I):
+        rated, fixed = 0.0, 0.0
+        for r in rows(text):
+            if re.match(r"^\d{4}\s", r[0]):
+                neg = [x for x in money(r[1:]) if x < 0]
+                if neg:
+                    if pct(r[1:]) is not None:
+                        rated += abs(neg[0])
+                    else:
+                        fixed += abs(neg[0])
+        dec_gross = r2(2 * gross)
+        est = r2(dec_gross - 2 * rated - fixed)
+        out.append(f"In December the 13th salary is paid with the December salary: gross about CHF {_chf(dec_gross)} (2 × CHF {_chf(gross)}). "
+                   f"With the same percentage deductions (CHF {_chf(r2(2 * rated))}) and the pension fund contribution once (CHF {_chf(fixed)}, paid in 12 instalments), "
+                   f"net would be about CHF {_chf(est)}; if every deduction doubled it would be CHF {_chf(r2(2 * net))}. An estimate from this payslip, not the December payslip.")
+    return " ".join(out) or None
+
+
+DOC_ANSWERS = {"renewal_offer": _renewal_answer, "mortgage_contract": _contract_answer, "payslip": _payslip_answer}
+
+
+def computed_answer(dtype: str, text: str, q: str, ctx: str = "") -> str | None:
+    fn = DOC_ANSWERS.get(dtype)
+    if not fn:
+        return None
+    try:
+        return fn(text, q or "", ctx or "")
+    except Exception:
+        return None

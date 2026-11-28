@@ -1612,7 +1612,8 @@ async def chat_turn(req: ChatRequest) -> dict:
     doc_reply = ""   # the 70B whole-document answer (assistant/doc70.py), when it succeeded
     if att:
         doc_args = {"doc_id": att[-1], "doc_ids": att, "question": last_user}
-        document_result, bl = run_tool(led, "read_document", doc_args)
+        prev_user = next((m.get("content") or "" for m in reversed(history) if m.get("role") == "user"), "")
+        document_result, bl = run_tool(led, "read_document", {**doc_args, "context_question": prev_user[:500]} if prev_user else doc_args)
         if "error" in document_result:
             return guardrail_answer(led, cid, conv, scope_reply("document", lang), last_user, t0)
         for b in bl:
@@ -1631,7 +1632,12 @@ async def chat_turn(req: ChatRequest) -> dict:
             if len(split_questions(last_user)) < 2 and not hinted_tools(last_user, strong_only=True):
                 tools = []   # a question only about the document: no banking tool (and no banking verdict) on top
             sources += document_result.get("computed_from_document") or []   # «60 % of CHF 9'055 = CHF 5'433» from code
-        if not document_result.get("owner_check"):
+        if document_result.get("code_answer") and isinstance(document_result.get("verdict"), str):
+            # the answer is arithmetic on the document's table rows, computed in code: no document model round
+            doc_reply = reply = await enforce_language(document_result["verdict"], lang)
+            tools = []
+            sources.append(document_result["verdict"])
+        elif not document_result.get("owner_check"):
             # the whole document(s) of this conversation, read by Apertus 70B with a calculator; the code checks' verdicts
             # stay (shown first below when the answer drops their key figures)
             ddocs = [d for a in att if (d := uploads.get(cid, a, exact=True))]
@@ -2006,9 +2012,12 @@ async def chat_turn(req: ChatRequest) -> dict:
             sec = re.match(r"\[section «([^»]*)»\]\s*(?:table row:\s*)?", top)
             quote_ = top[sec.end():] if sec else top
             inj = str(G.check(quote_, identity, semantic_scope=False).get("rule", "")).startswith("injection")
-            if quote_.strip() and not inj:
-                fallback = (f"Your document «{document_result.get('document', 'document')}»"
-                            + (f", section «{sec.group(1)}»" if sec and sec.group(1) else "") + f", says: «{quote_.strip()[:500]}»")
+            figs = list(dict.fromkeys(re.findall(r"(?:CHF\s*)?-?\d[\d']*(?:\.\d+)?\s*%|CHF\s*-?\d[\d']*(?:\.\d+)?|\b\d\d\.\d\d\.\d{4}\b|-?\d{1,3}(?:'\d{3})+(?:\.\d+)?", quote_)))[:8]
+            if quote_.strip() and not inj and figs:
+                # never the raw passage as the answer: what the document holds there and its figures, briefly
+                fallback = (f"I could not work out a reliable answer to this exact question. The relevant part of your document "
+                            f"«{document_result.get('document', 'document')}»" + (f" is the section «{sec.group(1)}»" if sec and sec.group(1) else "")
+                            + "; its figures: " + ", ".join(x.strip() for x in figs) + ".")
         if fallback and NO_CREDIT.search(fallback):
             # a code verdict names a payee such as «Interdiscount Finanzierung»: drop that sentence, keep the computed answer
             fallback = " ".join(x for x in re.split(r"(?<=[.!?])\s+", fallback) if not NO_CREDIT.search(x))
