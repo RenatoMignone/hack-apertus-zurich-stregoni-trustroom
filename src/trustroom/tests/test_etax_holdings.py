@@ -139,3 +139,33 @@ def test_etax_sentence_all_languages():
         assert "862'500.00" in s and "6'333.75" in s and "27.11.2026" in s and "9" in s
     assert "Schulden" in H.etax_sentence(summ, "de") and "debts" in H.etax_sentence(summ, "xx")
     assert H.etax_sentence({**summ, "loans": 0}, "de") == ""
+
+
+def test_pdf_reads_liabilities_and_securities_from_the_xml():
+    import pytest
+    pytest.importorskip("lxml")
+    from trustroom.tax.ech0196_pdf import _parse
+    xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<taxStatement xmlns="http://www.ech.ch/xmlns/eCH-0196/2" xmlns:tr="urn:trustroom:ech0196-extension" minorVersion="2" id="X"
+  taxPeriod="2026" periodFrom="2026-01-01" periodTo="2026-11-27" totalTaxValue="1100.00" totalGrossRevenueA="10.00"
+  totalGrossRevenueB="0.00" totalWithHoldingTaxClaim="3.50">
+ <listOfBankAccounts totalTaxValue="1000.00" totalGrossRevenueA="0.00" totalGrossRevenueB="0.00" totalWithHoldingTaxClaim="0.00"/>
+ <listOfLiabilities totalTaxValue="400000.00" totalGrossRevenueB="1050.00">
+  <liabilityAccount bankAccountNumber="0880-4471.01" bankAccountName="Festhypothek 0880-4471.01" bankAccountCurrency="CHF" totalTaxValue="400000.00" totalGrossRevenueB="1050.00">
+   <taxValue referenceDate="2026-11-27" balanceCurrency="CHF" balance="400000.00" value="400000.00"/>
+   <payment paymentDate="2026-03-31" name="Schuldzins" amountCurrency="CHF" amount="1050.00" grossRevenueB="1050.00" tr:bookingId="BK-2"/>
+  </liabilityAccount>
+ </listOfLiabilities>
+ <listOfSecurities totalTaxValue="100.00" totalGrossRevenueA="10.00" totalGrossRevenueB="0.00" totalWithHoldingTaxClaim="3.50">
+  <depot depotNumber="D1">
+   <security positionId="1" isin="CH0000000001" currency="CHF" securityName="A"><taxValue referenceDate="2026-11-27" quotationType="PIECE" quantity="2" balanceCurrency="CHF" unitPrice="50" value="100.00"/></security>
+   <security positionId="2" isin="CH0000000002" currency="CHF" securityName="B"><taxValue referenceDate="2026-11-27" quotationType="PIECE" quantity="1" balanceCurrency="CHF" undefined="1" tr:note="Kurs per Stichtag fehlt"/></security>
+  </depot>
+ </listOfSecurities>
+</taxStatement>"""
+    d = _parse(xml)
+    assert d["bank_total"] == 1000.0 and d["total_tax_value"] == 1100.0          # assets: bank + securities
+    assert d["debt_total"] == 400000.0 and d["debt_interest"] == 1050.0          # debts separate
+    assert d["liabilities"][0]["payments"][0]["booking"] == "BK-2"
+    assert [s["value"] for s in d["securities"]] == [100.0, None]
+    assert d["securities"][1]["note"] == "Kurs per Stichtag fehlt"
