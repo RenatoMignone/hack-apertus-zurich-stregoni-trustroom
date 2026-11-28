@@ -25,7 +25,7 @@ from trustroom.tools.registry import TOOL_DEFS, tool_error
 from trustroom.web import feedback
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
-from . import doc70, guardrails as G, periods, trace
+from . import doc70, guardrails as G, leaks, periods, trace
 from . import query as Q
 from .timing import stage
 from trustroom.tools import affordability as AF, household_budget as HB
@@ -175,8 +175,14 @@ EXISTING_CREDIT = re.compile(r"mortgage|hypothek|tranche|renewal|verlängerung|i
                              r"your (existing|current) (loan|contract)|instalment contract|ratenvertrag", re.I)
 UPLOAD_REF = re.compile(r"\b(i|we) (have )?(uploaded|attached|sent)\b|\b(uploaded|attached) (document|file|pdf|bill|reminder|letter)|"
                         r"hochgeladen|angehängt|ho caricato|caricato|allegato|j'ai (téléchargé|joint|envoyé)|téléversé", re.I)
-DOC70_BUDGET_S = float(os.getenv("DOC70_BUDGET_S") or 12)
-CRITIC_REPLAN_BUDGET_S = float(os.getenv("CRITIC_REPLAN_BUDGET_S") or 12)
+DOC70_BUDGET_S = float(os.getenv("DOC70_BUDGET_S") or 6)
+CRITIC_REPLAN_BUDGET_S = float(os.getenv("CRITIC_REPLAN_BUDGET_S") or 6)
+# the critic never pushes a turn past this (seconds from the request): judge ≤ 4 s, re-plan ≤ 6 s, second judge in the rest
+TURN_DEADLINE_S = float(os.getenv("TURN_DEADLINE_S") or 9.5)
+PLAN_FALLBACK_BUDGET_S = float(os.getenv("PLAN_FALLBACK_BUDGET_S") or 4)
+CRITIC_MIN_JUDGE_S = 1.0
+CRITIC_MIN_REPLAN_S = 2.5
+CRITIC_JUDGE2_RESERVE_S = 1.5
 LOAN_ASK = re.compile(r"\b(loan|credit|kredit|darlehen|prestito|finanziamento|prêt|crédit)\b", re.I)
 # «would I save anything if I pay it off now?» with a contract attached: a question about the contract, not a payment order
 PAYOFF_Q = re.compile(r"\bpay(?:ing)?\s+(?:it|this|that|them|the (?:rest|loan|credit|contract|balance))?\s*off\b|\bpay-?off\b|abzahl\w*|abbezahl\w*|abl[ö]s\w*|"
@@ -279,6 +285,61 @@ def payment_followup(question: str, messages: list[dict]) -> str | None:
     if name:
         return f"__ask_amount__{name}"
     return None
+
+
+WHEN_EXEC = re.compile(r"\b(wann|when|quando|quand|bis wann|an welchem (tag|datum)|which (day|date)|what date|che giorno|in che data|quel jour|à quelle date)\b", re.I)
+EXEC_WORD = re.compile(r"ausgeführ\w*|ausführ\w*|abgebucht|belastet|gebucht|überwiesen|ankomm\w*|gutgeschrieben|"
+                       r"execut\w*|process\w*|debit\w*|go(es)? out|arriv\w*|leave|sent|"
+                       r"esegu\w*|addebit\w*|parte|partirà|arriv\w*|accredit\w*|"
+                       r"exécut\w*|débit\w*|part(ira)?\b|passe\w*|crédit\w*", re.I)
+PROPOSAL_TEXT = re.compile(r"Zahlungsformular|payment form|modulo di pagamento|formulaire de paiement|Die Zahlung habe ich unten vorbereitet|"
+                           r"prepared the payment|preparato il pagamento|préparé le paiement|Zahlungsentwurf|payment proposal|proposta di pagamento", re.I)
+
+
+def proposal_question(question: str, messages: list[dict]) -> dict | None:
+    """«When would it be executed?» right after the assistant prepared a payment proposal: the payee and amount of that
+    proposal (from the customer's request in the conversation). None for anything else."""
+    q = question or ""
+    if len(q.split()) > 14 or not WHEN_EXEC.search(q) or not (EXEC_WORD.search(q) or len(q.split()) <= 3):
+        return None
+    msgs = [m for m in messages or [] if m.get("role") in ("user", "assistant")]
+    bot_i = next((i for i in range(len(msgs) - 1, -1, -1) if msgs[i]["role"] == "assistant"), None)
+    if bot_i is None or not PROPOSAL_TEXT.search(msgs[bot_i].get("content") or ""):
+        return None
+    name = amount = None
+    for m in reversed(msgs[max(0, bot_i - 4):bot_i]):
+        if m["role"] != "user":
+            continue
+        n, a = _pay_parts(m.get("content") or "")
+        name, amount = name or n, amount or a
+        if name and amount:
+            break
+    return {"name": name, "amount": amount}
+
+
+def proposal_answer(p: dict, lang: str, today, identity) -> dict:
+    """The execution date of a prepared payment: the form opens with today's date as execution date (the customer can
+    change it there); nothing is executed until the customer confirms it in the e-banking."""
+    d = f"{today:%d.%m.%Y}"
+    what = {"de": "Die Zahlung", "en": "The payment", "it": "Il pagamento", "fr": "Le paiement"}[lang if lang in ("de", "en", "it", "fr") else "en"]
+    if p.get("name") and p.get("amount"):
+        a = f"{p['amount']:,.2f}".replace(",", "'")
+        what = {"de": f"Die Zahlung von CHF {a} an {p['name']}", "en": f"The payment of CHF {a} to {p['name']}",
+                "it": f"Il pagamento di CHF {a} a {p['name']}", "fr": f"Le paiement de CHF {a} à {p['name']}"}.get(lang, f"The payment of CHF {a} to {p['name']}")
+    txt = {"de": f"{what} ist noch nicht ausgeführt: Sie wird erst ausgeführt, wenn Sie sie im E-Banking bestätigen. Das vorbereitete Formular "
+                 f"schlägt als Ausführungsdatum heute vor ({d}); Sie können dort ein anderes Datum wählen, bevor Sie bestätigen.",
+           "en": f"{what} has not been executed: it is only executed once you confirm it in the e-banking. The prepared form proposes "
+                 f"today ({d}) as the execution date; you can pick another date there before you confirm.",
+           "it": f"{what} non è ancora stato eseguito: viene eseguito solo dopo la sua conferma nell'e-banking. Il modulo preparato "
+                 f"propone come data di esecuzione oggi ({d}); può sceglierne un'altra nel modulo prima di confermare.",
+           "fr": f"{what} n'est pas encore exécuté : il ne l'est qu'après votre confirmation dans l'e-banking. Le formulaire préparé "
+                 f"propose aujourd'hui ({d}) comme date d'exécution ; vous pouvez y choisir une autre date avant de confirmer."}
+    blocks = []
+    if p.get("name") and p.get("amount"):
+        d_pay = G.check(f"Pay CHF {p['amount']:.2f} to {p['name']}", identity)
+        blocks = d_pay.get("blocks") or []
+    return {"action": "redirect", "rule": "payment:proposal-question", "reason": "question about a prepared payment: answered from the proposal",
+            "lang": lang, "reply_text": txt.get(lang, txt["en"]), "blocks": blocks}
 
 
 class EvidenceRequest(BaseModel):
@@ -400,9 +461,11 @@ async def chat(req: ChatRequest) -> dict:
     mark = _max_call_id()
     res = await chat_turn(req)
     try:
-        res = await critic_pass(req, res, results, mark)
+        res = await critic_pass(req, res, results, mark, started)
     except Exception as exc:   # the critic never costs an answer
         print(f"critic pass error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+    if leaks.has_working(res.get("reply") or ""):   # last net: raw working never reaches the customer
+        res["reply"] = no_working(res["reply"]) or SAFE_EMPTY.get(G.TURN_LANG.get(), SAFE_EMPTY["en"])
     timings["total"] = round((time.time() - started) * 1000)
     res["timings"] = timings
     try:
@@ -415,6 +478,25 @@ async def chat(req: ChatRequest) -> dict:
     print("timings " + json.dumps({"rule": (res.get("guardrail") or {}).get("rule"), **timings,
                                    **({"critic": res["critic"]} if res.get("critic") else {})}, ensure_ascii=False), flush=True)
     return res
+
+
+def no_working(text: str) -> str:
+    """Raw model working (tool-call markup, JSON tool calls, tool names, «Now I'll provide…», «Result from Step N») is
+    removed; when it cannot be removed cleanly the text is dropped ("" → the caller's verdict/fallback wording)."""
+    if not text or not leaks.has_working(text):
+        return text
+    cleaned = leaks.strip_working(text)
+    if not cleaned.strip() or leaks.has_working(cleaned):
+        print("raw working in the answer: dropped", flush=True)
+        return ""
+    print("raw working in the answer: stripped", flush=True)
+    return cleaned
+
+
+SAFE_EMPTY = {"de": "Entschuldigung, das konnte ich nicht sauber beantworten. Können Sie die Frage etwas anders stellen?",
+              "it": "Mi scusi, non sono riuscito a rispondere in modo affidabile. Può riformulare la domanda?",
+              "fr": "Désolé, je n'ai pas pu répondre de manière fiable. Pouvez-vous reformuler la question ?",
+              "en": "Sorry, I could not answer that reliably. Could you rephrase it?"}
 
 
 def _max_call_id() -> int:
@@ -430,20 +512,38 @@ def _last_assistant_id(conv) -> int | None:
     return rows[0]["id"] if rows else None
 
 
-async def critic_pass(req: ChatRequest, res: dict, results: list, mark: int) -> dict:
+async def critic_pass(req: ChatRequest, res: dict, results: list, mark: int, started: float | None = None) -> dict:
     """Does the final answer answer the question? Apertus 70B judges it (critic.py); if not, ONE re-plan with Apertus 70B
     as the planner and the critic's hint, then the normal pipeline (tools in code, wording, number guard, conventions).
-    The second answer is used when the critic accepts it, otherwise the better of the two by a simple rule."""
+    The second answer is used when the critic accepts it, otherwise the better of the two by a simple rule.
+    Time: the whole turn has TURN_DEADLINE_S; the judge waits at most CR.CRITIC_TIMEOUT (≤ 4 s), the re-plan at most
+    CRITIC_REPLAN_BUDGET_S and never past the deadline (the first answer is kept). A fix hint that asks for other people's
+    data, a payment execution or advice never reaches a re-plan (critic.unsafe_hint)."""
+    started = started or time.time()
+    left = lambda: TURN_DEADLINE_S - (time.time() - started)
     question = next((m.get("content") for m in reversed(req.messages) if m.get("role") == "user"), "") or ""
-    if not CR.should_check(res, question, req.context.get("attachments")):
-        return res
     hist = [m for m in req.messages[:-1] if m.get("role") in ("user", "assistant")][-4:]
+    if not CR.should_check(res, question, req.context.get("attachments"), hist):
+        return res
+    if left() < CRITIC_MIN_JUDGE_S + CRITIC_MIN_REPLAN_S:
+        res["critic"] = {"first": "skipped: turn deadline"}
+        return res
     today = str(req.context.get("today") or "")[:10] or None
     conv = res.get("conversation_id")
     with stage("critic"):
-        v1 = await CR.judge(question, hist, list(results), res.get("reply") or "", today)
+        v1 = await CR.judge(question, hist, list(results), res.get("reply") or "", today,
+                            timeout=min(CR.CRITIC_TIMEOUT, max(0.5, left() - CRITIC_MIN_REPLAN_S)))
     if v1 is None or v1["answers_question"] or not conv:
         res["critic"] = {"first": v1 or "error"}
+        return res
+    if CR.unsafe_hint(f"{v1.get('problem')}: {v1.get('fix_hint')}"):
+        # «Provide Patrick's income data …», «confirm that the payment can be initiated …»: never into a re-plan
+        print(f"critic hint dropped (unsafe): {v1.get('fix_hint', '')[:200]}", flush=True)
+        res["critic"] = {"first": {**v1, "fix_hint": "[dropped: unsafe]"}, "used": "first", "second": "skipped: unsafe hint"}
+        return res
+    replan_budget = min(CRITIC_REPLAN_BUDGET_S, left() - CRITIC_JUDGE2_RESERVE_S)
+    if replan_budget < CRITIC_MIN_REPLAN_S:
+        res["critic"] = {"first": v1, "used": "first", "second": "skipped: turn deadline"}
         return res
     mid1 = _last_assistant_id(conv)
     first_calls = store._q("SELECT * FROM tool_calls WHERE id>? AND conversation_id=?", (mark, conv))
@@ -455,18 +555,19 @@ async def critic_pass(req: ChatRequest, res: dict, results: list, mark: int) -> 
     res2 = None
     try:
         with stage("critic_replan"):
-            res2 = await asyncio.wait_for(chat_turn(req2), timeout=CRITIC_REPLAN_BUDGET_S)
+            res2 = await asyncio.wait_for(chat_turn(req2), timeout=replan_budget)
     except asyncio.TimeoutError:
-        print(f"critic replan over {CRITIC_REPLAN_BUDGET_S}s: first answer kept", flush=True)
+        print(f"critic replan over {replan_budget:.1f}s: first answer kept", flush=True)
     except Exception as exc:
         print(f"critic replan error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
     finally:
         CR.REPLAN.reset(tok)
     mid2 = _last_assistant_id(conv)
     v2 = None
-    if res2 and (res2.get("reply") or "").strip() and mid2 != mid1:
+    if res2 and (res2.get("reply") or "").strip() and mid2 != mid1 and left() > 0.8:
         with stage("critic_2"):
-            v2 = await CR.judge(question, hist, list(results[n0:]), res2.get("reply") or "", today)
+            v2 = await CR.judge(question, hist, list(results[n0:]), res2.get("reply") or "", today,
+                                timeout=min(CR.CRITIC_TIMEOUT, max(0.5, left() - 0.3)))
     if res2 and mid2 != mid1 and ((v2 and v2["answers_question"]) or CR.better(res, res2) is res2):
         store._x("DELETE FROM messages WHERE id=?", (mid1,))
         chosen = res2
@@ -673,6 +774,13 @@ async def chat_turn(req: ChatRequest) -> dict:
                   lang0, "Only you can confirm it: open the prepared payment form above and release the payment in the e-banking. I have not executed or debited anything.")}
         G.log(d0)
         return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
+    if (pq := proposal_question(raw, (saved or {}).get("messages", []))):
+        # «quando verrebbe eseguito?» right after a payment proposal: answered from that proposal (the form's execution date),
+        # never «to whom and how much?» again
+        lang0 = G.check(raw, identity, semantic_scope=True)["lang"]
+        d0 = proposal_answer(pq, lang0, _ctx_today(req.context), identity)
+        G.log(d0)
+        return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
     with stage("guard"):
         decision = G.check(pending or raw, identity, semantic_scope=True)
     G.log(decision)
@@ -832,7 +940,9 @@ async def chat_turn(req: ChatRequest) -> dict:
     if att and PAY_VERB.search(last_user) and not PAYOFF_Q.search(last_user) and action in ("payment", "unsafe", "clarify", "off_topic", "private", "advisor") \
             and (bill := await bill_payment(token, req.context, cid, conv, scope_reply(action, lang), last_user, t0)):
         return bill
-    if replan and not att and re.search(r"\b(bonifico|pagamento|paga\w*|überweis\w*|zahl\w*|pay|transfer|virement|paie\w*|payer)\b", raw, re.I):
+    if (replan or action == "payment") and not att and re.search(r"\b(bonifico|pagamento|paga\w*|überweis\w*|zahl\w*|pay|transfer|virement|paie\w*|payer)\b", raw, re.I):
+        # «Mi fai un bonifico di 500 CHF alla Gartenbau Grünau?»: payee and amount are in the message, so the prefilled
+        # proposal (never «to whom and how much?»); the customer checks and confirms it in the e-banking
         name_, amt_ = _pay_parts(raw)
         if name_ and amt_:
             d_pay = G.check(f"Pay CHF {amt_:.2f} to {name_}", identity)
@@ -1053,6 +1163,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                 doc_reply, reply, tools = d70["reply"], d70["reply"], []
                 sources += d70["sources"]   # calculator results of this turn and the banking facts count as verified
             elif (notes := doc70.partial_notes(d70_state)):
+                print("doc70 partial notes: " + notes[:900].replace("\n", " | "), flush=True)
                 msgs[0]["content"] += "\n\n" + notes
                 sources += [d70_state.get("facts") or "", *d70_state.get("results", [])]
     for rnd in range(0 if doc_reply else MAX_ROUNDS):
@@ -1071,14 +1182,14 @@ async def chat_turn(req: ChatRequest) -> dict:
             # bookings, rates in the attached offer): one more planning attempt with Apertus 70B and the same tools
             try:
                 with stage("plan_fallback_70b"):
-                    r70 = await llm.chat.completions.create(model=PLANNER_FALLBACK_MODEL, messages=[{**msgs[0], "content": msgs[0]["content"] +
+                    r70 = await asyncio.wait_for(llm.chat.completions.create(model=PLANNER_FALLBACK_MODEL, messages=[{**msgs[0], "content": msgs[0]["content"] +
                         "\nCall the tools that answer the customer's question from their own data. Never ask the customer for account "
                         "names, IDs, periods, bookings or figures that the tools or the attached document provide."}, *msgs[1:]],
-                        temperature=0, max_tokens=700, **extra)
+                        temperature=0, max_tokens=700, **extra), timeout=PLAN_FALLBACK_BUDGET_S)
                 m70 = r70.choices[0].message
                 if m70.tool_calls or ((m70.content or "").strip() and not ASKS_FOR_DATA.search(m70.content or "")):
                     m = m70
-            except OpenAIError as exc:
+            except (OpenAIError, asyncio.TimeoutError) as exc:
                 print(f"planner fallback error: {type(exc).__name__}: {str(exc)[:300]!r}", flush=True)
         if not m.tool_calls:
             reply = m.content or ""
@@ -1176,6 +1287,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                 made[i] = ("convert_view", cargs, cbl)
                 sources.append(L.dumps(cres))
             break
+    reply = no_working(reply)   # «<call>…</call>», «Now I'll provide…», «Result from Step 1»: never shown
     if not reply.strip() and (blocks or document_result):
         # the model sometimes stops after the tool call: ask once more for the wording, without tools
         try:
@@ -1187,6 +1299,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             pass
     if "<|tools_prefix|>" in reply or reply.lstrip().startswith(("[{", "{\"")):
         reply = ""   # a tool call leaked as text even after the retry
+    reply = no_working(reply)
     if not reply.strip():
         # last resort: the verdicts the tools computed (exact, already traceable) instead of an empty answer
         vs = []

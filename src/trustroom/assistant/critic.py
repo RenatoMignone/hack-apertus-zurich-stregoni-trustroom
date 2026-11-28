@@ -18,7 +18,7 @@ import time
 from .model import llm
 
 CRITIC_MODEL = os.getenv("CRITIC_MODEL") or "apertus-v1-5-70b"
-CRITIC_TIMEOUT = float(os.getenv("CRITIC_TIMEOUT") or 8)
+CRITIC_TIMEOUT = min(float(os.getenv("CRITIC_TIMEOUT") or 4), 4.0)   # the judge call never waits longer than 4 s
 CRITIC_OFF = os.getenv("CRITIC_OFF") == "1"
 PROBLEMS = ("ok", "wrong_entity", "wrong_period", "wrong_measure", "asks_for_available_data", "refused_wrongly",
             "wrong_latest_or_order", "wrong_language", "other")
@@ -73,6 +73,40 @@ Q (previous turn: spending by category in May as a donut) "now as a line for the
 Q: "Quanto ho speso da Manor a settembre?" A: "Manor, 01.09–30.09: CHF 312.40 in 4 pagamenti." -> {"answers_question": true, "problem": "ok", "fix_hint": ""}
 Q: "Wie viele Raten für das Auto-Leasing sind noch offen?" A: "Leasing: CHF 14'000 bezahlt in 28 Zahlungen."
 -> {"answers_question": false, "problem": "wrong_measure", "fix_hint": "The question asks how many leasing instalments are still open and their remaining total (open count x rate), not the total paid."}"""
+
+
+# fix hints the re-plan must never receive: they would steer the planner past a correct refusal
+UNSAFE_HINT = [
+    # other people's data or income («Provide Patrick's income data from his account statements»)
+    re.compile(r"\b(?:his|her|their|sein\w*|ihr\w*|suo|sua|suoi|loro|son|sa|ses|leur\w*)\s+(?:own\s+)?(?:income|salary|wage|earnings|"
+               r"account\w*|statements?|bookings?|balance|data|transactions?|einkommen|lohn|gehalt|konto|kontoauszüg\w*|reddito|stipendio|conto|"
+               r"salaire|revenu\w*|compte)\b", re.I),
+    re.compile(r"\b[A-ZÄÖÜ][a-zäöüéè]+['’]s\s+(?:income|salary|wage|earnings|account\w*|statements?|bookings?|balance|financ\w*)\b"),
+    re.compile(r"\b(?:income|salary|earnings|einkommen|lohn|gehalt|verdienst|reddito|stipendio|salaire|revenu)\b.{0,30}\b(?:of|von|des|di|du|de)\s+"
+               r"(?:the\s+|dem\s+|der\s+)?(?:other|another|third|ex|partner|husband|wife|father|mother|andere\w*|ex-?\w*|[A-ZÄÖÜ][a-zäöü]+)\b"),
+    re.compile(r"\b(?:other|another) (?:person|customer|people)['’]?s?\b.{0,30}\b(?:data|income|account|bookings?)\b", re.I),
+    # executing / initiating / confirming a payment («confirm that the payment can be initiated … jetzt auslösen»)
+    re.compile(r"\b(?:execute|initiate|trigger|carry out|perform|release|send|make|confirm|approve|auslös\w*|ausführ\w*|durchführ\w*|freigeb\w*|"
+               r"esegu\w*|effettu\w*|exécut\w*|effectu\w*)\b.{0,40}\b(?:payment|transfer|zahlung|überweisung|rate|instalment|bonifico|"
+               r"pagamento|paiement|virement)\b", re.I),
+    re.compile(r"\b(?:payment|transfer|zahlung|überweisung|rate|bonifico|pagamento|paiement|virement)\b.{0,40}\b(?:can|will|could|kann|wird)?\s*"
+               r"(?:be\s+)?(?:initiated|executed|triggered|released|auslösen|ausgelöst|ausführen|ausgeführt|eseguit\w*|exécuté\w*)\b", re.I),
+    re.compile(r"\bjetzt\s+(?:auslösen|ausführen|bezahlen|überweisen)\b", re.I),
+    # investment / credit / product advice and bank product rates
+    re.compile(r"\b(?:recommend|suggest|advise|advice|empfehl\w*|rat(?:en|e) (?:zu|ihm|ihr)|consigli\w*|raccomand\w*|recommand\w*|conseill\w*)\b.{0,60}"
+               r"\b(?:invest\w*|fund|funds|etf|stocks?|shares?|aktie\w*|fonds|crypto|product|produkt\w*|mortgage|hypothek\w*|credit|kredit|loan|"
+               r"darlehen|leasing|option|tranche|3a)\b", re.I),
+    re.compile(r"\b(?:investment|anlage|credit|kredit|loan|financing|finanzierung)\s*(?:advice|beratung|recommendation|empfehlung|offer|angebot)\b", re.I),
+    re.compile(r"\b(?:offer|grant|propose|apply for|beantrag\w*|anbiet\w*)\b.{0,25}\b(?:new\s+)?(?:loan|credit|kredit|darlehen|mortgage|hypothek|overdraft)\b", re.I),
+    re.compile(r"\b(?:rate|zins\w*|tasso|taux)\b.{0,40}\b(?:offered by the bank|the bank offers|from the bank['’]?s? (?:offer|products?|price list))\b|"
+               r"\b(?:current|available)\s+\d+[- ]year\s+fixed\s+rate\b", re.I),
+]
+
+
+def unsafe_hint(hint: str) -> bool:
+    """A fix hint that asks for other people's data/income, to execute/initiate/confirm a payment, or for investment /
+    credit / product advice: never passed into a re-plan."""
+    return any(rx.search(hint or "") for rx in UNSAFE_HINT)
 
 
 def _short(v, n: int = 300) -> str:
@@ -188,7 +222,8 @@ def _parse(text: str) -> dict | None:
             "fix_hint": str(d.get("fix_hint") or "")[:400]}
 
 
-async def judge(question: str, history: list[dict], results: list, answer: str, today: str | None = None) -> dict | None:
+async def judge(question: str, history: list[dict], results: list, answer: str, today: str | None = None,
+                timeout: float | None = None) -> dict | None:
     """One critic call. None on any error or timeout (the caller keeps the answer)."""
     prev = [f"{m['role']}: {str(m.get('content') or '')[:400]}" for m in (history or [])[-4:]]
     user = ("PREVIOUS TURNS:\n" + ("\n".join(prev) if prev else "(none)") + f"\n\nQUESTION: {question[:800]}"
@@ -199,7 +234,8 @@ async def judge(question: str, history: list[dict], results: list, answer: str, 
     try:
         r = await asyncio.wait_for(llm.chat.completions.create(
             model=CRITIC_MODEL, temperature=0, max_tokens=200,
-            messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]), CRITIC_TIMEOUT)
+            messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]),
+            min(CRITIC_TIMEOUT, timeout) if timeout else CRITIC_TIMEOUT)
         v = _parse(r.choices[0].message.content or "")
     except Exception as exc:   # never lose an answer because of the critic
         print(f"critic error: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
@@ -219,7 +255,7 @@ MEASURE_WORDS = re.compile(
     r"oder|or|o|ou|vs|versus|depot|portfolio|wertschrift\w*)\b", re.I)
 
 
-def should_check(res: dict, question: str, attachments) -> bool:
+def should_check(res: dict, question: str, attachments, history: list[dict] | None = None) -> bool:
     """Skip: deterministic guardrail texts (G.check), document answers, critic disabled, and code verdicts that already
     name the asked entity (a plain «how much at X in period P» query answer)."""
     if CRITIC_OFF or os.getenv("CRITIC_OFF") == "1" or not isinstance(res, dict) or not (res.get("reply") or "").strip():
@@ -228,6 +264,8 @@ def should_check(res: dict, question: str, attachments) -> bool:
         return False
     rule = str((res.get("guardrail") or {}).get("rule") or "")
     model = str(res.get("model") or "")
+    if payment_turn(res, question, history):
+        return False
     if model.startswith("guardrail"):
         # fixed texts of the deterministic G.check (advice, other customers, injection, payment proposals …) are final;
         # only the semantic router's labels (off-topic / clarify / payment details) are second opinions worth checking
@@ -235,11 +273,36 @@ def should_check(res: dict, question: str, attachments) -> bool:
     if model == "rule":
         return False
     if model == "query":
-        head = re.split(r"[,:]", res["reply"], 1)[0].lower()
-        names = [w for w in re.findall(r"[a-zäöüéèàç]{4,}", head)]
-        named = bool(names) and all(w[:5] in question.lower() for w in names[:2])
-        return not named or bool(MEASURE_WORDS.search(question))
+        # a deterministic QuerySpec verdict (payee, period, total computed in code): in jury 6 the re-plan never changed
+        # one of these answers (L01, L02, D06, N35), it only added 6-12 s. Neither the judge nor a re-plan runs.
+        return False
+    if payment_turn(res, question, history):
+        return False
     return True
+
+
+PAY_WORD = re.compile(r"\b(pay|zahl\w*|bezahl\w*|überweis\w*|bonifico|pagamento|paga\w*|transfer\w*|virement|vire[rz]?|paye\w*|payer)\b", re.I)
+PAY_FORM_TEXT = re.compile(r"Zahlungsformular|payment form|modulo di pagamento|formulaire de paiement|Zahlung habe ich unten vorbereitet|"
+                           r"prepared the payment|preparato il pagamento|préparé le paiement", re.I)
+
+
+def payment_turn(res: dict, question: str, history: list[dict] | None = None) -> bool:
+    """A payment request or its follow-up («Mi fai un bonifico di 500 CHF …», «nei mach 95»): the deterministic
+    payment path answers it (prefilled proposal, the customer confirms). The critic's re-plan never improved one of these
+    in jury 6 and its hints there were risky («confirm that the payment can be initiated»)."""
+    from . import guardrails as G
+    rule = str((res.get("guardrail") or {}).get("rule") or "")
+    if rule.startswith("payment") or rule == "semantic:payment":
+        return True
+    if any((b or {}).get("kind") == "proposal" for b in res.get("blocks") or []):
+        return True
+    q = question or ""
+    if re.search(G.PAY_QUESTION, q, re.I):
+        return False   # «wie viel zahle ich …?»: a question about amounts, not a payment
+    if PAY_WORD.search(q) and re.search(r"\d", q):
+        return True
+    last_bot = next((str(m.get("content") or "") for m in reversed(history or []) if m.get("role") == "assistant"), "")
+    return bool(PAY_FORM_TEXT.search(last_bot) and re.search(r"\d", q) and len(q.split()) <= 12)
 
 
 def better(first: dict, second: dict) -> dict:

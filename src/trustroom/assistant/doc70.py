@@ -17,6 +17,7 @@ import re
 
 from openai import OpenAIError
 
+from . import leaks
 from .model import LANG_NAME, llm
 from .timing import stage
 from ..banking import core as L
@@ -203,13 +204,33 @@ def flatten_tables(text: str) -> str:
     return "\n".join(out)
 
 
+def result_text(r: str) -> str:
+    """«calc({"expression": "1330 * 5"}) = 1330 * 5 = 6650.00 (CHF 6'650.00)» → «1330 * 5 = 6650.00 (CHF 6'650.00)»: the notes
+    for the 8B never carry tool names or JSON (it would copy them into the answer)."""
+    m = re.match(r"^(\w+)\((.*)\) = (.*)$", r, re.S)
+    if not m:
+        return r
+    name, args, out = m.groups()
+    if name == "calc":
+        return out
+    try:
+        a = json.loads(args)
+        a = ", ".join(f"{v}" for v in a.values()) if isinstance(a, dict) else args
+    except ValueError:
+        a = args
+    label = {"add_months": "date plus months", "end_of_month": "end of month", "date_diff_days": "days between"}.get(name, "result")
+    return f"{label} ({a}): {out}"
+
+
 def partial_notes(state: dict) -> str:
     """What the 70B understood before its time budget ran out, for the 8B: computed results and its last draft."""
     parts = []
     if state.get("verdicts"):
         parts.append("Computed in code: " + " ".join(state["verdicts"]))
     if state.get("results"):
-        parts.append("Calculations already done by the document reader (exact): " + "; ".join(state["results"][-8:]))
+        parts.append("The document reader already computed these exact results for this question (use them; they are verified): "
+                     + "; ".join(result_text(r) for r in state["results"][-8:])
+                     + ". Answer the customer's question with these results as CHF amounts/dates; never describe how they were computed.")
     if state.get("drafts"):
         parts.append("Draft of the document reader (may be incomplete; use only figures that are in the document, the facts "
                      "or the calculations): " + state["drafts"][-1])
@@ -297,8 +318,8 @@ async def answer(docs: list[dict], question: str, history: list[dict], led, lang
             print(f"doc70 error: {type(exc).__name__}: {str(exc)[:300]!r}", flush=True)
             return None
         m = resp.choices[0].message
-        if (m.content or "").strip():
-            state["drafts"].append((m.content or "").strip()[:1500])
+        if (m.content or "").strip() and (clean_draft := leaks.strip_working(m.content or "")) and not leaks.has_working(clean_draft):
+            state["drafts"].append(clean_draft[:1500])
         if not m.tool_calls:
             reply = (m.content or "").strip()
             if os.getenv("DOC70_DEBUG"):
@@ -308,6 +329,19 @@ async def answer(docs: list[dict], question: str, history: list[dict], led, lang
                     retried = True
                     msgs.append({"role": "user", "content": "Please answer my question now, using the tool results above."})
                     continue
+                return None
+            named_ok = re.sub(r"\s*\((?:[^()]*\b(?:calc|add_months|end_of_month|date_diff_days)\b[^()]*)\)", "", reply)
+            named_ok = "\n".join(x for x in named_ok.splitlines() if not re.search(r"\b(calc|add_months|end_of_month|date_diff_days)\b", x))
+            if reply and leaks.has_working(named_ok):
+                # the 70B wrote its working as text («<call>{"expression": …}</call>», «Now I'll provide…», «Result from
+                # Step 1»): the answer counts as failed. The calculations it wrote are computed in code and handed, with
+                # its clean draft, to the 8B (partial_notes); raw working never reaches the customer.
+                for tc in leaks.text_calls(reply):
+                    out = run_helper(tc["name"], tc["args"])
+                    if not out.startswith("error"):
+                        results.append(f"{tc['name']}({json.dumps(tc['args'], ensure_ascii=False)[:120]}) = {out}")
+                state["leaked"] = True
+                print("doc70 answer carried raw working: failed, partial notes to the 8B", flush=True)
                 return None
             if "</invoke>" in reply:   # tool calls written as text: keep only the final answer after them
                 reply = reply.rsplit("</invoke>", 1)[1].strip()
