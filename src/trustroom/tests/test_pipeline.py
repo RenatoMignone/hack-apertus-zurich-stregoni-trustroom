@@ -129,6 +129,10 @@ def test_attached_ocr_is_evidence_and_banking_tools_can_still_run(monkeypatch, t
                 reply = "The invoice says CHF 42.50. Your account balance is CHF 125.00."
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=reply, tool_calls=tool_requests))])
 
+    async def no_doc70(*args, **kwargs):   # the 8B document path (used when the 70B whole-document answer is unavailable)
+        return None
+
+    monkeypatch.setattr(chat.doc70, "answer", no_doc70)
     monkeypatch.setattr(chat, "authenticated_customer", session)
     monkeypatch.setattr(chat, "authorized_ledger", load_ledger)
     monkeypatch.setattr(model.llm.chat.completions, "create", complete)

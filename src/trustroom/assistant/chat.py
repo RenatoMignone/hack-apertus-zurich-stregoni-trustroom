@@ -23,7 +23,7 @@ from trustroom.tools.registry import TOOL_DEFS, tool_error
 from trustroom.web import feedback
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
-from . import guardrails as G, periods, trace
+from . import doc70, guardrails as G, periods, trace
 from . import query as Q
 from .timing import stage
 from trustroom.tools import affordability as AF, household_budget as HB
@@ -1006,6 +1006,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         else:
             msgs[0]["content"] += "\nAnswer from the tool result above with its exact figures and dates; do not ask for a contract number or account."
     document_result = {}
+    doc_reply = ""   # the 70B whole-document answer (assistant/doc70.py), when it succeeded
     if att:
         doc_args = {"doc_id": att[-1], "doc_ids": att, "question": last_user}
         document_result, bl = run_tool(led, "read_document", doc_args)
@@ -1027,7 +1028,18 @@ async def chat_turn(req: ChatRequest) -> dict:
             if len(split_questions(last_user)) < 2 and not hinted_tools(last_user, strong_only=True):
                 tools = []   # a question only about the document: no banking tool (and no banking verdict) on top
             sources += document_result.get("computed_from_document") or []   # «60 % of CHF 9'055 = CHF 5'433» from code
-    for rnd in range(MAX_ROUNDS):
+        if not document_result.get("owner_check"):
+            # the whole document(s) of this conversation, read by Apertus 70B with a calculator; the code checks' verdicts
+            # stay (shown first below when the answer drops their key figures)
+            ddocs = [d for a in att if (d := uploads.get(cid, a, exact=True))]
+            ddocs += [d for r in uploads.list_docs(cid, 20) if r.get("conversation_id") == conv and r["doc_id"] not in att
+                      and (d := uploads.get(cid, r["doc_id"], exact=True))]
+            d70 = await doc70.answer(ddocs[:4], last_user, history, led, lang,
+                                     [document_result["verdict"]] if isinstance(document_result.get("verdict"), str) else [])
+            if d70:
+                doc_reply, reply, tools = d70["reply"], d70["reply"], []
+                sources += d70["sources"]   # calculator results of this turn and the banking facts count as verified
+    for rnd in range(0 if doc_reply else MAX_ROUNDS):
         try:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
             extra |= {"tools": tools} if tools else {}
@@ -1233,7 +1245,8 @@ async def chat_turn(req: ChatRequest) -> dict:
         if reply.strip() and not analysis.mentions(reply, key) and not analysis.mentions(reply, note):
             reply = reply.rstrip() + "\n\n" + note
     verdict = document_result.get("verdict")
-    if isinstance(verdict, str) and any(not analysis.mentions(reply, k) for k in document_result.get("verdict_keys", [])):
+    if isinstance(verdict, str) and (not doc_reply or document_result.get("owner_check")) \
+            and any(not analysis.mentions(reply, k) for k in document_result.get("verdict_keys", [])):
         # the model's wording dropped a key figure or the yes/no of the check computed in code: put the check's own sentence first
         reply = verdict + ("\n\n" + reply.strip() if reply.strip() else "")
     if bank_verdicts and not isinstance(verdict, str):
@@ -1248,7 +1261,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             # the verdict in the customer's language, so the answer is never half English, half German
             vtxt = G.redact(await enforce_language(" ".join(list(dict.fromkeys(bank_verdicts))[:2]), lang))
             reply = vtxt + ("\n\n" + reply.strip() if reply.strip() else "")
-    if reply.strip() and document_result.get("ask") and document_result.get("source_section") and not document_result.get("owner_check") \
+    if reply.strip() and document_result.get("ask") and document_result.get("source_section") and not document_result.get("owner_check") and not doc_reply \
             and document_result["source_section"].lower() not in reply.lower():
         reply = reply.rstrip() + f"\n\nSource: «{document_result['document']}», section «{document_result['source_section']}»."
     asks = [json.loads(x).get("verdict") for x in sources if isinstance(x, str) and x.lstrip().startswith("{") and '"needs":"amount"' in x]
@@ -1307,6 +1320,10 @@ async def chat_turn(req: ChatRequest) -> dict:
     if review == "model":
         with stage("reviewer"):
             reviewed = await output_allowed(last_user, text, lang)
+        if not reviewed and doc_reply and not bad:
+            # a whole-document answer the 8B reviewer rejected: a second review by the document model (same policy)
+            with stage("reviewer_doc70"):
+                reviewed = await output_allowed(last_user, text, lang, model=doc70.DOC_MODEL)
     else:
         reviewed = True
     if not reviewed:
