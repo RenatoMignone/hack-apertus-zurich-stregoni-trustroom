@@ -30,7 +30,77 @@ def _d(iso: str) -> dt.date:
 
 
 # ------------------------------------------------------------------------------------------- calendar
+KIND_NAMES = {"rent": "Rent", "tax": "Taxes", "insurance": "Insurance", "subscription": "Subscriptions", "card": "Card bill",
+              "saving": "Own savings", "income": "Money in", "other": "Other"}
+
+
+def calendar_month_html(spec: dict) -> tuple[str, int]:
+    """Interactive month calendar for the dashboard: today (the real date) is selected, ‹ › page through the months of
+    the last year and the scheduled bills ahead, a click on a day lists its payments (booked, or scheduled in the
+    e-banking). Everything runs in the tile on the day-by-day data in spec["history"]; no request, no AI."""
+    data = json.dumps(spec["history"], ensure_ascii=False).replace("</", "<\\/")
+    colours = json.dumps({**KIND_COLOUR, "income": "#3B9B5B"})
+    names = json.dumps(KIND_NAMES)
+    css = BASE_CSS + (
+        f".wrap{{padding:2px 22px 2px 4px}}.top{{display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:space-between;align-items:center;margin-bottom:8px}}"
+        f".mon{{font-size:17px;font-weight:700}}.sum{{color:{MUTED};font-size:12px}}"
+        f".nav{{display:flex;gap:6px}}.nav button{{font:inherit;font-weight:700;width:30px;height:30px;border-radius:8px;border:1px solid {LINE};"
+        f"background:#fff;color:{NAVY};cursor:pointer}}.nav button:hover{{border-color:{PETROL};color:{PETROL}}}.nav button:disabled{{opacity:.35;cursor:default}}"
+        f".nav .tod{{width:auto;padding:0 10px;font-size:12px}}"
+        f".grid{{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}}.wd{{font-size:10.5px;text-align:center;color:{MUTED};font-weight:600}}"
+        f".day{{font:inherit;text-align:left;border:0;cursor:pointer;min-height:34px;min-width:0;overflow:hidden;border-radius:6px;background:{GREY};"
+        f"padding:2px 4px;display:flex;flex-direction:column;justify-content:space-between}}"
+        f".day span{{font-size:10.5px;color:{MUTED}}}.day.out{{background:transparent;opacity:.45}}"
+        f".day.has{{background:#E7F0EF}}.day.has span{{color:{NAVY};font-weight:600}}"
+        f".day.today{{outline:2px solid {PETROL};outline-offset:-2px}}.day.sel{{background:{PETROL}}}.day.sel span{{color:#fff;font-weight:700}}"
+        f".day:hover{{box-shadow:inset 0 0 0 1px {PETROL}}}"
+        f".day b{{display:flex;gap:2px;flex-wrap:wrap}}i{{display:inline-block;width:8px;height:8px;border-radius:50%;flex:0 0 8px}}"
+        f".day.sel i{{box-shadow:0 0 0 1px #fff}}"
+        f".lg{{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 6px;font-size:11.5px}}.lg span{{display:inline-flex;align-items:center;gap:5px}}"
+        f".dh{{display:flex;justify-content:space-between;gap:8px;padding:8px 0 4px;border-top:1px solid {LINE};font-weight:700}}"
+        f".dh .num{{font-weight:600}}ul{{list-style:none;margin:0;padding:0;max-height:170px;overflow-y:auto}}"
+        f"li{{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:12.5px}}"
+        f".py{{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}.am{{font-weight:600}}.am.in{{color:#2F7D4A}}"
+        f".tag{{font-size:10.5px;color:{PETROL};background:#E7F0EF;border-radius:999px;padding:0 6px}}.empty{{color:{MUTED};font-size:12.5px;padding:4px 0}}")
+    script = (
+        f"const H={data},C={colours},N={names};"
+        "const WD=['Mo','Tu','We','Th','Fr','Sa','Su'],MO=['January','February','March','April','May','June','July','August','September','October','November','December'];"
+        "const DN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];"
+        "const pad=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());"
+        "const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d||1);};"
+        "const chf=v=>(v<0?'-':'')+'CHF '+Math.abs(v).toFixed(2).replace(/\\B(?=(\\d{3})+(?!\\d))/g,\"'\");"
+        "const T=H.today,first=H.first,last=H.last;let cur=T.slice(0,7),sel=T;"
+        "const ym=d=>d.slice(0,7),shift=(m,k)=>{const d=parse(m+'-01');d.setMonth(d.getMonth()+k);return iso(d).slice(0,7);};"
+        "function render(){const m=parse(cur+'-01'),start=new Date(m);start.setDate(1-((m.getDay()+6)%7));"
+        "const end=new Date(m.getFullYear(),m.getMonth()+1,0);end.setDate(end.getDate()+(6-((end.getDay()+6)%7)));"
+        "let out=0,cnt=0;const kinds=new Set();Object.keys(H.days).forEach(k=>{if(ym(k)===cur)H.days[k].forEach(p=>{cnt++;if(p[1]<0)out+=p[1];kinds.add(p[2]);});});"
+        "let g=WD.map(w=>'<div class=wd>'+w+'</div>').join('');"
+        "for(const d=new Date(start);d<=end;d.setDate(d.getDate()+1)){const k=iso(d),ps=H.days[k]||[];"
+        "const ks=[...new Set(ps.map(p=>p[2]))].sort((a,b)=>(a==='other')-(b==='other')).slice(0,4);"
+        "const cls='day'+(ym(k)!==cur?' out':'')+(ps.length?' has':'')+(k===T?' today':'')+(k===sel?' sel':'');"
+        "g+='<button type=button class=\"'+cls+'\" data-d=\"'+k+'\"><span>'+d.getDate()+'</span><b>'+ks.map(x=>'<i style=\"background:'+(C[x]||C.other)+'\"></i>').join('')+'</b></button>';}"
+        "const ps=(H.days[sel]||[]).slice().sort((a,b)=>a[1]-b[1]),sd=parse(sel),tot=ps.reduce((s,p)=>s+p[1],0);"
+        "const list=ps.length?ps.map(p=>'<li><i style=\"background:'+(C[p[2]]||C.other)+'\"></i><span class=py>'+esc(p[0])+'</span>'+(p[3]?'<span class=tag>scheduled</span>':'')+"
+        "'<span class=\"num am'+(p[1]>0?' in':'')+'\">'+chf(p[1])+'</span></li>').join(''):'<div class=empty>No payments on this day.</div>';"
+        "document.getElementById('cal').innerHTML="
+        "'<div class=top><div><div class=mon>'+MO[m.getMonth()]+' '+m.getFullYear()+'</div><div class=sum>'+cnt+' payment'+(cnt===1?'':'s')+' · '+chf(-out)+' out</div></div>'+"
+        "'<div class=nav><button type=button data-k=-1 aria-label=\"Previous month\"'+(cur<=first?' disabled':'')+'>‹</button>'+"
+        "'<button type=button class=tod data-t=1>Today</button><button type=button data-k=1 aria-label=\"Next month\"'+(cur>=last?' disabled':'')+'>›</button></div></div>'+"
+        "'<div class=grid>'+g+'</div>'+"
+        "'<div class=lg>'+[...kinds].map(x=>'<span><i style=\"background:'+(C[x]||C.other)+'\"></i>'+(N[x]||x)+'</span>').join('')+'</div>'+"
+        "'<div class=dh><span>'+DN[sd.getDay()]+', '+sd.getDate()+' '+MO[sd.getMonth()]+' '+sd.getFullYear()+(sel===T?' · today':'')+'</span>'+(ps.length?'<span class=num>'+chf(tot)+'</span>':'')+'</div><ul>'+list+'</ul>';}"
+        "function esc(s){return String(s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));}"
+        "document.getElementById('cal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;"
+        "if(b.dataset.d){sel=b.dataset.d;cur=ym(sel);}else if(b.dataset.k){cur=shift(cur,+b.dataset.k);sel=cur===ym(T)?T:cur+'-01';}else if(b.dataset.t){cur=ym(T);sel=T;}render();});"
+        "render();")
+    html = (f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body><div class="wrap" id="cal"></div>'
+            f'<script>{script}</script></body></html>')
+    return html, 600
+
+
 def calendar_html(spec: dict) -> tuple[str, int]:
+    if spec.get("history"):   # the dashboard tile: interactive month view
+        return calendar_month_html(spec)
     start, end = _d(spec["start"]), _d(spec["end"])
     rows = spec.get("rows") or []
     by_day: dict[str, list[dict]] = {}
