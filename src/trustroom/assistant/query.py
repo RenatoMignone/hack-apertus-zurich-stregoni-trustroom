@@ -20,7 +20,10 @@ tool «query»), so a follow-up («and last year?», «as a chart», «only Coop
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
+import os
+import time
 import difflib
 import json
 import re
@@ -352,6 +355,14 @@ GROUP_WORDS = [
     ("category", r"\b(per|pro|by|nach|je|par)\s+(category|kategorie\w*|categoria|categorie)\b"),
     ("merchant", r"\b(per|pro|by|nach|je|par)\s+(merchant|shop|geschaft|laden|händler|handler|negozio|commercant|magasin)\b"),
 ]
+BIGGEST_RX = re.compile(r"\b(biggest|largest|highest|most expensive|grosst\w*|grosste\w*|hochst\w*|teuerst\w*|piu grand\w*|piu car\w*|"
+                        r"piu costos\w*|maggior\w*|plus gros\w*|plus grand\w*|plus cher\w*)\b.{0,30}\b(single|einzel\w*|purchase|payment|"
+                        r"kauf\w*|einkauf\w*|zahlung\w*|betrag|acquist\w*|pagament\w*|spesa|achat\w*|paiement\w*|depense\w*|one|item|posten)\b"
+                        r"|\b(einzel\w*|single|acquist\w*|pagament\w*|spesa|achat\w*|paiement\w*|depense\w*)\b.{0,20}\b(grosst\w*|biggest|largest|hochst\w*|piu grand\w*|piu alt\w*|plus gros\w*|plus grand\w*|plus cher\w*)\b")
+REMAINING_RX = re.compile(r"\b(noch offen\w*|offen\w* (raten|zahlungen)|verbleibend\w*|ausstehend\w*|restlich\w*|noch zu (zahlen|bezahlen)|"
+                          r"remaining|left to pay|still (open|due|to pay)|outstanding|how many .{0,30}\bleft\b|rimanent\w*|restant\w*|"
+                          r"ancora da (pagare|versare)|mancan\w*|reste(nt)? a payer|encore a payer|encore ouvert\w*)\b")
+INSTALMENT_RX = re.compile(r"\b(?:rate|rata|tranche|instal{1,2}ment|échéance|echeance)\s*(\d{1,3})\s*/\s*(\d{1,3})\b", re.I)
 TOP_RX = re.compile(r"\btop\s*(\d{1,2})\b|\b(\d{1,2})\s+(biggest|largest|grossten|grosste|piu grandi|plus grand\w*)\b")
 
 
@@ -565,6 +576,9 @@ def needs_resolver(text: str, spec: dict) -> bool:
     return bool(_thing_words(text, spec))
 
 
+_RESOLVED: dict = {}
+
+
 async def resolve_extract(text: str, led: Ledger, voc: dict[str, str] | None = None, resolve=None) -> dict:
     """extract(), plus the 70B payee resolver when the code found no payee for a question about a specific thing: the
     resolved payees (exact names of this customer's counterparties) become the spec's merchants."""
@@ -574,7 +588,22 @@ async def resolve_extract(text: str, led: Ledger, voc: dict[str, str] | None = N
         if not needs_resolver(text, spec):
             return spec
         from . import resolver as RS
-        r = await (resolve or RS.resolve)(text, led)
+        key = (text, id(led))
+        hit = _RESOLVED.get(key)
+        if hit and time.time() - hit[0] < 60:   # the same question in the same turn (early + main path): one resolver call
+            r = hit[1]
+        else:
+            try:
+                r = await asyncio.wait_for((resolve or RS.resolve)(text, led), QUERY_RESOLVER_CAP_S)
+            except asyncio.TimeoutError:
+                r = {}
+            if resolve is None:
+                _RESOLVED[key] = (time.time(), r)
+                if len(_RESOLVED) > 200:
+                    _RESOLVED.pop(next(iter(_RESOLVED)))
+        if not r:
+            print("resolver skipped: no answer within the cap", flush=True)
+            return spec
     except Exception as exc:
         print(f"resolver skipped: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
         return spec
@@ -776,7 +805,20 @@ SCHEMA = {
 }
 
 
+QUERY_MODEL_CAP_S = float(os.environ.get("QUERY_MODEL_CAP_S", "4.5"))   # the 8B spec call: past this the code spec answers alone
+QUERY_RESOLVER_CAP_S = float(os.environ.get("QUERY_RESOLVER_CAP_S", "4"))   # the 70B payee resolver: past this, no resolved payee
+
+
 async def model_spec(text: str, today: dt.date) -> dict | None:
+    """_model_spec with a hard cap: a stalled model never holds the query step (the code spec is used instead)."""
+    try:
+        return await asyncio.wait_for(_model_spec(text, today), QUERY_MODEL_CAP_S)
+    except asyncio.TimeoutError:
+        print(f"query model spec over {QUERY_MODEL_CAP_S}s: code spec only", flush=True)
+        return None
+
+
+async def _model_spec(text: str, today: dt.date) -> dict | None:
     from .model import LLM_NAME, llm
     prompt = ("Fill a JSON query for a banking question. Fields: measure (spend|income|count|list|balance), merchants (shop or payee "
               "names written in the question, else []), categories (from: " + ", ".join(sorted(CAT_LABEL)) + "; else []), "
@@ -1027,7 +1069,39 @@ def execute(led: Ledger, spec: dict, lang: str = "en") -> tuple[dict, list[dict]
     else:
         verb = WORD["received" if incoming else "spent"].get(lang)
         verdict = f"{w}, {a}–{b}: CHF {_fmt(abs(total))} {verb} {WORD['in'].get(lang, 'in')} {n} {pw}."
+        if not incoming and cents < 0:
+            # only (or mostly) refunds in the period: money came back, nothing was spent net
+            verdict = {"de": f"{w}, {a}–{b}: keine Ausgaben netto, sondern eine Rückerstattung (Gutschrift) von CHF {_fmt(abs(total))}.",
+                       "it": f"{w}, {a}–{b}: nessuna spesa netta, ma un rimborso (accredito) di CHF {_fmt(abs(total))}.",
+                       "fr": f"{w}, {a}–{b} : aucune dépense nette, mais un remboursement (crédit) de CHF {_fmt(abs(total))}."}.get(
+                lang, f"{w}, {a}–{b}: no net spending; this was a refund (credit) of CHF {_fmt(abs(total))}.")
     res = {"verdict": "", "total": abs(total), "count": n, "period": f"{f} to {t}", "filters": filters, "found": True}
+    if spec.get("remaining") and not incoming:
+        # «wie viele Raten sind noch offen?»: from the instalment number in the latest booking («Rate 29/48»), not the all-time sum
+        last = max(((e, v, mm) for e, v in sel if (mm := INSTALMENT_RX.search(f"{e.text} {e.counterparty}"))), key=lambda x: x[0].date, default=None)
+        if last:
+            e_l, v_l, mm = last
+            k, of = int(mm.group(1)), int(mm.group(2))
+            left = max(of - k, 0)
+            rest = round(left * abs(v_l), 2)
+            verdict = {"de": f"Noch offen: {left} von {of} Raten à CHF {_fmt(abs(v_l))} = CHF {_fmt(rest)} (zuletzt bezahlt: Rate {k}/{of} am {_dmy(e_l.date)}). "
+                             f"Bisher bezahlt: CHF {_fmt(abs(total))} in {n} Zahlungen.",
+                       "it": f"Ancora da pagare: {left} rate su {of} da CHF {_fmt(abs(v_l))} = CHF {_fmt(rest)} (ultima pagata: rata {k}/{of} il {_dmy(e_l.date)}). "
+                             f"Pagato finora: CHF {_fmt(abs(total))} in {n} pagamenti.",
+                       "fr": f"Restent à payer : {left} échéances sur {of} de CHF {_fmt(abs(v_l))} = CHF {_fmt(rest)} (dernière payée : {k}/{of} le {_dmy(e_l.date)}). "
+                             f"Payé jusqu'ici : CHF {_fmt(abs(total))} en {n} paiements."}.get(
+                lang, f"Still open: {left} of {of} instalments of CHF {_fmt(abs(v_l))} = CHF {_fmt(rest)} (last paid: {k}/{of} on {_dmy(e_l.date)}). "
+                      f"Paid so far: CHF {_fmt(abs(total))} in {n} payments.")
+            res["remaining"] = {"instalments": left, "of": of, "amount_each": abs(v_l), "total": rest}
+    if n >= 2 and spec.get("biggest"):
+        # «… and the biggest single purchase?»: the second part of the question, computed here, never dropped
+        e_max, v_max = max(sel, key=lambda x: x[1])
+        lab = {"de": "Grösste Einzelzahlung", "it": "Pagamento singolo più grande", "fr": "Plus gros paiement unique"}.get(
+            lang, "Biggest single payment") if not incoming else {"de": "Grösste Einzelgutschrift", "it": "Accredito singolo più grande",
+                                                                 "fr": "Plus gros crédit unique"}.get(lang, "Biggest single credit")
+        verdict += f" {lab}: CHF {_fmt(abs(v_max))} am {_dmy(e_max.date)} ({e_max.counterparty or e_max.text[:40]})." if lang == "de" else \
+            f" {lab}: CHF {_fmt(abs(v_max))}, {_dmy(e_max.date)} ({e_max.counterparty or e_max.text[:40]})."
+        res["biggest"] = {"date": e_max.date, "amount": abs(v_max), "counterparty": e_max.counterparty}
     if not incoming and spec["measure"] == "spend" and (spec.get("merchants") or spec.get("counterparty_text")) and not spec.get("compare_period") \
             and not spec.get("_both"):
         # reimbursements from the same payee (e.g. health insurance benefit statements): shown separately, with the net

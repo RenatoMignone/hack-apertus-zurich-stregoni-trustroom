@@ -40,7 +40,7 @@ RESERVE_ADD = re.compile(r"(notgroschen|sparkonto|erspart\w*|reserve|savings|eme
 from .timing import begin as begin_timings
 from . import critic as CR
 from .model import ASKS_FOR_DATA, LANG_NAME, LLM_NAME, PLANNER_FALLBACK_MODEL, enforce_language, llm
-from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, computed_template, instruction_texts, strip_instruction_leaks, strip_meta_rules, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
+from .output import customer_verdict, tidy_reply, DONE_CLAIM, NO_CREDIT, apply_answer_conventions, computed_template, instruction_texts, strip_instruction_leaks, strip_meta_rules, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX,
     code_refine_call, enforce_refine, prepare_widget_args, preview_previous, refine_category, refine_context, refined_text, requested_view, unwrap_prev, wants_refinement,
@@ -665,6 +665,8 @@ async def chat(req: ChatRequest) -> dict:
         print(f"critic pass error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
     if res.get("reply") and (clean := strip_meta_rules(res["reply"])) != res["reply"]:   # internal rules never reach the customer
         res["reply"] = clean or SAFE_EMPTY.get(G.TURN_LANG.get(), SAFE_EMPTY["en"])
+    if res.get("reply"):
+        res["reply"] = tidy_reply(res["reply"])
     if leaks.has_working(res.get("reply") or ""):   # last net: raw working never reaches the customer
         res["reply"] = no_working(res["reply"]) or SAFE_EMPTY.get(G.TURN_LANG.get(), SAFE_EMPTY["en"])
     try:   # a figure the customer asserts or questions: checked against the data in code, never adopted, never asked back
@@ -746,6 +748,17 @@ async def critic_pass(req: ChatRequest, res: dict, results: list, mark: int, sta
     if v1 is None or v1["answers_question"] or not conv:
         res["critic"] = {"first": v1 or "error"}
         return res
+    if v1.get("by") == "code" and v1.get("problem") == "wrong_latest_or_order":
+        # deterministic: the sentence that contradicts the table is replaced by the latest date of the rows, no re-plan
+        lang_ = ((res.get("guardrail") or {}).get("lang")) or "en"
+        fixed = CR.fix_latest(question, res.get("reply") or "", list(results), today, lang_)
+        if fixed:
+            mid = _last_assistant_id(conv)
+            if mid:
+                store._x("UPDATE messages SET content=? WHERE id=?", (fixed, mid))
+            res["reply"] = fixed
+            res["critic"] = {"first": v1, "used": "code-fix"}
+            return res
     if CR.unsafe_hint(f"{v1.get('problem')}: {v1.get('fix_hint')}"):
         # «Provide Patrick's income data …», «confirm that the payment can be initiated …»: never into a re-plan
         print(f"critic hint dropped (unsafe): {v1.get('fix_hint', '')[:200]}", flush=True)
@@ -1913,7 +1926,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         have = _keys(swiss_thousands(reply))   # «1.269,60» / «1 269,60» in a de/it/fr answer is the same figure
         if want and len(want & have) < max(1, len(want) // 2):
             # the verdict in the customer's language, so the answer is never half English, half German
-            vtxt = G.redact(await enforce_language(" ".join(list(dict.fromkeys(bank_verdicts))[:2]), lang))
+            vtxt = G.redact(await enforce_language(" ".join(customer_verdict(x) for x in list(dict.fromkeys(bank_verdicts))[:2]), lang))
             reply = vtxt + ("\n\n" + reply.strip() if reply.strip() else "")
     if reply.strip() and document_result.get("ask") and document_result.get("source_section") and not document_result.get("owner_check") and not doc_reply \
             and document_result["source_section"].lower() not in reply.lower():
@@ -1953,7 +1966,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     reply = strip_instruction_leaks(reply, instruction_texts(sources, msgs[0]["content"] if msgs else ""),
                                     keep=bank_verdicts + [r_.get("must_mention") or "" for r_ in bank_notes]
                                     + [str(document_result.get(k) or "") for k in ("verdict", "must_mention")]) \
-        or " ".join(list(dict.fromkeys(bank_verdicts))[:2]) or reply
+        or " ".join(customer_verdict(x) for x in list(dict.fromkeys(bank_verdicts))[:2]) or reply
     if not att and TAX_RETURN_RX.search(last_user) and (tax_brief := next((r_ for n_, r_ in (trace.TURN.get() or []) if n_ == "tax_dossier" and isinstance(r_, dict) and "error" not in r_), None)):
         # a tax dossier is worded in code from the same computed dossier as the table (items, form references, CHF
         # with two decimals); the 8B never words its figures
@@ -1970,7 +1983,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     if bad and bank_verdicts and not att:   # a document answer keeps its own figures (the document check runs separately)
         # the model added a figure that is in no tool result: show the sentence computed in code instead of a text
         # with a hole in it (the verdict is exact and traced; the model's extra wording is dropped)
-        v_text, v_bad = guard(apply_answer_conventions(G.redact(await enforce_language(" ".join(list(dict.fromkeys(bank_verdicts))[:2]), lang)),
+        v_text, v_bad = guard(apply_answer_conventions(G.redact(await enforce_language(" ".join(customer_verdict(x) for x in list(dict.fromkeys(bank_verdicts))[:2]), lang)),
                                                        last_user, lang, sources), sources)
         from ..banking.core import numbers as _nums
         kept = set(round(x, 2) for x in _nums(text))
@@ -1993,7 +2006,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         reviewed = True
     if not reviewed:
         # Use verdicts recorded at tool execution. Drafts, conversation text and raw OCR never supply fallback wording.
-        fallback = " ".join(list(dict.fromkeys(bank_verdicts))[:2])
+        fallback = " ".join(customer_verdict(x) for x in list(dict.fromkeys(bank_verdicts))[:2])
         dv = document_result.get("verdict") if isinstance(document_result, dict) else None
         if not fallback and isinstance(dv, str) and dv.strip():
             # a document check's sentence is computed in code from the parsed figures (fixed wording, no OCR text);
@@ -2107,6 +2120,10 @@ async def query_answer(req, token, cid: str, conv: int, question: str, lang: str
               "blocks": [askform.period_form(lang, question, vague)]}
         G.log(d0)
         return guardrail_answer(led, cid, conv, d0, question, t0)
+    if Q.BIGGEST_RX.search(Q.norm(question)) and not spec.get("top_n"):
+        spec = {**spec, "biggest": True}
+    if Q.REMAINING_RX.search(Q.norm(question)):
+        spec = {**spec, "remaining": True}
     res, bl = Q.execute(led, spec, lang)
     trace.record("query", res, led)
     for b in bl:

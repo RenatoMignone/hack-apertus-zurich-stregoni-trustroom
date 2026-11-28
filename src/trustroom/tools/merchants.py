@@ -63,7 +63,8 @@ def purchases_at(led: Ledger, a: dict):
     period = f"{f} to {t}" if f != "0000-01-01" else f"all your history ({first} to {last})"
     verdict = (widened + f"TOTAL «{q}» for {period}: CHF {_fmt(A._chf(tot_c))} in {len(out)} payments"
                + (f" (per year: {years})" if len(per_year) > 1 else "")
-               + (f"; {len(back)} credits back CHF {_fmt(A._chf(back_c))}" if back else "")
+               + ((f"; {len(back)} credits back CHF {_fmt(A._chf(back_c))}" if out else
+                   f": no purchase, only {len(back)} refund{'s' if len(back) > 1 else ''} (money back) of CHF {_fmt(A._chf(back_c))}") if back else "")
                + ". Give the TOTAL; the single payments are in the table.")
     per_month = defaultdict(lambda: [0, []])
     for e in out:

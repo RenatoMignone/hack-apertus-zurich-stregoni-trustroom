@@ -207,6 +207,25 @@ def latest_mismatch(question: str, answer: str, results: list, today: str | None
     return None
 
 
+def fix_latest(question: str, answer: str, results: list, today: str | None, lang: str = "en") -> str | None:
+    """The code critic found a sentence calling an earlier date «the last one»: those sentences are dropped and the
+    latest date from the tool rows is stated instead (no model call, the table and the sentence agree)."""
+    m = re.search(r"LATEST (\d\d)\.(\d\d)\.(\d{4})", date_facts(results, today))
+    if not m:
+        return None
+    latest = f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+    out = []
+    for para in (answer or "").split("\n"):
+        sents = re.split(r"(?<=\D[.!?])\s+(?=[A-ZÄÖÜ])", para)
+        keep = [s for s in sents if not (LAST_Q.search(s) and any(d < latest for d in _dates(s) if d <= (today or "9999"))
+                                         and not any(d == latest for d in _dates(s)))]
+        out.append(" ".join(keep))
+    d = f"{m.group(1)}.{m.group(2)}.{m.group(3)}"
+    lead = {"de": f"Zuletzt am {d}.", "it": f"L'ultima volta il {d}.", "fr": f"La dernière fois le {d}."}.get(lang, f"Most recently on {d}.")
+    body = "\n".join(out).strip()
+    return (lead + ("\n\n" + body if body else "")).strip()
+
+
 def _parse(text: str) -> dict | None:
     m = re.search(r"\{.*\}", text or "", re.S)
     if not m:
