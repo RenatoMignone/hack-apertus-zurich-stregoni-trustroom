@@ -5,7 +5,7 @@ A customer-controlled AI space inside ti&m e-banking, powered by Apertus.
 - **Challenge partner:** ti&m
 - **Challenge:** «TrustRoom» – the customer's own AI space in e-banking
 - **Event:** On-site Zurich
-- **Team:** Stregoni — Renato Mignone, Nicholas Bünger, Rozhina Ahmadi, Sameer Phaniraj Kumble, Ana Shelia
+- **Team:** Stregoni — Ana Shelia, Rozhina Ahmadi, Renato Mignone, Nicholas Bünger, Sameer Phaniraj Kumble
 - **Demo:** [Watch the 1:58 demo on Google Drive](https://drive.google.com/file/d/1vTV10ObqRK7d3qfMhDwAwrjJ38Hv7Z89/view?usp=sharing). Local launch and evaluation instructions are in §8.
 - **Source:** [`main` at `b85f0d6`](https://github.com/RenatoMignone/hack-apertus-zurich-stregoni-trustroom/commit/b85f0d6). Evaluation revisions are listed in §5.
 
