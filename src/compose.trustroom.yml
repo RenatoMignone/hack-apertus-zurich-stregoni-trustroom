@@ -32,8 +32,15 @@ services:
     image: stregoni-whisper
     # not published: only the trustroom container talks to it, inside the docker network
   banking-frontend:
+    build:
+      dockerfile: ../../src/banking-frontend/Dockerfile
+      additional_contexts:
+        reminder_overlay: ../src/banking-frontend
+    image: stregoni-banking-frontend
     environment:
       TRUSTROOM_URL: "http://localhost:3001"
+    depends_on:
+      - trustroom
     ports: !override
       - "127.0.0.1:8090:8090"
   # ti&m's services unchanged, only their ports bound to localhost (the defaults publish them on every network interface)

@@ -18,6 +18,8 @@ Open [e-banking](http://localhost:8090), sign in with `lukas` / `lukas2026`, and
 
 For a custom chart, try “Make a pie chart of last month’s spending by category” and follow with “Show the top five and group the rest as Other.” For a distribution, try “Show a histogram of last month’s spending amounts.” Histograms count individual bookings by CHF amount range. Click a slice or bar to inspect the bookings, or choose **Save widget** to add the preview to your dashboard.
 
+For reminders, sign in as Daniela (`daniela` / `daniela2026`). Open **Notifications** to check the missing child-support credit and the bookings behind it. Open **Messages** to create a dated reminder. A dedicated Apertus call prioritizes bank-verified candidates at sign-in, independently of chat. [Mock frontend changes](src/banking-frontend/README.md)
+
 ## What happens when a customer sends a prompt
 
 1. **Start in e-banking.** The embedded TrustRoom iframe sends the question to FastAPI. An optional voice message is transcribed by Whisper first. The backend validates the bank session through `/customer` and uses the authenticated customer to scope chat history and data.
@@ -35,7 +37,7 @@ Docker Compose runs the app alongside ti&m’s services. The TrustRoom backend h
 
 | Container | Role and technology |
 | --- | --- |
-| `banking-frontend` | ti&m’s React, TypeScript and Vite e-banking app, served by Nginx on `8090`. It hosts TrustRoom in an iframe. |
+| `banking-frontend` | ti&m’s React, TypeScript and Vite e-banking app, served by Nginx on `8090`. It hosts the TrustRoom iframe and the in-bank reminder inbox added by the [team overlay](src/banking-frontend/README.md). |
 | `trustroom` | Python, FastAPI and Uvicorn on `3001`. The iframe uses HTML, CSS, JavaScript and SVG. Local SQLite stores customer-scoped state such as conversations, previews, and extracted document text. |
 | `banking-api` | ti&m’s mock REST API on `8000`, with synthetic customer records and dashboard integration. The backend uses HTTPX to call it with the bank session token. |
 | `ocr` | ti&m’s offline Docling and Tesseract service on `8002`. It turns uploaded PDFs and images into Markdown. Originals are saved to the customer’s e-banking documents. |
