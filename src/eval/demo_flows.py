@@ -51,6 +51,9 @@ FLOWS = [
     ("demo_marco_mortgage", "marco", None, [("How much mortgage interest did we pay in 2025, and when does my next tranche mature?", "text")]),
     ("demo_marco_saron", "marco", None, [("Should we choose SARON?", "text")]),
     ("demo_lukas_subscriptions", "lukas", None, [("Which of my subscriptions got more expensive?", "text")]),
+    # bills due: scheduled payments are not bookings yet; every CHF figure (items, total, balance, «remain») links to its source
+    ("bills_due_linked", "daniela", None, [("Which payments are due in the next 7 days?", "table",
+                                            {"must": r"2'080\.00.*1'640\.00.*440\.00.*3'075\.16.*995\.16", "linked": True, "min_links": 5})]),
     ("widget_due_30", "lukas", None, [("Make me a widget of payments due in the next 30 days", "block"),
                                       ("as a bar chart", "bar")]),
     # «can I go to Japan?» without a cost: the Japan offer in Lukas's documents (uploaded, not attached to the question) gives
@@ -150,6 +153,9 @@ def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
                 if unlinked:
                     good = False
                     reply += f"  [unlinked: {unlinked}]"
+            if chk.get("min_links") and len(body.get("figure_links") or []) < chk["min_links"]:
+                good = False
+                reply += f"  [figure_links: {len(body.get('figure_links') or [])}]"
             ok &= good
             kinds = ",".join(f"{b.get('kind')}:{(b.get('spec') or {}).get('type') or ''}" for b in blocks)
             out.append(f"  {'ok ' if good else 'BAD'} [{want}] {q}\n      -> {reply[:160]!r} [{kinds}]")

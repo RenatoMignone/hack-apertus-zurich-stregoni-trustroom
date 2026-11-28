@@ -349,7 +349,8 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
         it.sort(key=lambda x: x["due_date"])
         tot = A._chf(sum(A._c(x["amount"]) for x in it))
         title = f"Payments due {f[8:10]}.{f[5:7]}. – {t[8:10]}.{t[5:7]}.{t[:4]}" + (f" (from CHF {float(a['min_amount']):g})" if a.get("min_amount") else "")
-        blocks.append({"kind": "table", "title": title, "pinnable": True, "booking_ids": [],
+        from .household_budget import sched_lede
+        blocks.append({"kind": "table", "title": title, "pinnable": True, "booking_ids": [], "lede": sched_lede(len(it), tot),
                        "spec": {"type": "table", "title": title, "currency": "CHF",
                                 "subtitle": f"{len(it)} payments, CHF {tot:,.2f} in total".replace(",", "'").replace("payments' CHF", "payments, CHF"),
                                 "columns": [{"key": "due_date", "label": "Due", "format": "date"}, {"key": "payee", "label": "To"},

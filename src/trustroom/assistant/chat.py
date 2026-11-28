@@ -428,6 +428,15 @@ async def evidence(req: EvidenceRequest) -> dict:
             "statements": [{"card": c, "statement": st, "path": f"/cards?card={c}&statement={st}"} for c, st in statements]}
 
 
+@router.post("/api/scheduled")
+async def scheduled(req: EvidenceRequest) -> dict:
+    """The source records behind a figure of a scheduled payment (standing order, eBill, QR bill, direct debit): they are
+    not bookings yet, so they come from the customer's upcoming payments and standing orders (trace.scheduled_details)."""
+    led = await authorized_ledger(req.context.get("access_token"), req.context)
+    items = trace.scheduled_details(led, [i for i in req.ids[:200] if isinstance(i, str)])
+    return {"items": items, "total": round(sum(x["amount"] for x in items), 2), "as_of": led.today.isoformat()}
+
+
 _NUM = r"(\d[\d'’]*(?:[.,]\d+)?)"
 BUFFER_RX = re.compile(r"(buffer|puffer|reserve|réserve|riserva|cuscinetto|coussin|notgroschen|notfall\w*|emergency|emergenza|urgence|polster|sicherheit)"
                        r".{0,40}?" + _NUM + r"|" + _NUM + r"\s*(?:chf|fr\.?|franken|franchi|francs)?.{0,40}?"
