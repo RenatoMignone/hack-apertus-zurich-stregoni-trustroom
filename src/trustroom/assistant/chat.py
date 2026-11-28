@@ -1290,7 +1290,11 @@ async def query_answer(req, token, cid: str, conv: int, question: str, lang: str
     spec = None
     if early and not (base or code["merchants"]):
         return None
-    if Q.is_query_question(question, code) and not (early and not code["merchants"] and base and Q.followup(question, base, led, voc)):
+    if base and code["merchants"] and base.get("merchants") and Q.WHICH_MORE.search(Q.norm(question)) \
+            and (spec := Q.followup(question, base, led, voc)):
+        # «e da Interdiscount? dove ho speso di più?»: the payee asked before plus the new one, compared
+        lang = Q.message_lang(question) or lang
+    elif Q.is_query_question(question, code) and not (early and not code["merchants"] and base and Q.followup(question, base, led, voc)):
         model = await Q.model_spec(question, led.today)
         spec = Q.merge(code, model, question, voc)
         if base and "period" not in code["detected"] and base.get("period") and Q.FOLLOW_MARK.search(Q.norm(question)):

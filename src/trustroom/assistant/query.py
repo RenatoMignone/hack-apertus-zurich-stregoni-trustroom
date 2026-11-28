@@ -257,6 +257,11 @@ def vocabulary(led: Ledger) -> dict[str, str]:
                 if all(w in GENERIC or w.isdigit() and len(w) < 3 for w in ws[:k]):
                     continue
                 voc.setdefault(key, " ".join(orig[:k]))
+            # a brand word inside the payee name («Apple iCloud+» → «iCloud», «Google YouTube» → «YouTube»): the customer
+            # names the product, not the company; mixed case marks it as a brand, not a place or a generic word
+            for k in range(1, len(ws)):
+                if len(orig[k]) >= 4 and re.match(r"^[a-zA-Z][a-z]*[A-Z]\w*$", orig[k]) and ws[k] not in GENERIC:
+                    voc.setdefault(ws[k], " ".join(orig[:k + 1]))
     return voc
 
 
@@ -323,7 +328,11 @@ AVG_RX = re.compile(r"\b(im schnitt|im durchschnitt|durchschnitt\w*|schnitt|aver
 COMPARE_RX = re.compile(r"\b(vs\.?|versus|compar\w*|vergl\w*|vergliich\w*|gegenuber|rispetto|confront\w*|par rapport|contre|against|"
                         r"(mehr|weniger|more|less|piu|meno|plus|moins)\b.{0,30}\b(als|than|di|que|o|oder|or|ou)\b|"
                         r"\b(oder|or|o|ou)\b.{0,40}\b(mehr|more|piu|plus|weniger|less|meno|moins))", re.I)
-ADD_RX = re.compile(r"\b(dazu\w*|zusammen|inklusive|inkl|plus|also|including|include|add|anche|aggiung\w*|compres[oa]|incluso|aussi|ajout\w*|y compris|en plus)\b", re.I)
+ADD_RX = re.compile(r"\b(dazu\w*|zusammen|zäme|zame|inklusive|inkl|plus|also|including|include|add|anche|aggiung\w*|compres[oa]|incluso|aussi|ajout\w*|y compris|en plus|"
+                    r"together|combined|altogether|both|beide\w*|insieme|entrambi|ensemble|les deux)\b", re.I)
+# «e da Interdiscount? dove ho speso di più?», «and Coop? where did I spend more?»: a new payee AND which of the two is more
+WHICH_MORE = re.compile(r"\b(wo|where|dove|ou|welche\w*|which|quale|quali|lequel|laquelle|bei wem|chez qui)\b.{0,30}\b(mehr|more|piu|plus|meisten|most|weniger|less|meno|moins)\b|"
+                        r"\b(di piu|am meisten|le plus|the most|mehr ausgegeben|spent more|speso di piu|depense plus)\b", re.I)
 REMOVE_RX = re.compile(r"\b(ohne|without|exclud\w*|except|ausser|senza|tranne|escludi\w*|sans|sauf|hors)\b", re.I)
 BOTH_RX = re.compile(r"\b(beide\w*|both|entrambi|tutti e due|les deux|ambedue)\b", re.I)
 JOB_START = re.compile(r"(since|seit|seitdem|da quando|depuis)\b.{0,40}\b(job|stelle|arbeit|lavoro|impiego|travail|emploi|poste|stellenantritt|angefangen|"
@@ -571,7 +580,12 @@ def followup(text: str, prev: dict, led: Ledger, voc: dict[str, str] | None = No
         if other:   # «für beide Zeiträume»: the period asked before as well
             new["compare_period"] = list(other)
             changed.append("period")
-    if ("merchants" in det or "categories" in det) and (ADD_RX.search(t) or REMOVE_RX.search(t)):
+    if cur["merchants"] and new.get("merchants") and WHICH_MORE.search(t) and not REMOVE_RX.search(t):
+        # the payee asked before stays, the new one is added, and the two are compared
+        new["merchants"] = list(new["merchants"]) + [x for x in cur["merchants"] if x not in new["merchants"]]
+        comparing = True
+        changed.append("filters")
+    elif ("merchants" in det or "categories" in det) and (ADD_RX.search(t) or REMOVE_RX.search(t)):
         drop = bool(REMOVE_RX.search(t))
         for key in ("merchants", "slots", "categories", "counterparty_text", "types", "unknown"):
             if drop:
