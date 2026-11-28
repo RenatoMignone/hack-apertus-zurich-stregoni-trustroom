@@ -59,10 +59,20 @@ FLOWS = [
     # «can I go to Japan?» without a cost: the Japan offer in Lukas's documents (uploaded, not attached to the question) gives
     # total, deposit, rest and due date; available money with the reserve named separately; every CHF figure is a link
     ("afford_japan_en", "lukas", "library:" + JAPAN, [
-        ("Can I go to Japan with the budget I have?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bYes\b.*Sparkonto Rücklagen", "linked": True}),
+        ("Can I go to Japan with the budget I have?", "kpi", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bYes\b.*Sparkonto Rücklagen.*"
+                                                                   r"Save goal widget: Japan · CHF 11'855 by 04\.03\.2027, showing the amount saved",
+                                                          "kpi_foot": r"^Sparkonto Langfristig: CHF [\d'.]+ of CHF 11'855\.00 \(\d+ %\)\. \d+ months left; CHF [\d'.]+ per month",
+                                                          "linked": True}),
         ("and if we cancel 20 days before?", "text", {"must": r"^If you cancel.*60 %.*5'433\.00", "linked": True})]),
+    # the answer from the customer's own offer ends with the goal widget offer (total with the not-included estimate, due by
+    # the rest payment date) → «yes, save it» → the preview; Save (with monthly refresh) puts it on the dashboard
+    ("afford_japan_widget_en", "lukas", "library:" + JAPAN, [
+        ("can I afford to go to japan?", "kpi", {"must": r"\bYes\b.*Save goal widget: Japan · CHF 11'855 by 04\.03\.2027",
+                                                 "kpi_foot": r"Sparkonto Langfristig: .*of CHF 11'855\.00.*months left.*per month", "linked": True}),
+        ("yes, save it", "kpi", {"must": r"goal widget", "kpi_foot": r"of CHF 11'855\.00", "pin": True})]),
     ("afford_japan_de", "lukas", "library:" + JAPAN, [
-        ("Kann ich mit meinem Budget nach Japan reisen?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bJa\b.*Sparkonto Rücklagen", "linked": True}),
+        ("Kann ich mit meinem Budget nach Japan reisen?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bJa\b.*Sparkonto Rücklagen.*"
+                                                                      r"Ziel-Widget speichern: Japan · CHF 11'855 bis 04\.03\.2027", "linked": True}),
         ("und wenn wir 20 Tage vorher annullieren?", "text", {"must": r"^Wenn Sie.*60 %.*5'433\.00", "linked": True})]),
     ("afford_japan_it", "lukas", "library:" + JAPAN, [
         ("Posso andare in Giappone con il budget che ho?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bSì\b.*Sparkonto Rücklagen", "linked": True}),
@@ -151,6 +161,11 @@ def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
                 good = False
             if chk.get("not") and re.search(chk["not"], reply, re.S):
                 good = False
+            if chk.get("kpi_foot"):   # the KPI block of a goal widget: saved so far, months left, monthly amount needed
+                foot = next(((b.get("spec") or {}).get("footnote") or "" for b in blocks if b.get("kind") == "kpi"), "")
+                if not re.search(chk["kpi_foot"], foot, re.S):
+                    good = False
+                    reply += f"  [kpi: {foot!r}]"
             if chk.get("pin"):   # the customer presses Save (monthly refresh) on the preview: the widget lands on the dashboard
                 pb = next((b for b in blocks if b.get("pinnable")), None)
                 pr = c.post(f"{tr}/api/pin", json={"context": ctx, "block_id": pb["id"], "live": True}) if pb else None

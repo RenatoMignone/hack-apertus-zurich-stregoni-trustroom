@@ -139,3 +139,50 @@ def test_cancel_follow_up_keeps_the_language_of_the_answer(monkeypatch):
     bot = "La sua offerta di viaggio «Reiseofferte_Japan_2027.pdf» costa CHF 9'055.00."
     r = AF.cancel_answer(ledger(), "CUST-T", "e se annulliamo 20 giorni prima?", "en", bot)["reply"]
     assert r.startswith("Se annulla") and "5'433.00" in r
+
+
+def test_goal_with_offer_ends_with_the_goal_widget_offer_in_every_language(monkeypatch):
+    from trustroom.tools import afford_horizon as H
+    _with_doc(monkeypatch, DOC)
+    want = {"en": "Save goal widget: Japan · CHF 11'855 by 04.03.2027", "de": "Ziel-Widget speichern: Japan · CHF 11'855 bis 04.03.2027",
+            "it": "Salva il widget obiettivo: Giappone · CHF 11'855 entro il 04.03.2027",
+            "fr": "Enregistrer le widget objectif : Japon · CHF 11'855 d'ici le 04.03.2027"}
+    qs = {"en": "can I afford to go to japan?", "de": "Kann ich mir die Reise nach Japan leisten?",
+          "it": "Posso permettermi il viaggio in Giappone?", "fr": "Puis-je me permettre le voyage au Japon ?"}
+    for lang, q in qs.items():
+        out = AF.goal_answer(ledger(), "CUST-T", q, lang)
+        last = out["reply"].split(". ")[-1]
+        assert last.startswith(want[lang]) and last.count(";") <= 1, (lang, out["reply"])   # one sentence
+        assert "9'055.00" in out["reply"] and "04.03.2027" in out["reply"]
+        spec = out["block"]["spec"]
+        assert out["block"]["pinnable"] and out["block"]["goal"] and out["goal_args"]["savings_account"] == "Sparkonto Langfristig"
+        assert out["goal_args"]["target_date"] == "2027-03-04" and spec["target"] == 11855.0
+        assert spec["value"] == 11855.0 and spec["months_left"] == 4 and spec["per_month_needed"] == 0.0
+        assert any(r.get("target") == 11855.0 for r in out["evidence"]["accounts"])   # the widget's CHF figure is linked
+        # «yes, save it» after this answer is recognised as the reply to the widget offer (same prefix as the horizon path)
+        assert H.L["offer"][lang].split(":")[0] in out["reply"]
+
+
+def test_goal_not_yet_adds_time_to_afford_and_flexible_options(monkeypatch):
+    import re
+    from trustroom.tests.test_afford_horizon import ledger as hledger
+    _with_doc(monkeypatch, DOC)
+    led = hledger(main=500.0)
+    for a in led.accounts:
+        if a["account_id"] in ("ACC-FAM", "ACC-HOUSE"):
+            a["current_balance_chf"] = 300.0
+    banned = re.compile(r"loan|credit|kredit|leasing|instal|raten|overdraft|überzug|invest|fund|fonds|etf|aktie|shares|yield|rendite|"
+                        r"3a.{0,20}(pause|stop|withdraw|bezug|aussetz)|tax advice|steuerberatung|prestito|crédit|prêt|placement|rendement", re.I)
+    for lang, start, months in (("en", "Not yet", "From income alone"), ("de", "Noch nicht", "Nur aus dem Einkommen"),
+                                ("it", "Non ancora", "Solo con le entrate"), ("fr", "Pas encore", "Avec vos seuls revenus")):
+        out = AF.goal_answer(led, "CUST-T", "can I afford to go to japan?", lang)
+        r = out["reply"]
+        assert out["affordable"] is False and start in r and months in r, (lang, r)
+        assert "20 %" in r and r.index(months) < r.index("20 %") < r.index(H_offer(lang)), (lang, r)
+        assert out["block"]["spec"]["per_month_needed"] > 0
+        assert not banned.search(r.replace("Vorsorgekonto Säule 3a", "")), (lang, r)
+
+
+def H_offer(lang):
+    from trustroom.tools import afford_horizon as H
+    return H.L["offer"][lang].split(":")[0]

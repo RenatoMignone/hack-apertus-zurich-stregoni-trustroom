@@ -139,4 +139,20 @@ def goals_html(spec: dict) -> tuple[str, int]:
     return html, max(160, 20 + 132 * max(1, len(rows)))
 
 
-VIEWS = {"calendar": calendar_html, "tracker": tracker_html, "goals": goals_html}
+def goal_ring_html(spec: dict) -> tuple[str, int]:
+    """One goal widget (tools/afford_horizon.goal_block): a progress ring in the e-banking's petrol, the status line
+    («Goal reached: you can go to Rio de Janeiro» / «40 % saved · CHF 500.00 per month for 6 months») and the account
+    line. The declarative donut drew a full red circle for a reached goal, which reads as an alarm."""
+    pct = int(spec.get("progress_pct") or 0)
+    body = (f'<div class="goal">{_ring(pct, PETROL, 104, 11)}<div class="txt">'
+            f'<div class="g">{escape(spec.get("subtitle") or "")}</div>'
+            f'<div class="num">{chf(float(spec.get("saved") or 0))}</div><div class="muted of">of {chf(float(spec.get("target") or 0))}</div>'
+            f'</div></div><p class="muted foot">{escape(spec.get("footnote") or "")}</p>')
+    css = BASE_CSS + (f".wrap{{padding:2px 4px}}.goal{{display:flex;align-items:center;gap:16px;padding:6px 0}}.txt{{min-width:0}}"
+                      f".g{{font-weight:700;font-size:15px;color:{PETROL};overflow-wrap:anywhere}}.num{{margin-top:6px;font-weight:700;font-size:15px;white-space:nowrap}}.of{{white-space:nowrap}}"
+                      f".foot{{font-size:11.5px;margin:10px 0 0}}svg{{flex:0 0 auto}}")
+    html = f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body><div class="wrap">{body}</div></body></html>'
+    return html, 260
+
+
+VIEWS = {"calendar": calendar_html, "tracker": tracker_html, "goals": goals_html, "goal_ring": goal_ring_html}
