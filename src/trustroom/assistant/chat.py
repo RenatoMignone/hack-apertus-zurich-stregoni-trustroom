@@ -585,6 +585,9 @@ def run_tool(led, name, args):
     return res, bl
 
 
+FILE_RX = re.compile(r"\b(?:an?\s+|eine?n?\s+|un[oa']?\s*|en\s+|als\s+|as\s+(?:an?\s+)?|in\s+|come\s+|comme\s+)?(excel|xlsx|csv|spreadsheet|tabellenkalkulation|foglio (?:di calcolo|excel))(?:[- ]?(?:file|datei|tabelle|sheet|table|tabella|tableau|fichier|liste))?\b", re.I)
+
+
 @router.post("/api/chat")
 async def chat(req: ChatRequest) -> dict:
     """One chat turn. Every answer is also written to the answer log (web/feedback.py, rating null) with the
@@ -594,7 +597,68 @@ async def chat(req: ChatRequest) -> dict:
     results = trace.start_turn()
     timings = begin_timings()
     mark = _max_call_id()
+    want_file = None
+    try:   # «make me an Excel of …»: the table is computed as usual, the file comes from its Download Excel/CSV buttons
+        if req.messages and req.messages[-1].get("role") == "user" and not req.refine_block_id:
+            q0 = req.messages[-1].get("content") or ""
+            if (fm := FILE_RX.search(q0)):
+                want_file = "csv" if re.match(r"csv", fm.group(1), re.I) else "xlsx"
+                rest = FILE_RX.sub(" ", q0)
+                rest = re.sub(r"^\W*(can you|could you|please|kannst du|können sie|puoi|potresti|peux-tu|pouvez-vous)?\s*(create|make|generate|give me|export|erstell\w*|mach\w*|gib mir|exportier\w*|crea\w*|fai|fammi|genera\w*|esporta\w*|cr[ée]e\w*|fais|g[ée]n[èe]re\w*|export\w*)?\s*", "", rest, flags=re.I).strip(" ?.!")
+                rest = re.sub(r"^(of|von|mit|di|del|dei|delle|de|des|du)\s+", "", rest, flags=re.I)
+                req.messages[-1] = {**req.messages[-1], "content": f"Show {rest or 'my transactions'} as a table"}
+    except Exception as exc:
+        print(f"file intent error: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
     res = await chat_turn(req)
+    if want_file and isinstance(res, dict):
+        try:
+            def _rows(b):
+                sp = (b or {}).get("spec") or {}
+                return bool((sp.get("rows") and sp.get("columns")) or sp.get("data"))
+            has_rows = any(_rows(b) for b in (res.get("blocks") or []))
+            guarded = (res.get("guardrail") or {}).get("action", "allow") != "allow"
+            if not has_rows and not guarded:
+                # no table came out (e.g. «the last 10 transactions»): the bookings themselves, computed in code
+                led = await authorized_ledger(req.context.get("access_token"), req.context)
+                ql = q0.lower()
+                mn = re.search(r"\b(?:last|letzten?|ultim[ei]|derni[eè]res?)\s+(\d{1,3})\b", ql)
+                n_ = min(int(mn.group(1)), 200) if mn else None
+                months = {"jan": 1, "gen": 1, "janv": 1, "feb": 2, "febb": 2, "fév": 2, "fev": 2, "mär": 3, "mar": 3, "apr": 4, "avr": 4, "mai": 5, "may": 5, "mag": 5,
+                          "jun": 6, "giu": 6, "juin": 6, "jul": 7, "lug": 7, "juil": 7, "aug": 8, "ago": 8, "août": 8, "sep": 9, "set": 9, "okt": 10, "oct": 10, "ott": 10,
+                          "nov": 11, "dez": 12, "dec": 12, "dic": 12, "déc": 12}
+                mo = next((v for k, v in sorted(months.items(), key=lambda kv: -len(kv[0])) if re.search(rf"\b{k}\w*", ql)), None)
+                ents = [e for e in led.entries if not e.own_transfer]
+                if mo and not n_:
+                    yr = led.today.year if mo <= led.today.month else led.today.year - 1
+                    ents = [e for e in ents if e.date[:7] == f"{yr}-{mo:02d}"]
+                ents = sorted(ents, key=lambda e: e.date, reverse=True)[: (n_ or (200 if mo else 10))]
+                if ents:
+                    rows = [{"date": e.date, "text": ((e.counterparty or "") + " · " + (e.text or "")[:60]).strip(" ·"), "amount": e.amount, "_booking_ids": e.link_ids} for e in ents]
+                    tot = round(sum(e.amount for e in ents), 2)
+                    title = "Your bookings" if mo else f"Your last {len(ents)} bookings"
+                    res.setdefault("blocks", [])
+                    res["blocks"] = [b for b in res["blocks"] if (b or {}).get("kind") != "kpi"] + [{
+                        "kind": "table", "title": title, "pinnable": False, "booking_ids": [i for e in ents for i in e.link_ids][:400],
+                        "spec": {"type": "table", "title": title, "currency": "CHF",
+                                 "columns": [{"key": "date", "label": "Date", "format": "date"}, {"key": "text", "label": "Booking"},
+                                             {"key": "amount", "label": "Amount", "format": "currency"}],
+                                 "rows": rows, "footnote": f"{len(ents)} bookings, {ents[-1].date}–{ents[0].date}. Net CHF {tot:,.2f}".replace(",", "'") + ". Transfers between your own accounts not included."}}]
+                    res["reply"] = ""
+                    has_rows = True
+            lang_ = G.TURN_LANG.get() or "en"
+            what = "Excel" if want_file == "xlsx" else "CSV"
+            if has_rows:
+                lead = {"de": f"Hier ist die Tabelle. Mit «Download {what}» darunter laden Sie sie als {what}-Datei herunter; sie wird auch in Ihren Dokumenten abgelegt.",
+                        "it": f"Ecco la tabella. Con «Download {what}» qui sotto la scarica come file {what}; viene salvata anche nei suoi documenti.",
+                        "fr": f"Voici le tableau. Avec «Download {what}» ci-dessous, vous le téléchargez en fichier {what}; il est aussi rangé dans vos documents.",
+                        "en": f"Here is the table. Use «Download {what}» below it to get it as an {what} file; it is also stored in your documents."}[lang_ if lang_ in ("de", "it", "fr") else "en"]
+                body = re.sub(r"(?is)^[^.\n]*(cannot|can't|unable|kann (keine|nicht)|non posso|ne peux)[^.\n]*(excel|csv|file|datei)[^.\n]*[.\n]\s*", "", res.get("reply") or "")
+                body = "\n".join(l for l in body.split("\n") if not l.lstrip().startswith("|"))   # the table is the block, not markdown
+                body = re.sub(r"\n{3,}", "\n\n", body)
+                body = re.sub(r"(?is)(would you like|möchten sie|vuole|voulez-vous|souhaitez-vous)[^?]*\?\s*$", "", body).strip()
+                res["reply"] = lead + ("\n\n" + body if body else "")
+        except Exception as exc:
+            print(f"file intent reply error: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
     try:
         res = await critic_pass(req, res, results, mark, started)
     except Exception as exc:   # the critic never costs an answer
