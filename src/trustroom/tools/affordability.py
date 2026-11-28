@@ -148,6 +148,11 @@ def afford_cashflow(led: Ledger, cost: float, what: str | None, question: str) -
     res = {"cost": cost, **{k: v for k, v in sp.items() if k != "fixed_cost_items"}, "fixed_costs_until_salary": sp["fixed_cost_items"][:8],
            "note": "This verdict is computed in code from the account forecast; never say «without restriction» if the forecast goes "
                    "below zero; never count income that has not arrived; never suggest a loan. Be calm and kind if it is tight."}
+    by_name = {x.get("name"): x for x in led.accounts}
+    res["account_evidence"] = [{"label": sp["main_account"], "balance": sp["main_balance"], "before_salary": sp["main_before_salary"],
+                                "booking_ids": _acc_ids(led, led.main_account())}] + \
+        [{"label": r["account"], "balance": r["balance"], "usable": r["usable"], "booking_ids": _acc_ids(led, by_name.get(r["account"]) or {})}
+         for r in sp["reserves"]]
     if sp["only_account"]:
         r = next(x for x in sp["reserves"] if x["account"] == sp["only_account"])
         after = round(r["balance"] - cost, 2)
@@ -165,9 +170,14 @@ def afford_cashflow(led: Ledger, cost: float, what: str | None, question: str) -
             f"CHF {_fmt(sp['fixed_costs'])} of bills are already scheduled and you usually spend about CHF {_fmt(sp['daily'])} a day, "
             f"so about CHF {_fmt(before)} would be left just before the salary." if sal_txt else
             f"Your {sp['main_account']} has CHF {_fmt(sp['main_balance'])} today.")
-    reserves = [] if sp["no_savings"] else [r for r in sp["reserves"] if r["usable"] > 0]
+    # a reserve set aside for taxes is not free money for a purchase (named as not counted), unless the customer names it
+    taxed = [r for r in sp["reserves"] if not r["named"] and TAX_RX.search(f"{r['account'] or ''} {r.get('purpose') or ''}")]
+    if taxed:
+        excl = " Not counted: " + ", ".join([f"{r['account']} (set aside for taxes)" for r in taxed] + list(sp["excluded"])) + "."
+    usable_res = [r for r in sp["reserves"] if r not in taxed]
+    reserves = [] if sp["no_savings"] else [r for r in usable_res if r["usable"] > 0]
     res_total = round(sum(r["usable"] for r in reserves), 2)
-    all_res = round(sum(r["usable"] for r in sp["reserves"]), 2)
+    all_res = round(sum(r["usable"] for r in usable_res), 2)
     res_txt = ", ".join(f"{r['account']} CHF {_fmt(r['usable'])}" + (f" (above your minimum of CHF {_fmt(r['floor'])})" if r["floor"] else "")
                         for r in reserves)
     tight = bool(sp.get("below_zero_around")) or before < 0
@@ -399,3 +409,363 @@ TOOL_DEFS = {
 
 def run(led: Ledger, name: str, args: dict):
     return afford_plan(led, args or {})
+
+
+# ------------------------------------------------------------------------------------------- «can I go to X?» without a cost
+# A goal named without a cost («Can I go to Japan with the budget I have?», «Posso permettermi una bici nuova?»): the cost comes
+# from the customer's own document about that goal (travel offer, quote), said with its source; without one, the customer is
+# asked for the cost first. Answered in code (figures, dates, sources), in the customer's language, in a few short sentences.
+GOAL_Q = re.compile(
+    AFFORD_Q.pattern + r"|\b(can i|could i|can we|could we|kann ich|könnte ich|können wir|posso|possiamo|potrei|potremmo|puis-je|pourrais-je|pouvons|"
+    r"est-ce que je peux|je peux)\b.{0,40}\b(go|travel|fly|buy|get|have|reisen|fliegen|fahren|kaufen|gehen|andare|viaggiare|comprare|"
+    r"partir|voyager|acheter|aller)\b|\b(reicht|langt)\b.{0,30}\b(für|um)\b|\bbast(a|ano|erà)\b.{0,30}\bper\b|\bsuffi\w*\b.{0,30}\bpour\b",
+    re.I)
+TRAVEL_W = re.compile(r"\b(trip|travel|holiday|holidays|vacation|journey|flight|reise\w*|ferien|urlaub|flug|viaggi\w*|vacanz\w*|"
+                      r"voyage\w*|vacances|vol)\b", re.I)
+STOP = set("""afford afforded affording budget money have with what that this there when much enough really still need would could should
+can could the and for from into your mine have trip travel holiday holidays vacation journey flight weekend week month year
+leisten kann könnte können ich mir mich mein meine meinem meinen meiner budget geld habe haben reicht langt reise reisen ferien urlaub
+nach eine einen einem einer genug wann noch dafür gehen fahren fliegen kaufen machen schon wirklich
+posso potrei possiamo permettermi permetterci permettere budget soldi ho abbiamo viaggio viaggiare andare comprare una uno della dello
+delle degli nella nello con che mio mia miei mie basta bastano abbastanza vacanza vacanze settimana fine
+puis pourrais pouvons permettre moyens budget argent avec avoir voyage voyager aller acheter une des pour mon mes suffit assez vacances semaine
+""".split())
+ALIAS = {"giappone": "japan", "japon": "japan", "giapp": "japan", "parigi": "paris", "londra": "london", "londres": "london",
+         "spagna": "spain", "spanien": "spain", "espagne": "spain", "italien": "italy", "italia": "italy", "italie": "italy",
+         "grecia": "greece", "griechenland": "greece", "grèce": "greece", "amerika": "america", "amérique": "america",
+         "america": "america", "stati": "usa", "vereinigte": "usa", "thailandia": "thailand", "thaïlande": "thailand",
+         "bici": "velo", "bicicletta": "velo", "fahrrad": "velo", "vélo": "velo", "bike": "velo", "e-bike": "velo"}
+DOC_TYPES = ("travel_offer", "offer")
+BILL_RX = re.compile(r"\b(rent|miete|mietzins|affitto|loyer|bill|bills|rechnung\w*|fattur\w*|facture\w*|invoice|dentist|zahnarzt|dentista|dentiste|"
+                     r"tax|taxes|steuer\w*|impost\w*|impôts?|premium|prämie\w*|premio|prime|loan|kredit|prestito|prêt|mortgage|hypothek\w*|ipotec\w*|"
+                     r"hypothèque|leasing|instal\w*|rate|raten|insurance|versicherung|assicurazion\w*|assurance|mahnung|reminder|sollecito|rappel|"
+                     r"house|haus|eigenheim|casa|maison|tragbar\w*|rules|regeln|regole|règles|salary|lohn|gehalt|stipendio|salaire|month|monat|mese|mois|unterhalt|alimente|child support|daily|täglich)\b", re.I)
+HALF_RX = re.compile(r"\bhalf\b|hälfte|\bhalb\b|metà|moitié|50 ?%", re.I)
+CANCEL_Q = re.compile(r"cancel|annul|storn|rücktritt|zurücktret|disdic|annuler", re.I)
+# a cut-off voice fragment: «and I need», «und ich brauche», «e mi serve», «et j'ai besoin»
+DANGLING = re.compile(
+    r"^\W*(?:(?:and|und|e|ed|et|but|aber|ma|mais|also|so|dann|poi|puis|or|oder|o|ou)\s+)?(?:(?:i|we|ich|wir|mi|ci|io|noi|je|j'|nous)\s*)?"
+    r"(?:(?:also|auch|anche|aussi|really|still|noch|ancora|encore)\s+)?"
+    r"(?:need|needs|want|would like|'d like|brauche|bräuchte|benötige|brauchen|möchte|möchten|will|wollen|würde|hätte gern|"
+    r"serve|servono|serv|vorrei|voglio|ho bisogno(?: di)?|abbiamo bisogno(?: di)?|besoin(?: de| d')?|ai besoin(?: de| d')?|avons besoin(?: de| d')?|"
+    r"veux|voudrais|voulons|aussi)?\s*(?:a|an|the|to|for|ein|eine|einen|noch|für|zu|un|una|uno|per|di|une|le|la|pour|de)?\W*$", re.I)
+
+T = {
+    "fragment": {"en": "Your message seems to have been cut off («{q}»). Could you complete the sentence, for example what you need and how much it costs?",
+                 "de": "Ihre Nachricht wurde offenbar abgeschnitten («{q}»). Können Sie den Satz ergänzen, zum Beispiel was Sie brauchen und was es kostet?",
+                 "it": "Il suo messaggio sembra interrotto («{q}»). Può completare la frase, per esempio che cosa le serve e quanto costa?",
+                 "fr": "Votre message semble avoir été coupé («{q}»). Pouvez-vous compléter la phrase, par exemple ce dont vous avez besoin et combien cela coûte ?"},
+    "ask": {"en": "How much would it cost, and by when would you need the money? Then I can check it exactly.",
+            "de": "Wie viel würde es kosten, und bis wann bräuchten Sie das Geld? Dann kann ich es genau prüfen.",
+            "it": "Quanto costerebbe e entro quando le servirebbero i soldi? Così posso verificarlo con precisione.",
+            "fr": "Combien cela coûterait-il, et pour quand auriez-vous besoin de l'argent ? Je pourrai alors le vérifier précisément."},
+    "main_ok": {"en": "Available today: CHF {free} on your {acc} after the bills and usual spending until your next salary (around {sal}).",
+                "de": "Heute frei: CHF {free} auf Ihrem {acc} nach den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}).",
+                "it": "Disponibile oggi: CHF {free} sul suo {acc} dopo le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}).",
+                "fr": "Disponible aujourd'hui : CHF {free} sur votre {acc} après les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal})."},
+    "main_tight": {"en": "Your {acc} holds CHF {bal} today, but after the bills and usual spending until your next salary (around {sal}) nothing would be left over.",
+                   "de": "Ihr {acc} hat heute CHF {bal}, doch nach den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}) bliebe nichts übrig.",
+                   "it": "Il suo {acc} ha oggi CHF {bal}, ma dopo le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}) non resterebbe nulla.",
+                   "fr": "Votre {acc} a aujourd'hui CHF {bal}, mais après les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}) il ne resterait rien."},
+    "main_plain": {"en": "Your {acc} holds CHF {bal} today.", "de": "Ihr {acc} hat heute CHF {bal}.",
+                   "it": "Il suo {acc} ha oggi CHF {bal}.", "fr": "Votre {acc} a aujourd'hui CHF {bal}."},
+    "plus": {"en": "; plus {items}.", "de": "; dazu {items}.", "it": "; in più {items}.", "fr": " ; en plus, {items}."},
+    "plus_item": {"en": "CHF {bal} on your {kind} «{acc}»", "de": "CHF {bal} auf Ihrem {kind} «{acc}»",
+                  "it": "CHF {bal} sul suo {kind} «{acc}»", "fr": "CHF {bal} sur votre {kind} «{acc}»"},
+    "kind_goal": {"en": "savings account for «{goal}»", "de": "Sparkonto für «{goal}»", "it": "conto di risparmio per «{goal}»", "fr": "compte d'épargne pour «{goal}»"},
+    "kind_res": {"en": "reserve savings account", "de": "Rücklagenkonto", "it": "conto di riserva", "fr": "compte de réserve"},
+    "kind_lt": {"en": "long-term savings account", "de": "langfristigen Sparkonto", "it": "conto di risparmio a lungo termine", "fr": "compte d'épargne à long terme"},
+    "not_counted": {"en": "Not counted: {items}.", "de": "Nicht gezählt: {items}.", "it": "Non conteggiati: {items}.", "fr": "Non comptés : {items}."},
+    "tax": {"en": "{acc} (set aside for taxes)", "de": "{acc} (Rücklage für Steuern)", "it": "{acc} (accantonato per le imposte)", "fr": "{acc} (réservé aux impôts)"},
+    "offer": {"en": "Your {kind} «{doc}» costs CHF {total}{persons}{extras}.",
+              "de": "Ihre {kind} «{doc}» kostet CHF {total}{persons}{extras}.",
+              "it": "La sua {kind} «{doc}» costa CHF {total}{persons}{extras}.",
+              "fr": "Votre {kind} «{doc}» coûte CHF {total}{persons}{extras}."},
+    "kind_travel": {"en": "travel offer", "de": "Reiseofferte", "it": "offerta di viaggio", "fr": "offre de voyage"},
+    "kind_offer": {"en": "offer", "de": "Offerte", "it": "offerta", "fr": "offre"},
+    "persons": {"en": " for {n} persons", "de": " für {n} Personen", "it": " per {n} persone", "fr": " pour {n} personnes"},
+    "extras": {"en": ", plus an estimated CHF {x} not included (meals, entrance fees, local transport)",
+               "de": ", dazu geschätzt CHF {x} nicht inbegriffen (Verpflegung, Eintritte, lokale Transporte)",
+               "it": ", più circa CHF {x} non inclusi (pasti, ingressi, trasporti locali)",
+               "fr": ", plus environ CHF {x} non compris (repas, entrées, transports locaux)"},
+    "half": {"en": "; your half is CHF {p} (CHF {h} with the estimated extras)", "de": "; Ihre Hälfte sind CHF {p} (CHF {h} mit den geschätzten Nebenkosten)",
+             "it": "; la sua metà è di CHF {p} (CHF {h} con i costi extra stimati)", "fr": " ; votre moitié est de CHF {p} (CHF {h} avec les frais estimés)"},
+    "schedule": {"en": "You pay a deposit of CHF {dep} within 10 days of booking and the rest of CHF {rest} by {due}.",
+                 "de": "Sie zahlen eine Anzahlung von CHF {dep} innert 10 Tagen nach der Buchung und den Rest von CHF {rest} bis {due}.",
+                 "it": "Paga un acconto di CHF {dep} entro 10 giorni dalla prenotazione e il resto di CHF {rest} entro il {due}.",
+                 "fr": "Vous payez un acompte de CHF {dep} dans les 10 jours après la réservation et le solde de CHF {rest} d'ici le {due}."},
+    "yes_goal": {"en": "Yes, you can afford it: your «{acc}», where you save for «{goal}», holds CHF {bal}, so CHF {left} would remain after CHF {need}.",
+                 "de": "Ja, das liegt drin: Auf «{acc}», wo Sie für «{goal}» sparen, liegen CHF {bal}; nach CHF {need} blieben CHF {left}.",
+                 "it": "Sì, può permetterselo: su «{acc}», dove risparmia per «{goal}», ci sono CHF {bal}; dopo CHF {need} resterebbero CHF {left}.",
+                 "fr": "Oui, c'est possible : «{acc}», où vous épargnez pour «{goal}», contient CHF {bal} ; après CHF {need}, il resterait CHF {left}."},
+    "yes_free": {"en": "Yes, you can afford it: CHF {need} is covered by your free money and reserve savings (CHF {avail}), so CHF {left} would remain.",
+                 "de": "Ja, das liegt drin: CHF {need} sind mit Ihrem freien Geld und den Rücklagen (CHF {avail}) gedeckt; es blieben CHF {left}.",
+                 "it": "Sì, può permetterselo: CHF {need} sono coperti dal denaro libero e dalle riserve (CHF {avail}); resterebbero CHF {left}.",
+                 "fr": "Oui, c'est possible : CHF {need} sont couverts par votre argent disponible et vos réserves (CHF {avail}) ; il resterait CHF {left}."},
+    "yes_lt": {"en": "Yes, but only with your long-term savings: free money and reserves (CHF {avail}) do not cover CHF {need}, so CHF {miss} would come from «{acc}».",
+               "de": "Ja, aber nur mit dem langfristigen Sparen: freies Geld und Rücklagen (CHF {avail}) decken CHF {need} nicht, CHF {miss} kämen von «{acc}».",
+               "it": "Sì, ma solo con il risparmio a lungo termine: denaro libero e riserve (CHF {avail}) non coprono CHF {need}, CHF {miss} verrebbero da «{acc}».",
+               "fr": "Oui, mais seulement avec l'épargne à long terme : l'argent disponible et les réserves (CHF {avail}) ne couvrent pas CHF {need}, CHF {miss} viendraient de «{acc}»."},
+    "no": {"en": "Not yet: CHF {need} is CHF {miss} more than what you can use today (CHF {avail}).",
+           "de": "Noch nicht: CHF {need} sind CHF {miss} mehr, als Sie heute einsetzen können (CHF {avail}).",
+           "it": "Non ancora: CHF {need} sono CHF {miss} in più di quanto può usare oggi (CHF {avail}).",
+           "fr": "Pas encore : CHF {need}, c'est CHF {miss} de plus que ce que vous pouvez utiliser aujourd'hui (CHF {avail})."},
+    "cancel": {"en": "If you cancel {days} days before departure, your offer «{doc}» charges {pct} % of the total price of CHF {total}: CHF {cost}.",
+               "de": "Wenn Sie {days} Tage vor Abreise annullieren, verlangt Ihre Offerte «{doc}» {pct} % des Totalpreises von CHF {total}: CHF {cost}.",
+               "it": "Se annulla {days} giorni prima della partenza, la sua offerta «{doc}» prevede il {pct} % del prezzo totale di CHF {total}: CHF {cost}.",
+               "fr": "Si vous annulez {days} jours avant le départ, votre offre «{doc}» prévoit {pct} % du prix total de CHF {total} : CHF {cost}."},
+    "cancel_flat": {"en": "If you cancel {days} days before departure, your offer «{doc}» charges CHF {per} per person: CHF {cost} for {n} persons.",
+                    "de": "Wenn Sie {days} Tage vor Abreise annullieren, verlangt Ihre Offerte «{doc}» CHF {per} pro Person: CHF {cost} für {n} Personen.",
+                    "it": "Se annulla {days} giorni prima della partenza, la sua offerta «{doc}» prevede CHF {per} a persona: CHF {cost} per {n} persone.",
+                    "fr": "Si vous annulez {days} jours avant le départ, votre offre «{doc}» prévoit CHF {per} par personne : CHF {cost} pour {n} personnes."},
+    "cancel_ins": {"en": "The offer's optional cancellation insurance costs CHF {ins} for both travellers together.",
+                   "de": "Die optionale Annullationsversicherung der Offerte kostet CHF {ins} für beide Reisenden zusammen.",
+                   "it": "L'assicurazione annullamento facoltativa dell'offerta costa CHF {ins} per entrambi i viaggiatori.",
+                   "fr": "L'assurance annulation facultative de l'offre coûte CHF {ins} pour les deux voyageurs ensemble."},
+}
+
+
+def _t(key: str, lang: str, **kw) -> str:
+    return T[key].get(lang, T[key]["en"]).format(**kw)
+
+
+def is_fragment(text: str) -> bool:
+    """A cut-off message: at most five words, no figure, no question mark, and it ends on a word that needs an object."""
+    t = (text or "").strip()
+    if not t or "?" in t or re.search(r"\d", t) or len(t.split()) > 5:
+        return False
+    return bool(DANGLING.match(t)) and len(re.findall(r"\w+", t)) >= 2
+
+
+def goal_words(question: str) -> set:
+    ws = {w for w in re.findall(r"[a-zäöüéèàìòùç-]{4,}", (question or "").lower())}
+    return {ALIAS.get(w, ALIAS.get(w[:5], w)) for w in ws if w not in STOP}
+
+
+def _matches(words: set, text: str) -> bool:
+    t = (text or "").lower()
+    vocab = {ALIAS.get(w, w) for w in re.findall(r"[a-zäöüéèàìòùç-]{4,}", t)} | set(re.findall(r"[a-zäöüéèàìòùç-]{4,}", t))
+    return any(any(v.startswith(w[:5]) or w.startswith(v[:5]) and len(v) >= 5 for v in vocab) for w in words)
+
+
+def find_goal_document(led: Ledger, cid: str, question: str) -> dict | None:
+    """The customer's own most recent offer/quote whose title area names the goal («Japan» ↔ «Offerte …: Japan zur Kirschblüte»).
+    Only offers made out to this customer; only figures and dates are taken from it (never its wording)."""
+    from trustroom.documents import ask, uploads
+    from trustroom.persistence import store
+    words = goal_words(question)
+    try:
+        uploads._ensure()
+        rows = store._q("SELECT * FROM document_texts WHERE customer_id=? AND doc_type IN (?,?) ORDER BY created_at DESC, rowid DESC LIMIT 40",
+                        (cid, *DOC_TYPES))
+    except Exception:
+        return None
+    seen = set()
+    for r in rows:
+        if r["filename"] in seen:
+            continue
+        seen.add(r["filename"])
+        head = r["filename"].replace("_", " ") + " " + r["text"][:600]
+        hit = _matches(words, head) if words else (TRAVEL_W.search(question or "") and r["doc_type"] == "travel_offer")
+        if hit and ask.owner(r["text"], led).get("own", True):
+            return r
+    return None
+
+
+def offer_figures(text: str) -> dict:
+    """Total, deposit, rest with due date, persons and the not-included estimate of an offer, read in code."""
+    from trustroom.documents import analysis as AN
+    t = " ".join((text or "").split())
+    total = AN._last(text, r"^Total") or None
+    if not total:
+        ts = [AN.num(x) for x in re.findall(r"total[^0-9]{0,80}?(\d{1,3}(?:'\d{3})*\.\d{2})", t, re.I)]
+        total = max(ts) if ts else None
+    persons = re.search(r"für (\d+) Personen|for (\d+) persons|per (\d+) persone|pour (\d+) personnes", t, re.I)
+    dep = re.search(r"Anzahlung (\d+) ?% \(CHF ([\d'.]+)\)", t)
+    rest = re.search(r"Restzahlung \(CHF ([\d'.]+)\) bis (?:spätestens )?(\d\d\.\d\d\.\d{4})", t)
+    extra = AN._last(text, r"^Verpflegung")
+    ins = re.search(r"Annullationskosten- und Reiseabbruchversicherung.{0,200}?(\d{1,3}(?:'\d{3})*\.\d{2})", t)
+    return {"total": total, "persons": int(next(g for g in persons.groups() if g)) if persons else None,
+            "deposit": AN.num(dep[2]) if dep else None, "deposit_pct": int(dep[1]) if dep else None,
+            "rest": AN.num(rest[1]) if rest else None, "rest_due": rest[2] if rest else None,
+            "not_included": extra, "insurance": AN.num(ins[1]) if ins else None}
+
+
+def _acc_ids(led: Ledger, acc: dict, n: int = 20) -> list:
+    aid = acc.get("account_id")
+    return [e.id for e in getattr(led, "entries", []) or [] if e.account == aid][-n:]
+
+
+TAX_RX = re.compile(r"steuer|tax|impost|impôt|impot", re.I)
+LT_RX = re.compile(r"langfrist|long[- ]?term|lungo termine|long terme|vermögensaufbau", re.I)
+
+
+def available(led: Ledger, words: set) -> dict:
+    """What is there for a goal, transparently: the main account after bills and usual spending until the salary, savings
+    earmarked for this goal, reserve savings, long-term savings (named separately); tax reserves, pillar 3a, a child's account
+    and «do not touch» accounts are not counted."""
+    sp = spendable(led)
+    main = led.main_account()
+    out = {"main": main, "main_balance": sp["main_balance"], "main_free": max(round(sp["main_before_salary"], 2), 0.0),
+           "main_tight": bool(sp.get("below_zero_around")) or sp["main_before_salary"] <= 0, "salary": sp.get("next_salary"),
+           "goal": [], "reserve": [], "long_term": [], "tax": [], "excluded": list(sp["excluded"])}
+    for x in led.accounts:
+        if x is main or _excluded_acc(x):
+            continue
+        bal = round(float(x.get("current_balance_chf") or 0), 2)
+        usable = round(max(bal - _floor(x), 0), 2)
+        goal = (x.get("savings_goal") or "")
+        row = {"acc": x, "name": x.get("name"), "balance": bal, "usable": usable, "goal_text": goal.split(":")[0].strip()}
+        text = f"{x.get('name') or ''} {x.get('purpose') or ''}"
+        if goal and words and _matches(words, goal):
+            out["goal"].append(row)
+        elif TAX_RX.search(text):
+            out["tax"].append(row)
+        elif LT_RX.search(text):
+            out["long_term"].append(row)
+        else:
+            out["reserve"].append(row)
+    return out
+
+
+def _date(iso: str | None) -> str:
+    return f"{iso[8:10]}.{iso[5:7]}.{iso[:4]}" if iso else ""
+
+
+def _available_sentences(av: dict, lang: str, skip_goal: bool = False) -> list[str]:
+    acc = av["main"].get("name")
+    if av["salary"] and not av["main_tight"]:
+        s = [_t("main_ok", lang, free=_fmt(av["main_free"]), acc=acc, sal=_date(av["salary"]))]
+    elif av["salary"]:
+        s = [_t("main_tight", lang, bal=_fmt(av["main_balance"]), acc=acc, sal=_date(av["salary"]))]
+    else:
+        s = [_t("main_plain", lang, bal=_fmt(av["main_balance"]), acc=acc)]
+    items = [_t("plus_item", lang, bal=_fmt(r["usable"]), kind=_t("kind_goal", lang, goal=r["goal_text"]), acc=r["name"])
+             for r in ([] if skip_goal else av["goal"]) if r["usable"] > 0]
+    items += [_t("plus_item", lang, bal=_fmt(r["usable"]), kind=_t("kind_res", lang), acc=r["name"]) for r in av["reserve"] if r["usable"] > 0]
+    items += [_t("plus_item", lang, bal=_fmt(r["usable"]), kind=_t("kind_lt", lang), acc=r["name"]) for r in av["long_term"] if r["usable"] > 0]
+    if items:   # one sentence: the main account and the savings named separately
+        s[0] = s[0].rstrip(".") + _t("plus", lang, items=", ".join(items))
+    nc = [_t("tax", lang, acc=r["name"]) for r in av["tax"]] + av["excluded"]
+    if nc:
+        s.append(_t("not_counted", lang, items=", ".join(nc)))
+    return s
+
+
+def _evidence(led: Ledger, av: dict, extra: list | None = None) -> dict:
+    """Booking evidence for the account figures of the answer (the account's latest movements)."""
+    rows = [{"label": av["main"].get("name"), "balance": av["main_balance"], "free": av["main_free"], "booking_ids": _acc_ids(led, av["main"])}]
+    for k in ("goal", "reserve", "long_term", "tax"):
+        rows += [{"label": r["name"], "balance": r["balance"], "usable": r["usable"], "booking_ids": _acc_ids(led, r["acc"])} for r in av[k]]
+    return {"accounts": rows + (extra or [])}
+
+
+def goal_candidate(question: str) -> bool:
+    """A goal named without a cost (checked before any data is read)."""
+    q = question or ""
+    if not GOAL_Q.search(q) or cost_in(q) is not None or CANCEL_Q.search(q) or BILL_RX.search(q):
+        return False   # bills, rent, taxes, loans: known payments, answered by their own tools
+    return bool(goal_words(q) or TRAVEL_W.search(q))   # «what can I afford?» with no goal: the general afford_plan answer stays
+
+
+def cancel_candidate(question: str, last_bot: str) -> bool:
+    return bool(CANCEL_Q.search(question or "") and re.search(r"\d", question or "") and re.search(r"«[^»]+\.(?:pdf|png|jpe?g|docx)»", last_bot or "", re.I))
+
+
+def goal_answer(led: Ledger, cid: str, question: str, lang: str) -> dict | None:
+    """«Can I go to Japan with my budget?» (no cost named): the reply, its evidence and the document used, or None."""
+    if not goal_candidate(question):
+        return None
+    words = goal_words(question)
+    doc = find_goal_document(led, cid, question)
+    f = offer_figures(doc["text"]) if doc else {}
+    av = available(led, words | (goal_words(doc["text"][:300]) if doc else set()) if doc else words)
+    if not doc or not f.get("total"):
+        reply = " ".join([_t("ask", lang), *_available_sentences(av, lang)])
+        return {"reply": reply, "evidence": _evidence(led, av), "doc": None}
+    total = f["total"]
+    share = 0.5 if HALF_RX.search(question or "") else 1.0
+    need = round((total + (f.get("not_included") or 0)) * share, 2)
+    kind = _t("kind_travel" if doc["doc_type"] == "travel_offer" else "kind_offer", lang)
+    s = [_t("offer", lang, kind=kind, doc=doc["filename"], total=_fmt(total),
+            persons=_t("persons", lang, n=f["persons"]) if f.get("persons") else "",
+            extras=(_t("extras", lang, x=_fmt(f["not_included"])) if f.get("not_included") else "")
+            + (_t("half", lang, p=_fmt(total * share), h=_fmt(need)) if share < 1 else ""))]
+    f = {**f, "half_package": round(total * share, 2), "half_with_extras": need} if share < 1 else f
+    if f.get("deposit") and f.get("rest") and f.get("rest_due"):
+        s.append(_t("schedule", lang, dep=_fmt(f["deposit"]), rest=_fmt(f["rest"]), due=f["rest_due"]))
+    goal_acc = max(av["goal"], key=lambda r: r["usable"]) if av["goal"] else None
+    free = round(av["main_free"] + sum(r["usable"] for r in av["reserve"]), 2)
+    lt = sum(r["usable"] for r in av["long_term"])
+    extra_ev = []
+    if goal_acc and goal_acc["usable"] >= need:
+        left = round(goal_acc["usable"] - need, 2)
+        s.append(_t("yes_goal", lang, acc=goal_acc["name"], goal=goal_acc["goal_text"], bal=_fmt(goal_acc["usable"]), left=_fmt(left), need=_fmt(need)))
+        extra_ev.append({"label": goal_acc["name"], "left": left, "booking_ids": _acc_ids(led, goal_acc["acc"])})
+        s += _available_sentences(av, lang, skip_goal=True)
+        affordable = True
+    else:
+        avail = round(free + (goal_acc["usable"] if goal_acc else 0), 2)
+        if avail >= need:
+            s.append(_t("yes_free", lang, need=_fmt(need), avail=_fmt(avail), left=_fmt(avail - need)))
+            affordable = True
+        elif avail + lt >= need and av["long_term"]:
+            src = max(av["long_term"], key=lambda r: r["usable"])
+            s.append(_t("yes_lt", lang, avail=_fmt(avail), need=_fmt(need), miss=_fmt(need - avail), acc=src["name"]))
+            affordable = True
+        else:
+            s.append(_t("no", lang, need=_fmt(need), miss=_fmt(need - avail - lt), avail=_fmt(avail + lt)))
+            affordable = False
+        s += _available_sentences(av, lang)
+    ev = _evidence(led, av, extra_ev)
+    return {"reply": " ".join(s), "evidence": ev, "doc": doc, "figures": f, "affordable": affordable, "need": need}
+
+
+def doc_evidence(doc: dict, figures: dict | None = None) -> dict:
+    """The lines of the document that carry the figures used, in the shape of a read_document result (figure links)."""
+    nums = {round(v, 2) for v in (figures or {}).values() if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 31}
+    lines = []
+    f = figures or {}
+    if f.get("total") and f.get("not_included"):   # the sum the answer uses, from the two figures of the offer
+        lines.append(f"Total CHF {_fmt(f['total'])} + not included (estimate) CHF {_fmt(f['not_included'])} = CHF {_fmt(f['total'] + f['not_included'])}")
+    if f.get("half_package"):
+        lines.append(f"Half of CHF {_fmt(f['total'])} = CHF {_fmt(f['half_package'])}; half of CHF {_fmt(f['total'] + (f.get('not_included') or 0))} = CHF {_fmt(f['half_with_extras'])}")
+    for ln in (doc.get("text") or "").splitlines():
+        found = {round(float(x.replace("'", "")), 2) for x in re.findall(r"\d{1,3}(?:'\d{3})*\.\d{2}|\d{1,3}(?:'\d{3})+", ln)}
+        if (found & nums) or re.search(r"Annullationskosten pro Person|Anzahlung|Restzahlung", ln):
+            lines.append(ln.strip())
+    return {"doc_id": doc["doc_id"], "document": doc["filename"], "excerpt": "\n".join(lines)[:4000]}
+
+
+def cancel_answer(led: Ledger, cid: str, question: str, lang: str, last_bot: str) -> dict | None:
+    """«and if we cancel 20 days before?» right after an answer from an offer: the offer's cancellation scale, in code."""
+    from trustroom.documents import ask
+    if not CANCEL_Q.search(question or "") or not re.search(r"\d", question or ""):
+        return None
+    doc = None
+    for name in re.findall(r"«([^»]+\.(?:pdf|png|jpe?g|docx))»", last_bot or "", re.I):
+        from trustroom.persistence import store
+        r = store._q("SELECT * FROM document_texts WHERE customer_id=? AND filename=? ORDER BY created_at DESC, rowid DESC LIMIT 1", (cid, name))
+        if r and r[0]["doc_type"] in DOC_TYPES:
+            doc = r[0]
+            break
+    if not doc:
+        return None
+    fact = ask.cancellation_fact(doc["text"], question)
+    if not fact:
+        return None
+    days = int(re.search(r"Cancelling (\d+) days", fact).group(1))
+    f = offer_figures(doc["text"])
+    m = re.search(r"→ ([\d.,]+) % of the total price CHF ([\d'.,]+) = CHF ([\d'.,]+)", fact)
+    if m:
+        cost = round(float(m[3].replace("'", "")), 2)
+        reply = _t("cancel", lang, days=days, doc=doc["filename"], pct=m[1], total=m[2], cost=_fmt(cost))
+    else:
+        p = re.search(r"CHF ([\d'.]+) per person, CHF ([\d'.]+) for (\d+) persons", fact)
+        if not p:
+            return None
+        cost = float(p[2].replace("'", ""))
+        reply = _t("cancel_flat", lang, days=days, doc=doc["filename"], per=p[1], cost=p[2], n=p[3])
+    if f.get("insurance"):
+        reply += " " + _t("cancel_ins", lang, ins=_fmt(f["insurance"]))
+    return {"reply": reply, "doc": doc, "figures": {**f, "cancel_cost": cost}, "evidence": {}}
