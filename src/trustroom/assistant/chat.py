@@ -605,7 +605,8 @@ async def chat(req: ChatRequest) -> dict:
         res["reply"] = no_working(res["reply"]) or SAFE_EMPTY.get(G.TURN_LANG.get(), SAFE_EMPTY["en"])
     try:   # a figure the customer asserts or questions: checked against the data in code, never adopted, never asked back
         q_last = next((m.get("content") or "" for m in reversed(req.messages) if m.get("role") == "user"), "")
-        if res.get("reply") and (res.get("guardrail") or {}).get("action", "allow") == "allow" and (checked := claims.check_claim(q_last, res["reply"], G.TURN_LANG.get() or "en", results)):
+        if res.get("reply") and (res.get("guardrail") or {}).get("action", "allow") == "allow" and (checked := claims.check_claim(q_last, res["reply"], G.TURN_LANG.get() or "en", results,
+                                                      prev=next((m.get("content") or "" for m in reversed(req.messages[:-1]) if m.get("role") == "assistant"), ""))):
             res["reply"] = checked
     except Exception as exc:
         print(f"claim check error: {type(exc).__name__}: {str(exc)[:200]}", flush=True)

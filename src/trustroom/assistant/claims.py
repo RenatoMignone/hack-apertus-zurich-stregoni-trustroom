@@ -95,17 +95,25 @@ def _label(reply: str, start: int) -> str:
     cut = max(before.rfind(":"), before.rfind(";"), before.rfind("\n"), before.rfind(", "), before.rfind(". "))
     lab = before[cut + 1:].strip(" ,.;:") if cut >= 0 else before.strip(" ,.;:")
     lab = re.sub(r"^(and|und|e|et|with|mit|con|avec)\s+", "", lab, flags=re.I)
+    lab = re.sub(r"[*_`]+", "", lab).strip(" ,.;:")
+    if re.search(r"\b(show|shows|records|zeigt|zeigen|Daten|data|dati|données|montrent|mostrano)\b", lab, re.I):
+        return ""
     return lab if 3 <= len(lab) <= 70 and "CHF" not in lab and not re.search(r"\b(is|ist|è|est|beträgt|are|sind|of|von|di|de)$", lab, re.I) else ""
 
 
-def check_claim(question: str, reply: str, lang: str, results=None) -> str | None:
+def check_claim(question: str, reply: str, lang: str, results=None, prev: str = "") -> str | None:
     """The reply with the claim check in front, or None when the question asserts no figure."""
     if not is_claim(question):
         return None
     lang = lang if lang in T["differ"] else "en"
     claims = claimed_figures(question)
-    figs = [(_val(m.group(1)), m) for m in _CHF.finditer(reply or "")]
+    src = reply or ""
+    figs = [(_val(m.group(1)), m) for m in _CHF.finditer(src)]
     figs = [(abs(v), m) for v, m in figs if v is not None]
+    if not figs and prev:
+        # «are you sure it is 320'000?» right after an answer: the figure meant is in the previous answer
+        src = prev
+        figs = [(abs(v), m) for v, m in ((_val(m.group(1)), m) for m in _CHF.finditer(src)) if v is not None]
     known = {round(v, 2) for v, _ in figs} | _result_numbers(results)
     y = claims[0]
     body = _ASK_CONFIRM.sub("", reply or "").strip()
@@ -117,14 +125,14 @@ def check_claim(question: str, reply: str, lang: str, results=None) -> str | Non
         return T["match"][lang].format(label=T["label"][lang] + " ", x=chf(y)) + ("\n\n" + body if body else "")
     if exact is not None:
         v, m = exact
-        lab = _label(reply, m.start())
+        lab = _label(src, m.start())
         lead = T["match"][lang].format(label=(f"«{lab}» " if lab else T["label"][lang] + " "), x=chf(v))
         return lead + ("\n\n" + body if body else "")
-    first_end = next((i for i in (re.search(r"(?<!\d)\.(\s|$)|\n", reply[m.end():]) for _, m in figs[:1]) if i), None)
-    limit = figs[0][1].end() + (first_end.start() if first_end else len(reply))
+    first_end = next((i for i in (re.search(r"(?<!\d)\.(\s|$)|\n", src[m.end():]) for _, m in figs[:1]) if i), None)
+    limit = figs[0][1].end() + (first_end.start() if first_end else len(src))
     cands = [(v, m) for v, m in figs if m.start() <= limit and v > 0] or [f for f in figs if f[0] > 0] or figs
     v, m = min(cands, key=lambda f: abs(math.log((f[0] or 0.01) / y)))
-    lab = _label(reply, m.start())
+    lab = _label(src, m.start())
     lead = T["differ"][lang].format(label=(f"«{lab}» " if lab else T["label"][lang] + " "), x=chf(v), y=chf(y))
     # the customer's figure is never written back as a fact: sentences that repeat it are dropped from the rest
     ys = {chf(c) for c in claims} | {f"{c:,.0f}".replace(",", "'") for c in claims}
