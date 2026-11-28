@@ -67,6 +67,10 @@ def claimed_figures(question: str) -> list[float]:
 
 
 def is_claim(question: str) -> bool:
+    """«I think it is 320'000, are you sure?» is a claim; «if I earned 4000 a month …» is a hypothetical (labelled assumption)."""
+    from trustroom.tools.scenario import is_scenario
+    if is_scenario(question):
+        return False
     return bool(CHALLENGE.search(question or "")) and bool(claimed_figures(question))
 
 
