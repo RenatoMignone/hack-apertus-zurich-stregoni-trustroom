@@ -72,7 +72,7 @@ GHOST = re.compile(r"thanks? (you )?for watching|see you in the next video|(plea
                    r"sous-titres (réalisés|par)|merci d'avoir regardé|"
                    r"(\bbye\b[ .!,]*){3,}|(\bciao\b[ .!,]*){3,}|(\btschüss\b[ .!,]*){3,}", re.I)
 # a clip that is only one of these is what Whisper says on noise, not what a customer asks
-GHOST_ALONE = {"thank you", "thanks", "thank you very much", "you", "bye", "okay", "ok", "danke", "danke schön", "dankeschön",
+GHOST_ALONE = {"thank you", "thanks", "thank you very much", "you", "bye", "okay", "ok", "take care", "goodbye", "good bye", "thank you for listening", "thanks for listening", "danke", "danke schön", "dankeschön",
                "vielen dank", "tschüss", "grazie", "grazie mille", "ciao", "merci", "merci beaucoup", "au revoir", "amen", "hmm", "mhm"}
 MIN_PEAK = float(os.environ.get("STT_MIN_PEAK") or 0.01)        # quieter than this = no voice in the clip
 MIN_RMS = float(os.environ.get("STT_MIN_RMS") or 0.004)
