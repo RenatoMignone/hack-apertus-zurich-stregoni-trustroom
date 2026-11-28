@@ -121,7 +121,8 @@ def widget_custom(b: dict) -> dict:
         raise HTTPException(400, "this block cannot be pinned")
     spec = _widget_spec(b)
     if b.get("view") in VIEWS:   # bills calendar, subscription tracker: an HTML tile drawn from the same spec
-        html, height = VIEWS[b["view"]](spec)
+        # the tiles format numbers themselves: they get the block's own numbers, not one_line_amounts' «CHF …» texts
+        html, height = VIEWS[b["view"]](dict(b.get("pin_spec") or b.get("spec") or {}))
         return {"format": "html", "created_by": "TrustRoom (Apertus)", "html": html, "height": height, "source": _widget_source(b)}
     return {"format": "declarative", "created_by": "TrustRoom (Apertus)", "spec": spec, "source": _widget_source(b)}
 
