@@ -242,6 +242,46 @@
   .attach button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 4px; }
   .composer .hint { font-size: 11.5px; line-height: 16px; color: var(--muted); margin: var(--s2) 2px 0; min-height: 32px; }  /* two lines reserved: no jump when the hint text changes */
 
+
+  /* clarification form («ask_form» block): small fields under the answer, one button sends a normal follow-up message */
+  .askf { margin: var(--s2) 0 0 48px; max-width: min(calc(100% - 48px), 560px); background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--teal);
+    border-radius: var(--radius); padding: var(--s3) var(--s4); }
+  .askf.nobarry { margin-left: 0; max-width: min(100%, 560px); }
+  .askf h3 { margin: 0 0 var(--s2); font-size: 14px; line-height: 20px; font-weight: 600; color: var(--navy); }
+  .askf fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  .askf .af-fields { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); }
+  .askf .af-f { display: flex; flex-direction: column; gap: 3px; flex: 1 1 150px; min-width: 0; }
+  .askf .af-f.af-choice { flex-basis: 100%; }
+  .askf label, .askf .af-lbl { font-size: 12px; line-height: 16px; color: var(--muted-2); font-weight: 600; padding: 0; }
+  .askf .af-req { color: var(--teal); }
+  .askf .af-in { position: relative; display: flex; align-items: center; }
+  .askf .af-cur { position: absolute; left: 10px; z-index: 1; font-size: 13px; color: var(--muted); pointer-events: none; }
+  .askf input[type=text], .askf input[type=date], .askf input[type=month] { width: 100%; min-width: 0; height: 36px; padding: 0 10px; font: inherit; font-size: 14px; color: var(--text);
+    background: var(--card); border: 1px solid #b9c4cb; border-radius: var(--r-ctl); outline: none; font-variant-numeric: tabular-nums; }
+  .askf input.money { padding-left: 42px; text-align: right; }
+  .askf input:hover:not(:disabled) { border-color: #9aa8b1; }
+  .askf input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .askf input[aria-invalid=true] { border-color: var(--red); }
+  .askf .af-err { font-size: 11.5px; line-height: 15px; color: var(--red); min-height: 0; }
+  .askf .af-err:empty { display: none; }
+  .askf .af-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .askf .af-chip { position: relative; }
+  .askf .af-chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .askf .af-chip span { display: inline-block; padding: 5px 12px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card); color: var(--navy); font-size: 13px; line-height: 18px; cursor: pointer; }
+  .askf .af-chip input:hover + span { border-color: var(--teal); }
+  .askf .af-chip input:checked + span { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .askf .af-chip input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .askf .af-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s3); }
+  .askf .af-send { height: 34px; padding: 0 var(--s4); border: 0; border-radius: var(--r-ctl); background: var(--teal); color: #fff; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .askf .af-send:hover:not(:disabled) { background: #275d52; }
+  .askf .af-send:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .askf .af-hint { font-size: 12px; color: var(--muted); }
+  .askf.sent { border-left-color: var(--line); background: #fbfcfc; }
+  .askf.sent .af-send { background: var(--teal-soft); color: var(--teal); cursor: default; }
+  .askf.sent input:disabled { color: var(--text); -webkit-text-fill-color: var(--text); background: #fbfcfc; border-color: var(--line); opacity: 1; cursor: default; }
+  .askf.sent .af-chip input:disabled + span { cursor: default; }
+  .askf .af-sent { font-size: 12.5px; color: var(--muted-2); }
+  @media (max-width: 560px) { .askf { margin-left: 0; max-width: 100%; } .askf .af-f { flex-basis: 100%; } }
   /* block cards */
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s4) var(--s5) var(--s3); min-width: 0; }
   .card h3 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--navy); letter-spacing: -.003em; text-wrap: balance; }
@@ -1810,7 +1850,7 @@ function renderAll() {
   const results = $("results");
   results.replaceChildren();
   // no results yet → one wide, centred conversation; results → chat + results side by side
-  const has = turns.some((t) => t.blocks?.length);
+  const has = turns.some((t) => t.blocks?.some((b) => !isAskForm(b)));
   document.body.classList.toggle("has-results", has);
   if (!has) document.body.classList.remove("chat-collapsed", "results-collapsed");
   syncRail();
@@ -1876,6 +1916,151 @@ document.addEventListener("keydown", (e) => {
   document.body.classList.remove("focus-mode"); renderAll(); expandState();
 });
 
+// ---------------------------------------------------------------- clarification forms («ask_form» blocks)
+// The assistant asks for missing details with small fields under its answer; the button fills the block's template and
+// sends it exactly like a typed message (typing or voice stay alternatives). Template: {a|b} = first non-empty, [ … ] is
+// dropped when a placeholder inside is empty. Money «9'000», date «31.01.2027», month «January 2027» (block language).
+function isAskForm(b) { return !!b && b.type === "ask_form" && Array.isArray(b.fields) && typeof b.template === "string"; }
+const AF_T = {
+  en: { hint: "or just type it", sent: "Sent", answered: "Answered below", fill: "Please fill in", money: "Enter an amount, e.g. 9'000", future: "Choose a date from today on", past: "Choose a date up to today", busy: "Wait until the current answer is ready." },
+  de: { hint: "oder einfach eintippen", sent: "Gesendet", answered: "Unten beantwortet", fill: "Bitte ausfüllen", money: "Betrag eingeben, z. B. 9'000", future: "Datum ab heute wählen", past: "Datum bis heute wählen", busy: "Bitte warten, bis die Antwort da ist." },
+  it: { hint: "oppure lo scriva", sent: "Inviato", answered: "Risposto qui sotto", fill: "Compili", money: "Inserisca un importo, p. es. 9'000", future: "Scelga una data da oggi in poi", past: "Scelga una data fino a oggi", busy: "Attenda la risposta in corso." },
+  fr: { hint: "ou tapez-le simplement", sent: "Envoyé", answered: "Répondu ci-dessous", fill: "Veuillez remplir", money: "Saisissez un montant, p. ex. 9'000", future: "Choisissez une date à partir d'aujourd'hui", past: "Choisissez une date jusqu'à aujourd'hui", busy: "Attendez la fin de la réponse en cours." },
+};
+function afText(lang, k) { return (AF_T[lang] || AF_T.en)[k]; }
+function afToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function afParseMoney(v) {
+  const t = String(v || "").replace(/[\s'’`]/g, "").replace(/^(chf|fr\.?)/i, "").replace(/\.-$/, "").replace(/,(\d{1,2})$/, ".$1").replace(/,/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const n = Number(t);
+  return n > 0 && n < 1e8 ? n : null;
+}
+function afMoney(n) { return fmtNum(n, Number.isInteger(n) ? 0 : 2); }
+function afValue(f, raw, lang) {
+  raw = String(raw ?? "").trim();
+  if (!raw) return "";
+  if (f.kind === "money") { const n = afParseMoney(raw); return n == null ? "" : afMoney(n); }
+  if (f.kind === "date") return fmtDate(raw);
+  if (f.kind === "month") {
+    const m = /^(\d{4})-(\d{2})$/.exec(raw);
+    if (!m) return raw;
+    try { return new Intl.DateTimeFormat(lang || "en", { month: "long", year: "numeric" }).format(new Date(+m[1], +m[2] - 1, 1)); }
+    catch (_) { return longLabel(raw); }
+  }
+  return raw.replace(/[\r\n]+/g, " ").slice(0, 120);
+}
+function afFill(template, vals) {
+  const one = (name) => name.split("|").map((n) => vals[n.trim()] || "").find((x) => x) || "";
+  const opt = template.replace(/\[([^\[\]]*)\]/g, (_, part) => {
+    const names = [...part.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
+    return names.every((n) => one(n)) ? part.replace(/\{([^}]+)\}/g, (_m, n) => one(n)) : "";
+  });
+  const missing = [...opt.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]).filter((n) => !one(n));
+  return { text: opt.replace(/\{([^}]+)\}/g, (_m, n) => one(n)).replace(/\s+/g, " ").trim(), missing };
+}
+
+function renderAskForm(block, t, later) {
+  const lang = AF_T[block.lang] ? block.lang : "en";
+  t._af = t._af || {};
+  const st = t._af[block.id] = t._af[block.id] || { draft: {}, sent: null };
+  const done = !!st.sent || later;
+  const fid = "af-" + block.id;
+  const form = h("form", { class: "askf" + (done ? " sent" : "") + (barryOn() ? "" : " nobarry"), "aria-labelledby": fid + "-t", novalidate: true });
+  form.append(h("h3", { id: fid + "-t", text: plain(block.title || "") }));
+  const fs = h("fieldset", { disabled: done });
+  const wrap = h("div", { class: "af-fields" });
+  const inputs = {}, errs = {};
+  const today = afToday();
+  // {a|b}: one slot, two ways to fill it (a chip or a month): filling one clears the other
+  const groups = [...block.template.matchAll(/\{([^}]+\|[^}]+)\}/g)].map((m) => m[1].split("|").map((x) => x.trim()));
+  const clearPeers = (name) => {
+    for (const g of groups) if (g.includes(name)) for (const o of g) if (o !== name && inputs[o]) {
+      st.draft[o] = "";
+      if (inputs[o].type === "radio-group") inputs[o].els.forEach((r) => { r.checked = false; });
+      else inputs[o].value = "";
+    }
+  };
+  for (const f of block.fields) {
+    const id = `${fid}-${f.name}`;
+    const err = h("div", { class: "af-err", id: id + "-e", "aria-live": "polite" });
+    errs[f.name] = err;
+    const req = f.required ? h("span", { class: "af-req", "aria-hidden": "true", text: " *" }) : null;
+    if (f.kind === "choice") {
+      const g = h("div", { class: "af-chips", role: "radiogroup", "aria-labelledby": id + "-l" });
+      const els = (f.options || []).map((o, k) => {
+        const r = h("input", { type: "radio", name: id, value: o, id: `${id}-${k}`, checked: st.draft[f.name] === o || (st.sent && st.sent[f.name] === o) });
+        r.addEventListener("change", () => { st.draft[f.name] = o; clearPeers(f.name); err.textContent = ""; });
+        g.append(h("label", { class: "af-chip", for: `${id}-${k}` }, r, h("span", { text: o })));
+        return r;
+      });
+      inputs[f.name] = { type: "radio-group", els };
+      wrap.append(h("div", { class: "af-f af-choice" }, h("span", { class: "af-lbl", id: id + "-l" }, f.label || f.name, req), g, err));
+      continue;
+    }
+    const attrs = { id, name: f.name, "aria-describedby": id + "-e", required: !!f.required, autocomplete: "off" };
+    let el;
+    if (f.kind === "money") el = h("input", { ...attrs, type: "text", inputmode: "decimal", class: "money", placeholder: f.placeholder || "", "aria-label": `${f.label || f.name} (${f.currency || "CHF"})` });
+    else if (f.kind === "date") el = h("input", { ...attrs, type: "date", min: f.past ? null : today, max: f.past ? today : null });
+    else if (f.kind === "month") el = h("input", { ...attrs, type: "month", min: f.past ? null : today.slice(0, 7), max: f.past ? today.slice(0, 7) : null, placeholder: "YYYY-MM" });
+    else el = h("input", { ...attrs, type: "text", placeholder: f.placeholder || "", maxlength: 120 });
+    el.value = (st.sent && st.sent[f.name] != null ? st.sent[f.name] : st.draft[f.name]) || "";
+    el.addEventListener("input", () => { st.draft[f.name] = el.value; if (el.value) clearPeers(f.name); err.textContent = ""; el.removeAttribute("aria-invalid"); });
+    if (f.kind === "money") el.addEventListener("blur", () => { const n = afParseMoney(el.value); if (n != null) { el.value = afMoney(n); st.draft[f.name] = el.value; } });
+    inputs[f.name] = el;
+    const box = h("div", { class: "af-in" }, f.kind === "money" ? h("span", { class: "af-cur", "aria-hidden": "true", text: f.currency || "CHF" }) : null, el);
+    wrap.append(h("div", { class: "af-f" }, h("label", { for: id }, f.label || f.name, req), box, err));
+  }
+  fs.append(wrap);
+  const btn = h("button", { class: "af-send", type: "submit", text: done ? (st.sent ? "✓ " + afText(lang, "sent") : afText(lang, "answered")) : (block.submit || "Send") });
+  const row = h("div", { class: "af-row" }, btn);
+  if (!done) row.append(h("span", { class: "af-hint", text: afText(lang, "hint") }));
+  else if (st.sent && st.text) row.append(h("span", { class: "af-sent", text: "«" + st.text + "»" }));
+  fs.append(row);
+  form.append(fs);
+  const raw = (f) => inputs[f.name]?.type === "radio-group" ? (inputs[f.name].els.find((r) => r.checked)?.value || "") : (inputs[f.name]?.value || "");
+  form.addEventListener("keydown", (e) => {   // Enter submits from every field (also from a chip)
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.tagName === "INPUT") { e.preventDefault(); form.requestSubmit(); }
+  });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (done || st.sent) return;
+    if (busy) return toast(afText(lang, "busy"));
+    let bad = null;
+    const vals = {}, given = {};
+    for (const f of block.fields) {
+      const r = String(raw(f)).trim();
+      const el = inputs[f.name], err = errs[f.name];
+      let msg = "";
+      if (f.kind === "money" && r && afParseMoney(r) == null) msg = afText(lang, "money");
+      else if (f.kind === "date" && r && (f.past ? r > today : r < today)) msg = afText(lang, f.past ? "past" : "future");
+      else if (f.kind === "month" && r && (f.past ? r > today.slice(0, 7) : r < today.slice(0, 7))) msg = afText(lang, f.past ? "past" : "future");
+      else if (f.required && !r) msg = `${afText(lang, "fill")}: ${f.label || f.name}`;
+      err.textContent = msg;
+      if (el && el.setAttribute) { if (msg) el.setAttribute("aria-invalid", "true"); else el.removeAttribute("aria-invalid"); }
+      if (msg && !bad) bad = f;
+      vals[f.name] = afValue(f, r, lang);
+      given[f.name] = r;
+    }
+    const filled = afFill(block.template, vals);
+    if (!bad && filled.missing.length) {   // a slot that is neither required nor optional: one of its fields is needed
+      const names = filled.missing[0].split("|").map((n) => n.trim());
+      bad = block.fields.find((f) => names.includes(f.name));
+      if (bad) errs[bad.name].textContent = `${afText(lang, "fill")}: ${names.map((n) => block.fields.find((f) => f.name === n)?.label || n).join(" / ")}`;
+    }
+    if (bad) {
+      const el = inputs[bad.name];
+      (el?.type === "radio-group" ? el.els[0] : el)?.focus();
+      return;
+    }
+    st.sent = given; st.text = filled.text;
+    form.classList.add("sent"); fs.disabled = true; btn.textContent = "✓ " + afText(lang, "sent");
+    row.querySelector(".af-hint")?.remove();
+    row.append(h("span", { class: "af-sent", text: "«" + filled.text + "»" }));
+    ask(filled.text);
+  });
+  return form;
+}
+
 function renderTurn(t, i) {
   const conv = $("conversation");
   const el = h("div", { class: "turn" });
@@ -1884,10 +2069,12 @@ function renderTurn(t, i) {
   if (t.error) el.append(h("div", { class: "msg error", text: t.error }));
   if (t.note) el.append(h("div", { class: "msg note", text: t.note }));
   if (t.reply != null) el.append(barryWrap(h("div", { class: "msg assistant" }, ...replyParts(t)), t));
+  const forms = (t.blocks || []).filter(isAskForm);   // clarification forms stay with the answer, in the conversation
+  for (const f of forms) el.append(renderAskForm(f, t, i < turns.length - 1));
   if (t.reply != null) { const seal = trustSeal(t); if (seal) el.append(seal); }
   if (t.reply != null && (t.messageId != null || DEMO)) el.append(feedbackRow(t));
   conv.append(el);
-  const blocks = t.blocks || [];
+  const blocks = (t.blocks || []).filter((b) => !isAskForm(b));
   if (!blocks.length) return;
   if (isWide()) {
     const group = h("div", { class: "result-group", id: "res-" + i }, h("h2", { class: "q", text: t.question || "Results" }));
