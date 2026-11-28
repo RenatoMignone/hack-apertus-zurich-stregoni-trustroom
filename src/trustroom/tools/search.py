@@ -220,6 +220,8 @@ def find_bookings(led: Ledger, a: dict) -> tuple[dict, list[dict]]:
         sel = out + refunds
         total_c = -sum(A._c(e.amount) for e in sel)
         kind = "spent (net of refunds)" if refunds else "spent"
+        if total_c < 0:   # only refunds in the period: money came back, nothing was spent
+            kind = "REFUNDED to you (a refund / money back, not a purchase: nothing was spent net)"
     else:
         sel = hits
         total_c = sum(A._c(e.amount) for e in sel)
