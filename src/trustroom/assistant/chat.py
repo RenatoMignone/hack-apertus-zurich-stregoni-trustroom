@@ -936,8 +936,17 @@ async def chat_turn(req: ChatRequest) -> dict:
     if chip in G.LANGS and chip != pref:
         pref = chip
         store.set_lang_pref(cid, conv, pref)
-    prev_bot = next((m.get("content") or "" for m in reversed((saved or {}).get("messages", [])) if m.get("role") == "assistant"), "")
-    prev_lang = G.detect_language(prev_bot, None) if prev_bot else None
+    # the previous turn's language: the customer's own earlier messages first (a reply quoting a German file or account
+    # name, «Sparkonto Rücklagen», must not turn an Italian conversation German), the last reply only as a fallback
+    prev_lang = None
+    for m in reversed((saved or {}).get("messages", [])):
+        if m.get("role") == "user" and (m.get("content") or "").strip() and (m.get("content") or "").strip() != raw.strip():
+            prev_lang = G.detect_language(m.get("content") or "", None)
+            if prev_lang:
+                break
+    if not prev_lang:
+        prev_bot = next((m.get("content") or "" for m in reversed((saved or {}).get("messages", [])) if m.get("role") == "assistant"), "")
+        prev_lang = G.detect_language(prev_bot, None) if prev_bot else None
     asked = G.language_request(raw)
     if asked and asked != pref:
         pref = asked

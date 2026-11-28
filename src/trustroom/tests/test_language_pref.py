@@ -32,6 +32,7 @@ def test_short_messages():
     assert G.resolve_language("ok perfetto", None, "en") == "it"
     assert G.resolve_language("bravo", None, "it") == "it"
     assert G.resolve_language("ok", None, "fr") == "fr"
+    assert G.resolve_language("e se annulliamo 20 giorni prima?", None, "it") == "it"   # «prima» is not German here
 
 
 def test_preference_holds_until_a_long_message_in_another_language():

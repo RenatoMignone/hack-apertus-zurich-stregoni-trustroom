@@ -54,11 +54,11 @@ _LANG_WORDS = {
 # the long-question lists above do not carry. Ambiguous words («bravo», «ok», «super», «top») are in none of them: a short
 # message made only of those takes the conversation's language (see resolve_language).
 _SHORT_WORDS = {
-    "de": "als balkendiagramm kuchendiagramm tabelle danke vielmal vielen dank merci-vielmal gut sehr genau perfekt prima wunderbar toll gerne schön tschüss hallo grüezi "
+    "de": "als balkendiagramm kuchendiagramm tabelle danke vielmal vielen dank merci-vielmal gut sehr genau perfekt wunderbar toll gerne schön tschüss hallo grüezi "
           "guten tag morgen abend alles klar jawohl stimmt richtig super-danke herzlichen dankeschön mega guet merssi".split(),
     "it": "come grafico torta tabella barre bene molto benissimo grazie mille perfetto perfetta ottimo ottima buongiorno buonasera ciao certo esatto giusto "
           "va bene gentilissimo gentile sì capito d'accordo".split(),
-    "fr": "en camembert graphique tableau histogramme barres beaucoup bien très parfait parfaite bonjour bonsoir salut exact d'accord génial excellent oui entendu "
+    "fr": "en camembert graphique tableau histogramme barres beaucoup bien très parfait parfaite bonjour bonsoir salut exact d'accord génial oui entendu "
           "compris volontiers".split(),
     "en": "thanks thank you great perfect nice awesome good very much hello hi morning evening right exactly understood "
           "got it cheers yes".split(),
