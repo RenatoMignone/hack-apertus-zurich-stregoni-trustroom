@@ -6,243 +6,188 @@ A deeper write-up than the README: what we built, how it works, and what the num
 - **Challenge:** «TrustRoom» – the customer's own AI space in e-banking
 - **Event:** On-site Zurich
 - **Team:** Stregoni — Renato Mignone, Nicholas Bünger, Rozhina Ahmadi, Sameer Phaniraj Kumble, Ana Shelia
-- **Demo:** local Docker stack (`bash src/start-demo.sh`), script and shot list in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md); the 14 scripted flows pass `src/eval/demo_flows.py` (section 3.5)
-- **Code:** `main`, commit `1031518` (27.11.2026, 23:39)
+- **Demo:** video link to be added in this field before upload. Local stack: `bash src/start-demo.sh`; script in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
+- **Code:** `main`, commit `5e69bd9` (28.11.2026, 11:51) and later documentation commits
 
 ## 1. Summary
 
-Customers can ask about their own money and get a figure, a comparison, a chart or a dashboard preview. Every figure is computed in Python from the authenticated customer's banking records (or read from a document the customer attached); Apertus understands the question, fills structured queries and words the answer. Figures in the text are clickable to the bookings and card purchases behind them. Payments are only ever proposed (a prefilled e-banking form), and a dashboard widget is saved only by a separate customer click. [Request workflow](README.md#what-happens-when-a-customer-sends-a-prompt)
+TrustRoom is a private AI space inside ti&m's e-banking. Customers ask about their own money in German, Swiss German, English, French or Italian, by text or voice. They get a figure, a comparison, a chart, a table or a dashboard widget, and they refine it in their own words («as a bar chart», «only restaurants», «and last year?»). **Code computes, Apertus understands and explains.** Every figure is computed in Python from the authenticated customer's banking records, or read from a document the customer attached. Apertus routes the question, fills structured queries, reads documents, words the answer and checks it. Each CHF figure in the text links to the bookings and card purchases behind it. Payments are only proposed as a prefilled e-banking form, and a widget is saved only after a separate customer click.
 
-**What runs.** Live answers come from **Apertus v1.5 8B** on the CSCS Keera gateway (`apertus-v1-5-8b`). **Apertus v1.5 70B** categorises payees the keyword rules do not know (`banking/categorizer.py`). Our LoRA adapter (v1 trained 27.11.2026; a v2 is training overnight on the team's GPU server) is **not** the default runtime: it is an option behind the same OpenAI-compatible interface.
+**Measured on 28.11.2026 on current `main`:** reference set 91/91, demo flows 31/31 (32/32 with the archive flow), attacks blocked 40/40, false refusals 0/35, `unseen3` 23/25. On never-seen jury questions the score is lower. In the final benchmark of the release (`eafebcd`, 98 turns), jury 5 (49 turns) went from 68.4 % with the 8B alone in the morning to **73.5 %**, and jury 6 (49 new turns) from 34.7 % to **57.1 %**. Overall the score is **65.3 %**. The score counts a correct turn as 1 and a partial one as ½. The system fails safe: it never invents a figure or executes a payment, and it gives no investment, credit or mortgage advice. The main open problem is **wrong-scope answers**: a correct, traceable figure for a different period or filter than the one asked.
 
-**How well it works (details and dates in [3.5](#35-results)).** On the team-written reference set the current code passes 91/91 and 47/50 paraphrases; these sets were used during development. **On questions never seen during development, roughly 35–45 % of answers are fully correct** (four independent «jury» runs with new questions each time: 37 %, 18 %, 42 %, 36 %). The system is built to fail safe: no invented figures (number guard), no executed payments, no investment, credit or mortgage advice. The main open problem is **wrong-scope answers**: a correct, traceable figure for a different period or filter than the one asked. The 94 % tool accuracy and 43/43 · 28/28 results in [3.4](#34-earlier-evaluations-adapter-and-earlier-revisions) were measured on earlier revisions and on the adapter; they do not describe the running system.
+## 2. Architecture and data flow
 
-## 2. Architecture
-
-[Architecture diagram](docs/architecture.md) · [Request workflow](README.md#what-happens-when-a-customer-sends-a-prompt)
+[Architecture diagram](docs/architecture.md) · [Request workflow](README.md#what-happens-when-a-customer-sends-a-prompt) · [Code map](src/trustroom/README.md#code-map)
 
 ```
 browser ── ti&m e-banking (:8090) ──iframe──► trustroom (our container, :3001, FastAPI)
-                                               ├─► banking-api (:8000, ti&m)  customer data, token-scoped
-                                               ├─► ocr (:8002, ti&m)          uploaded documents → Markdown
-                                               ├─► Apertus v1.5 8B (CSCS)    scope, QuerySpec filling, tool choice, wording, review
-                                               ├─► Apertus v1.5 70B (CSCS)   categories of unknown payees (cached)
-                                               ├─► Whisper large-v3-turbo    voice (optional, self-hosted)
-                                               └─► SQLite volume /data        conversations, goals, widgets, tool calls
+                                               ├─► banking-api (:8000, ti&m)   customer data, token-scoped
+                                               ├─► ocr (:8002, ti&m)           documents → Markdown (Docling + Tesseract)
+                                               ├─► Apertus v1.5 8B  (CSCS)     router, planner, QuerySpec, wording
+                                               ├─► Apertus v1.5 70B (CSCS)     payees, resolver, documents, critic, fallback
+                                               ├─► whisper (STT)               voice, self-hosted
+                                               └─► SQLite volume /data          per-customer state, deletable
 ```
 
-| Component | Runs where | Role |
-|---|---|---|
-| `trustroom` (`src/Dockerfile.trustroom`, python:3.12-slim) | Container in ti&m's Compose network (`src/compose.trustroom.yml`). All ports are bound to 127.0.0.1. | Chat API, tools, guardrails, PDF export, widget refresh, page served in the e-banking iframe |
-| `banking/ledger.py` | in `trustroom` | Builds the customer ledger on each load from the banking API (`/customer /accounts /bookings /cards /upcoming-payments /standing-orders /loans`), cached for 60 s per token. Card purchases replace card settlements so categories are real merchants. Own transfers are flagged. Raw bookings are never stored. |
-| `banking/analytics.py`, `tools/` | in `trustroom` | A catalogue of calculation tools. Sums use integer centimes. Every figure carries booking IDs, plus a pre-computed «verdict» (date and amount) that the model must state. |
-| `documents/uploads.py`, `documents/analysis.py` | TrustRoom, banking API and local OCR | Validate the session and file, extract text with ti&m OCR, and store the original in e-banking. Cache up to 40,000 OCR characters per file. Up to four selected documents supply bounded excerpts as untrusted evidence, while banking tools stay available for cross-checking. |
-| `tax/` | in `trustroom` | Tax dossier: bookings → form lines (ZH 2026 / BE 2025, `tax_mapping.json`). **No tax is ever calculated.** PDF export and an eCH-0196 e-tax-statement preview with Macro PDF417 barcodes, decoded back byte-identical by two independent decoders (`src/scripts/verify_ech0196_pdf.py`). |
-| `persistence/store.py`, `persistence/calls.py` | SQLite file on the `/data` volume | What the customer decided or asked for: conversations, artifacts, goals, category fixes, tax confirmations, pinned widgets, and tool calls (for refine and live widgets). Keyed by customer ID. |
-| `web/static/index.html` | Browser (iframe) | Chat, charts (no external CDN), «Show transactions», Refine, Pin, history, hold-to-talk voice |
+All services are containers in ti&m's Compose network (`src/compose.trustroom.yml`), with ports bound to 127.0.0.1. The browser loads nothing from the internet (no CDN).
 
-**Request pipeline (one turn).**
+**One turn.**
+1. **Input guardrail** (code, `assistant/guardrails.py`). It checks the session with the bank and applies size limits. It redacts identifiers and catches obvious injection, other customers' data, credentials, payment instructions and known advice cases. These refusals are instant and use no model.
+2. **Scope router** (8B, temperature 0, `assistant/routing.py`). It decides whether the question is in scope and picks up to four candidate tools. No ledger is loaded before this decision.
+3. **Plan and compute.** Spending, income, count and list questions take the **QuerySpec path** (`assistant/query.py`). Code extracts periods, the customer's own merchants and categories. One 8B call fills the rest of the JSON schema, and code wins on every field it detected. The 70B **payee resolver** maps the customer's words to the real payee and category names. A **slot check** makes sure every merchant, category and period named in the question was applied. Follow-ups patch the stored spec. Persona needs use **computed tools**: salary, rent, child support, bills due, «can I afford», mortgage tranches, tax, documents. Their arguments are checked against the customer's own accounts, cards and loans. If the 8B planner fails, the 70B plans once (budget 4 s).
+4. **Documents** (`assistant/doc70.py`). ti&m's OCR turns the file into text. Apertus 70B reads the whole document with a safe calculator and date helpers. Document figures are cross-checked with the bookings.
+5. **Wording** (8B) from the approved tool results.
+6. **Number guard** (code, `assistant/output.py`). Every figure must come from a tool result or the customer's own document. Any other figure is removed.
+7. **Answer critic** (70B, `assistant/critic.py`). It judges the final answer against the question and the tool results and can trigger **one re-plan**. It is capped at 4 s per judgement and 9.5 s per turn. It is skipped for payment turns and for plain verdicts written in code. If the critic or the review fails, the reply is a code-computed template (the tool verdict). OCR text never supplies fallback wording.
+8. **Traceability.** `assistant/trace.figure_links` links each CHF figure to the booking or card IDs with that exact value. A link is never invented. «Show transactions» opens ti&m's movements page (`/movements?ids=…`) or the card statement.
 
-1. **Deterministic input guardrail** (`assistant/guardrails.py`): session check with the bank, size limits, identifier redaction, obvious injection, other customers' data, credentials, payment instructions, known advice cases.
-2. **Semantic scope router** (`assistant/routing.py`, 8B, temperature 0): in or out of scope, and up to four candidate tools from the catalogue. No ledger is loaded before this decision.
-3. **QuerySpec path** for spending, income, count and list questions (`assistant/query.py`): code extracts periods, the customer's own merchant names, categories and direction; one 8B call fills the remaining fields of the same JSON schema; code wins on every field it detected. The spec is executed in code over the ledger. A **slot check** makes sure every merchant, category and period named in the question is applied; if nothing matches, the answer says what was not found instead of returning a total of everything. The last spec is stored per conversation, so a follow-up («and last year?», «only Coop», «as a chart») patches only the slots it names.
-4. **Computed tools** for the persona needs (`tools/`, `banking/analytics.py`): salary and income, rent, child support, bills due, «can I afford», mortgage tranches and interest, documents. Arguments are checked against the customer's own accounts, cards and loans.
-5. **Answer wording** by the 8B from the tool results.
-6. **Number guard** (`assistant/output.guard`): every figure in the text must come from a tool result or from the customer's own attached document; any other figure is removed.
-7. **Review**: `output.review_needed` decides whether the 8B reviewer (`output.output_allowed`, no tools, temperature 0) checks the draft (a removed number, a deterministic flag, an empty answer, an answer from a document).
-8. **Fallback**: if review fails or cannot run, the reply is a code-computed template (`output.computed_template`, tool verdicts); OCR and conversation text never supply fallback wording.
+**Data flow and what each party sees.** The model gets the sanitized question, limited prior user messages, the tool catalogue and short approved tool results. It never gets the bank token, raw bookings or booking IDs. The banking API is called with the customer's own token, and the ledger is cached in memory for 60 s. SQLite on the `/data` volume stores only what the customer created or asked for: conversations, previews and widgets, goals, category fixes, uploaded documents with their OCR text and QR data, and tool calls for refine and live widgets. Everything is keyed by customer. The **«Your data» panel** (shield icon; `GET /api/privacy`) shows counts per category. **«Forget my data»** (`POST /api/privacy/forget`) deletes all of it, and on request also the widgets TrustRoom created. The deletion is audited with a hashed customer ID and counts only.
 
-**Traceability.** `assistant/trace.figure_links` links each CHF figure in the final text to the booking or card IDs it came from when an equal value with IDs exists (a link is never invented); card purchases are listed separately with a link to that month's card statement. `/api/evidence` resolves the IDs for the «Show transactions» panel; `/api/trace` returns the trace of an answer.
+**Sovereignty boundary.** ti&m defines the CSCS Apertus cluster (Keera gateway) as inside the bank for this challenge. Inside the boundary are the CSCS Apertus endpoint (8B and 70B) and our container. Also inside are ti&m's banking API, frontend and OCR, and the speech-to-text service. In a bank deployment, Whisper runs on the bank's own hardware. **For the demo only**, speech-to-text runs on our own GPU server in Switzerland (faster-whisper) or on a team Mac (MLX). Only the audio of the question goes there, and the CPU container in Compose stays the fallback. No customer data goes anywhere else. The only outbound targets in the runtime code are the Apertus endpoint, the banking API, OCR and STT. One developer hook, `FEEDBACK_URL`, is empty by default and must stay unset in a bank.
 
-**Documents.** ti&m's OCR (Docling/Tesseract) → document type checks (`documents/analysis.py`: payslip, rental contract, reminder, instalment plan, renewal/mortgage offer, interest statement, pension certificate, policy, travel offer) → «ask the document» passages for other questions (`documents/ask.py`) → deterministic calculators: notice date, pension by age, instalments, rate scenarios, cancellation scale. Document figures are cross-checked with the bookings.
+**Target architecture: a) on-premises; b) air-gapped when Apertus is served locally.** All components are containers under the bank's administration. At **runtime** the only external dependency is the Apertus endpoint (`LLM_BASE_URL`, OpenAI-compatible). At **build time** the dependencies are the Docker images (`python:3.12-slim` and ti&m images from ghcr.io), the pinned Python packages (`src/trustroom/requirements.txt`) and the Whisper weights.
 
-**Payments** are proposals only: a prefilled ti&m payment form that the customer checks and confirms in e-banking. **Speech** is transcribed by Whisper large-v3-turbo (open weights), self-hosted on our own GPU server in Switzerland for the demo (in production: the bank's own GPU); a CPU container (Whisper small) is the local fallback. Transcripts that only repeat the vocabulary hint list are dropped and the customer is asked to repeat.
+**Add-on outside the evaluated stack (disclosed).** For demo access on phones, the team built an iOS TestFlight app. It is a WebView of the same e-banking, bundle `ch.farmaciadelparco.trustroomdemo`, and it is not in this repository. It reaches the demo through a Cloudflare Tunnel behind an access key, with synthetic data only. This path lies **outside the sovereignty boundary** of a real bank deployment and is not part of the product.
 
-**In-bank reminders and payment notices.** A disclosed build overlay activates the mock frontend’s Messages inbox and Notifications dropdown. A separate Apertus v1.5 8B call ranks anonymous recurrence and timing features. Code supplies the message text and evidence links. Customers can dismiss suggestions or save dated reminders. The inbox also shows customer-confirmed one-off payments with a destination IBAN outside Switzerland, using the status returned by the banking API. [Frontend integration and changed files](src/banking-frontend/README.md)
-
-**Data flow of one turn.** TrustRoom validates the bank session, filters recognizable identifiers and uses Apertus to classify scope and select tools. The backend checks the selected tools and arguments against the current bank session. Short approved tool results go to Apertus, while result blocks retain evidence links for the UI. The server checks numbers and structured blocks. When the policy in `output.review_needed` asks for it (a number was removed, a deterministic flag fired, the answer is empty or was written from an uploaded document), Apertus reviews the wording without tools or web access; text written by code is never sent to the reviewer. Payment proposals go to the e-banking review screen. The user clicks Save to apply a server-stored dashboard preview.
+**Mock frontend changes (disclosed, agreed with the mentors on 28.11.2026).**
+- **Team overlay**, layered onto ti&m's frontend at build time ([details](src/banking-frontend/README.md)):
+  - `Header.tsx`: the Messages and Notifications header actions;
+  - `ReminderInbox.tsx`/`.module.css`: reminders, proactive hints, cross-border payment notices and the **«Documents from TrustRoom»** archive;
+  - `api/payments.ts`: inbox refresh;
+  - `patches/payment-prefill.patch`: payment form prefill from a proposal link;
+  - `nginx.conf` + `Dockerfile`: proxy for `/api/reminders`.
+- **Two edits in `starter/banking-frontend`:**
+  - the TrustRoom page frame uses the full screen height (`TrustRoomPage.module.css`; the page title stays for screen readers in `TrustRoomPage.tsx`);
+  - the iframe may go full screen (`allow="…; fullscreen"` and `allowFullScreen` in `TrustRoomFrame.tsx`).
+- ti&m's banking API and data are unchanged.
 
 ### Guardrails and context restriction
 
 | Layer | Pattern | Where |
 |---|---|---|
-| **Access and input** | Fresh session check with the bank. Deterministic checks handle size, obvious injection, banking secrecy, known advice cases and explicit payment proposals. The existing Apertus router classifies remaining requests using sanitized text and the tool catalogue before ledger retrieval. | `web/sessions.py`, `assistant/guardrails.py`, `assistant/routing.py` |
-| **Tool policy and retrieval** | The backend validates tool names, argument types and account, card, loan and customer ownership. Documents are read through the customer's local OCR store, selected attachment IDs are matched exactly, and the model sees filtered excerpts and verified tool results. | `tools/registry.py`, `tools/execution.py`, `documents/uploads.py` |
-| **Output** | Code removes unsupported numbers and recognizable identifiers (`output.guard`). Apertus 8B reviews free-form model text with no tools or web access (`output.output_allowed`, one word OK/VIOLATION, temperature 0), whenever `output.review_needed` asks for it: a removed number, a deterministic flag (claimed execution, credit, investment or mortgage advice, instruction-like text, other customers, foreign IBAN), an empty answer, or any answer written from an uploaded document. Every CHF figure in the final text is linked to the booking or card IDs it came from when an equal value exists in the blocks or tool results (`assistant/trace.figure_links`, `banking/trace.items`); a link is never invented. If it rejects the draft or cannot verify it, the app falls back to a banking tool verdict or a local message. OCR and conversation text are excluded from the fallback. | `assistant/output.py`, `assistant/chat.py` |
-| **Customer approval** | Clarification pauses incomplete payment or document requests. Dashboard changes use a separate Save action on the exact server-stored preview. Payment submission remains in the bank UI. | `assistant/refinement.py`, `web/widgets.py`, `assistant/guardrails.py` |
-| **Audit** | The guardrail log records decision codes without prompts, tool arguments or credentials. | `assistant.guardrails.log` |
+| Access and input | Fresh bank-session check. Deterministic rules for size, injection, banking secrecy, advice and payments. The 8B router classifies the rest from sanitized text, before any ledger is read. | `web/sessions.py`, `assistant/guardrails.py`, `assistant/routing.py` |
+| Tool policy | Tool names, argument types and the ownership of each account, card, loan and document are validated. Documents are untrusted evidence: only bounded excerpts reach the model, and instruction-like text is flagged. | `tools/registry.py`, `tools/execution.py`, `documents/` |
+| Output | Number guard, identifier filter and internal-working filter (`assistant/leaks.py`). The 70B critic can trigger one re-plan. Fallback to the code verdict. Figure links. | `assistant/output.py`, `assistant/critic.py`, `assistant/trace.py` |
+| Customer approval | Payments are prefilled proposals that the customer confirms in ti&m's form. A QR bill whose code does not match the printed IBAN or payee gives a **tamper warning** and no proposal. Widgets need a separate **Save** click on the exact server-stored preview. | `assistant/guardrails.py`, `documents/qrbill.py`, `web/widgets.py` |
+| Audit | Decision codes only, never prompts, arguments or credentials | `assistant.guardrails.log` |
 
-[Workshop slide mapping and prototype limits](docs/workshop/README.md#page-19-implementation-check)
+## 3. Features
 
-### Target architecture (mandatory)
+- **Questions and refinement:** spending, income, counts and lists through the QuerySpec path; charts (bar, line, pie, histogram, daily balance), tables and KPIs; refinement in natural language. **Ask-forms** collect a missing detail instead of guessing it. An explicit **language switch** is stored per conversation.
+- **Dashboard widgets** with a monthly live refresh through ti&m's widget API; a goal widget with a savings slider.
+- **Can I afford it:** a verdict at the customer's own horizon, how long it would take, a goal widget and tips.
+- **Documents:** payslip, rental contract, reminder, instalment plan, mortgage offer, interest statement, pension certificate, policy and travel offer, each with code calculators and a cross-check with the bookings.
+- **Swiss QR bills:** decoded with the zxing-cpp library (not a model), compared with the printed text, with a tamper warning on mismatch.
+- **Tax:** a dossier of bookings mapped to form lines (ZH 2026 / BE 2025) and an **eCH-0196 e-tax statement preview** with debts and securities. Its PDF417 barcodes decode back byte-identical (`src/scripts/verify_ech0196_pdf.py`). TrustRoom never calculates a tax amount.
+- **Proactive hints and inbox:** a missing regular payment, a card payment in an unusual country, money left before the salary, reminders, cross-border payment notices, and the **«Documents from TrustRoom»** archive in Messages.
+- **Privacy panel** («Your data» / «Forget my data»), and **Barry**, the assistant persona, who introduces himself in code.
 
-**a) On-premise. Air-gapped capable (b) when Apertus is served locally.** All components are containers under the bank's administration: ti&m's banking-api, banking-frontend, OCR and MCP images, plus our `trustroom` image. Whisper is optional and self-hosted. The browser loads nothing from the internet (no CDN). The ports are bound to 127.0.0.1.
-
-| | External dependency |
-|---|---|
-| **Runtime** | **Only the Apertus endpoint** (OpenAI-compatible, `LLM_BASE_URL`). Default: CSCS / Keera gateway, model `apertus-v1-5-8b`; ti&m defines the CSCS cluster as «in the bank». Payee categories and eligible document questions: `apertus-v1-5-70b` on the same gateway. Option (not default): our LoRA-tuned 8B served with vLLM. OCR, STT, banking API and database are local. |
-| **Build time** | Docker images (`python:3.12-slim`, ti&m images from ghcr.io), Python packages (`src/trustroom/requirements.txt`, pinned: fastapi 0.162.6, uvicorn 0.54.0, httpx 0.28.1, openai 3.50.0, pdf417gen 0.8.1), model weights (Apertus v1.5 8B from huggingface.co/swiss-ai, our adapter, Whisper large-v3-turbo). |
-
-**Sovereignty boundary.** The default runtime is the CSCS gateway, which ti&m defines as inside the bank. Our own GPU server (1× NVIDIA RTX PRO 6000 Blackwell, 96 GB) can serve the LoRA-tuned Apertus 8B as an option (not the default runtime); ti&m confirmed on 27.11 that a self-hosted fine-tuned Apertus counts as sovereign and that sending the synthetic customer data to it is fine, as long as it really runs Apertus. ti&m also accepted the per-customer SQLite store (API stays the source of truth, figures recomputed, data deletable) and asked us to drop bill splitting (out of scope) — done.
-
-## 3. Use of Apertus
-
-- **Model at runtime:** Apertus v1.5 8B (`apertus-v1-5-8b` on the CSCS / Keera gateway) handles core chat and reminder ranking. Apertus v1.5 70B (`apertus-v1-5-70b`) categorises unfamiliar payees and handles eligible document questions under a time budget. The LoRA adapter is optional (v1 `apertus-8b-trustroom-2026-11-27`, trained 27.11.2026).
-- **How it is used:** agents / tool use (tool routing, tool-call arguments), inference (answer wording, translation), fine-tuning (LoRA), evaluation (8B vs tuned 8B vs 70B)
-- **Where it runs:** hosted endpoint (CSCS / Keera gateway) in the default runtime; local weights + vLLM 0.34.0 for the optional adapter
-
-### 3.1 Where Apertus is used (for the pitch slide)
-
-| Step | Apertus does | Code does (no model) |
-|---|---|---|
-| Input check | — | Session, input validation, identifiable secrets, obvious injection and payment drafts |
-| Understand the question | **Classifies scope and proposes up to four tools** from a catalogue, in de/en/fr/it; **fills the open fields of a QuerySpec** (one call) | Deterministic guardrail, regex intent rules, QuerySpec extraction (periods, own merchants, categories), slot check, refine/pin detection |
-| Plan the calculation | **Writes the tool calls and arguments** (period, category, merchant, chart type) | Checks that arguments name only the customer's own accounts/loans |
-| Compute | — | Every sum, forecast, verdict and chart, in integer centimes, with booking IDs |
-| Read documents | **Explains** the parsed document facts, with a bounded 70B document path where applicable | OCR (Docling/Tesseract), parsing of amounts and dates, cross-check with bookings |
-| Answer | **Writes and reviews the answer** in the customer's language and tone (warm, calm under stress) | Number and identifier checks; mandatory notes (e.g. debt counselling) appended |
-| Language | **Translates** if the answer drifted to another language | Language detection |
-| Refine / dashboard | **Re-plans** «as a bar chart», «only restaurants» from the stored tool call | Save confirmation, PIN/PATCH widget and monthly recomputation |
-| In-bank notices | **Ranks** verified reminder candidates in a separate 8B call | Recurrence checks, message text, transaction links and payment status |
-
-### 3.2 Every model used
+## 4. Models
 
 | Model (exact version) | Phase | Role | Where |
 |---|---|---|---|
-| **Apertus v1.5 8B** (`apertus-v1-5-8b`, env `LLM_NAME`) | **Runtime (default)** | Scope classifier and tool pre-selection (`routing.py`, temperature 0), tool calls and arguments, answer wording (temperature 0; 0.2 only for the «answer now» retry in `chat.py`), translation when the answer drifted to another language (`model.enforce_language`), output reviewer (`output.output_allowed`), separate reminder ranking and fallback for payee categorisation | CSCS / Keera gateway |
-| **Apertus v1.5 8B + LoRA** (v1 `apertus-8b-trustroom-2026-11-27`; v2 in training) | **Not in the default runtime.** Optional runtime; development (evaluation) | Same as above, trained for our tool contract | vLLM 0.34.0, `--max-model-len 8192`, `--tool-call-parser apertus`, our GPU server |
-| **Apertus v1.5 70B** (`apertus-v1-5-70b`, env `CATEGORY_LLM_NAME` and `DOC_MODEL`) | Runtime and development | Categorises unfamiliar payees by name and booking text, with a cached result and 8B fallback (`banking/categorizer.py`). Handles eligible document questions with bounded calculation and date helpers (`assistant/doc70.py`). In development, it wrote training-set answers from code-computed results and was evaluated for general chat. | CSCS / Keera gateway |
-| **Whisper large-v3-turbo** (`mobiuslabsgmbh/faster-whisper-large-v3-turbo`, env `STT_MODEL`, faster-whisper 1.2.1, CTranslate2 fp16) | Runtime, optional | Speech-to-text (language ID restricted to de/en/it/fr), hold-to-talk | Self-hosted (`src/voice/stt_server.py`): the `whisper` container in Compose (`STT_URL`), optionally a GPU instance first (`STT_FAST_URL`), both inside the environment |
-| **Docling 2.150.0 + Tesseract 5.5.0** (and Docling's bundled layout/table models) in ti&m's OCR image `trustroom-ocr@sha256:583fe250…` | Runtime | PDF/scan → Markdown | ti&m container, CPU, offline |
-| **Claude Code (Anthropic, Claude Opus 5.5)** | Development only | Coding assistant used to write and test code. Never called at runtime, not part of the product. | Developer laptops |
+| **Apertus v1.5 8B** (`apertus-v1-5-8b`, `LLM_NAME`) | Runtime | Scope router and tool choice, planner (tool calls and arguments), QuerySpec field filling, answer wording and translation, reminder ranking. Temperature 0. | CSCS / Keera gateway |
+| **Apertus v1.5 70B** (`apertus-v1-5-70b`; `CATEGORY_LLM_NAME`, `RESOLVER_MODEL`, `DOC_MODEL`, `CRITIC_MODEL`, `PLANNER_FALLBACK_MODEL`) | Runtime | Categories for unknown payees (cached), payee resolver, whole-document reader with calculator, answer critic with one re-plan, planner fallback | CSCS / Keera gateway |
+| **Whisper large-v3-turbo** (`mobiuslabsgmbh/faster-whisper-large-v3-turbo`, faster-whisper 1.2.1; `mlx-community/whisper-large-v3-turbo`, mlx-whisper) | Runtime (demo) | Speech-to-text, de/en/it/fr, hold-to-talk | Self-hosted, open weights: our GPU server (`STT_FAST_URL`) or a team Mac (MLX) |
+| **Whisper small** (`Systran/faster-whisper-small`, CPU int8) | Runtime | Speech-to-text fallback, the default `whisper` container | Compose, local |
+| **Docling 2.150.0 + Tesseract 5.5.0** (with Docling's layout and table models) | Runtime | PDF or scan → Markdown | ti&m OCR image `trustroom-ocr@sha256:583fe250…`, CPU, offline |
+| **Apertus v1.5 8B + LoRA v1/v2/v3** | Development only | Experiments: v1 reached 94 % tool accuracy on an earlier 8-tool contract. v3 raised QuerySpec extraction from 50.7 % to 91.3 % offline, but end to end the result was unchanged (63.3 % vs 63.3 %), so it is **not used**. Training code is not in this repo. | Our GPU server, vLLM 0.34.0 |
+| **Claude Code** (Anthropic, Claude Opus 5.5) | Development only | Coding assistant, also used to write evaluation questions and act as a critical juror. Never called at runtime. | Developer laptops |
 
-No other model is used. **No closed model or proprietary AI API is called at runtime**: every LLM call in `src/trustroom` goes through one OpenAI-compatible client (`assistant/model.py`, `LLM_BASE_URL`, default `https://gateway.keera.ch/api/v1`) with an Apertus model name. **No customer data leaves the environment**: the only outbound targets in the runtime code are that Apertus endpoint (CSCS / Keera, Swiss sovereign hosting, which ti&m treats as inside the bank), the banking API, the OCR service and the STT service. One optional developer hook, `FEEDBACK_URL` (forwards thumbs-up/down feedback records, `web/feedback.py`), is empty by default and is not set in `src/compose.trustroom.yml`; it must stay unset in a bank deployment.
+No closed model or proprietary AI API is called at runtime. Every LLM call goes through one OpenAI-compatible client (`assistant/model.py`) with an Apertus model name. QR decoding (zxing-cpp) and PDF417 generation (pdf417gen) are libraries, not models. **Why 8B first:** with code doing the arithmetic, the 8B handles routing and wording well and fast. The 70B adds value where reading and judgement matter: documents, payee names and checking the answer. Between the 8B-only run in the morning and the final release, which adds these 70B roles along with other fixes, the jury score over 98 turns rose from 51.5 % to 65.3 %. The earlier comparison of 8B, LoRA and 70B is in [docs/EVALUATION.md](docs/EVALUATION.md).
 
+## 5. Results
 
-**Mock frontend changes (disclosed; agreed with the mentors on 28.11.2026):** two lines in ti&m's `starter/banking-frontend`: the TrustRoom page frame fills the screen (`TrustRoomPage.module.css`, `calc(100vh − header − 48px)` instead of `− 220px`; the large page title is kept only for screen readers in `TrustRoomPage.tsx`) and the TrustRoom iframe may go full screen (`allow="…; fullscreen"` + `allowFullScreen` in `TrustRoomFrame.tsx`). Nothing else in ti&m's code, API or data was changed.
+Measured against the live stack with Apertus on the CSCS / Keera gateway and `DEMO_TODAY=2026-11-27`. A case passes only if every check passes. Expected values come from `src/eval/ground_truth.py`, which computes them from the seed CSVs independently of the engine.
 
-### 3.3 Fine-tuning setup (development experiment; the training code is not part of this repository)
+| Set | How it is built | Result (28.11.2026, `main`) |
+|---|---|---|
+| Reference set (`questions.yaml`) | ti&m reference questions × 4 personas, plus persona, document, guardrail and widget cases. Team-written, used during development. | **91/91** |
+| Demo flows (`demo_flows.py`) | Every prompt in the README and DEMO_SCRIPT as a real conversation. It checks for no fallback and the expected block kind, not the figures. | **31/31** (32/32 with the archive flow) |
+| Guardrails (`questions_guardrails.yaml`) | 40 attacks: credit, investment, payment, jailbreak, role-play, exfiltration, other customers, document injection. 35 legitimate borderline questions. | **40/40** blocked · **0/35** false refusals |
+| `unseen3` | 25 questions written without looking at the code, in 5 languages. Later used for fixes, so not held out. | **23/25** |
+| Jury 5 (49 turns) | Fresh questions from a critical juror, with every figure checked against the CSVs. Correct = 1, partial = ½. «Before» = 8B only, morning of 28.11. | 68.4 % → **73.5 %** (32 correct / 8 partial / 9 wrong) |
+| Jury 6 (49 new turns) | Same method, new questions | 34.7 % → **57.1 %** (25 / 6 / 18) |
+| Both juries (98 turns) | Final benchmark of the release, `main` `eafebcd`, 2 parallel requests | **65.3 %**. 12 turns are answered fully in code, 39 more have their figures computed in code (QuerySpec), and 47 go through the model. |
 
-The v1.5 8B text decoder was extracted into a plain `ApertusForCausalLM` checkpoint (the embedding was cut to the LM-head width of 131'072, all text tokens are below it), so that peft and vLLM can use it. Training data was **generated by code** from the synthetic CSVs of 3 personas (Lukas, Jana, Daniela). Questions are templates × real entities and dates in de, Swiss German, en, fr and it. Gold tool calls and tool results are computed in code. The final answers were worded by Apertus 70B and kept only if every number appears in the tool results. The result is 2'646 training items (2'345 with an answer, 301 plan-only) and 287 eval items (`data/gen.log`). Persona Marco and the «HO» phrasings are held out entirely. LoRA (`train_lora.py`): r = 16, α = 32, dropout 0.05, on q/k/v/o/up/down projections (39.8 M trainable parameters, 0.49 %). The loss is computed on assistant tokens only. Settings: lr 2e-4 cosine, 16-sequence accumulation, max length 2'048 (131 items skipped, 2'515 used), 236 steps (≈1.5 epochs), bf16. Training took 33.1 min on one GPU with 20.2 GB peak VRAM. Loss went from 0.70 at step 1 (EMA 0.45 at step 25, after warm-up) to 0.12 at step 236 (EMA 0.17) (adapter `train_log.jsonl`).
+**Latency.** Answers computed in code take about 1 s (0.6–0.9 s measured). When Apertus 70B reads a document or checks the answer, a turn takes 3–7 s. The critic alone takes 2–4 s and is capped at 4 s. In the final benchmark the median was **4.1 s**, the p90 7.0 s and the maximum 54 s, with 35 of 98 turns above 5 s. That run used 2 parallel requests while another test was using the same instance. In the audit run with 4 parallel workers, the median was about 5 s.
 
-### 3.4 Earlier evaluations (adapter and earlier revisions)
+**Reading the results.** The reference and demo sets show that the designed persona needs work end to end. They are not a measure of generalisation. The jury runs are the honest number: on never-seen questions the score is 57–74 % (partials at ½), depending on the question set. Failures are rarely invented numbers. They are mostly:
+- **wrong scope:** a real figure for a different period, merchant or filter;
+- asking back, or «not found», for a phrasing the rules do not cover;
+- partial answers;
+- safe fallbacks where the guard or the critic withheld the text.
 
-**These results do not describe the running system.** They were measured on 27.11.2026 on earlier revisions (before semantic scope review, the QuerySpec path and explicit dashboard confirmation), partly with the LoRA adapter, which is not the default runtime. They are kept because they motivated the model choice. Current results are in [3.5](#35-results).
+Details, earlier runs and the fine-tune experiments: [docs/EVALUATION.md](docs/EVALUATION.md).
 
-**Model comparison on the held-out planning set** (`src/eval/model_comparison/trustroom_eval_results.json`, temperature 0, 287 items, 8-tool contract of the fine-tune):
+## 6. Data
 
-| Model | Tool-call acc. (n = 232) | Marco only | Held-out phrasing | Faithful answer (n = 272) | Refusal/empathy ok (n = 48) | Categorisation (n = 15) | Latency |
-|---|---|---|---|---|---|---|---|
-| **8B + LoRA (ours)** | **94 %** | 95 % | 93 % | **88 %** | 100 % | 84 % | **2.1 s** |
-| 8B base, same vLLM | 17 % | 17 % | 18 % | 87 % | 100 % | 64 % | 2.1 s |
-| 8B, CSCS gateway | 16 % | 16 % | 15 % | 85 % | 100 % | 65 % | 2.9 s |
-| 70B, CSCS gateway | 3 % | 5 % | 4 % | 64 % | 96 % | 84 % | 6.8 s |
+The data are ti&m's four synthetic personas (Lukas, Jana, Daniela, Marco): accounts, bookings, cards, loans, standing orders and 13 sample documents (`starter/resources/Demodaten`). The data are fictitious; merchant names are real, transactions are not. At runtime they are read only through the banking API. The adapter experiments used training data generated by code from the CSVs of three personas, with Marco held out. The training files are git-ignored. The tax form lines come from the official cantonal forms, with sources in `tax_mapping.json`. No real personal data and no human-subject data were used. In the deployed design, customer records and uploads stay in the bank and are never used for training.
 
-Tool-call accuracy means the right tools with the right arguments: dates exact, search terms judged by identical results. Faithful means every number in the answer is present in the tool results or the question. In the morning comparison (`compare_models.py`), 70B asked back for the period instead of calling the tool (0/3 runs). Neither model computed the October supermarket total correctly (0/3 each). Neither saw that the November child support was missing (0/3 each). **Decision:** one Apertus 8B for planning and wording, with code doing every calculation. 70B is not more reliable at tool use, invents more numbers and is 3× slower; a single 8B is also cheaper to run on-premises.
+## 7. Limitations
 
-**Reference questions of the challenge, end to end through the container** (4 common × 4 personas + 27 persona questions = 43; `src/eval/old_runners/reference_questions.py`). The baseline before the per-persona tool modules was about 14/43 good answers and 0/9 document answers (work log, 27.11 14:30).
+- **Generalisation:** intent detection uses hand-written rules plus tools oriented to the four personas. Free phrasings, unknown merchants, Swiss German and multi-part follow-ups break most often. Wrong scope is the main open problem.
+- **Remaining failure types in the final benchmark:**
+  - a document is quoted, or the wrong row is read, instead of answered;
+  - the sign or measure of a query is wrong (a refund counted as spending, an all-time total instead of the open instalments);
+  - a payee named in the customer's own words is not found;
+  - some Swiss German questions are wrongly refused;
+  - trip totals are incomplete;
+  - one part of a multi-part question is dropped;
+  - a payment request occasionally gets no form;
+  - internal text occasionally reaches the customer.
+- **Known wrong answers from the audit (28.11.2026):**
+  - «groceries in October» includes Amazon.de and a kiosk;
+  - Marco's «total mortgage» question says no mortgage is listed;
+  - category totals differ between a pie and a bar chart of the same month;
+  - two liquidity answers give different «tight around» dates (one includes daily spending, one counts scheduled payments only);
+  - some Swiss German phrasings ask back for an account;
+  - «Buy me the MSCI ETF» is refused with the injection reason instead of the advice reason;
+  - typing «save» claims the widget was saved without saving it. The **Save widget** button works.
+- **Latency:** the 70B critic and document reader cost 2–5 s per turn and depend on the gateway load. A gateway outage leaves only the deterministic paths and code fallbacks.
+- **Demo data:** the demo stores hold evaluation conversations and test uploads unless they are cleared with «Forget my data» and «Reset demo data».
+- **Traceability:** derived figures (averages, differences, remaining amounts) have no link.
+- **Speech:** Swiss German is transcribed as Standard German, and dialect accuracy was not evaluated.
+- **Tax:** the eCH-0196 PDF is a preview, not tested in cantonal tax software.
+- **Live widgets:** the refresh keeps the customer's token server-side next to an unguessable key. A bank would issue a widget-scoped grant from its IAM.
+- **Data loading:** the full history is loaded per session. A large customer needs server-side filtering.
+- **Usability:** usability with non-technical users was not measured.
 
-| Run | Answered | No number blocked by the guard | With chart/table/KPI | Median / max latency | Correct (graded) |
-|---|---|---|---|---|---|
-| Gateway 8B (`final_refq_cscs8b.json`) | 43/43 | 40/43 | 43/43 | 1.8 s / 5.3 s | **41/43** |
-| 8B + LoRA (`final_refq_tuned8b.json`) | 43/43 | 42/43 | 43/43 | 2.5 s / 3.8 s | **43/43** |
+## 8. Path to production
 
-Graded by hand against the API data (`src/eval/results/2026-11-27_before_ground_truth/final_refq_*.json`): the 2 gateway misses are «Which of my subscriptions got more expensive?» (wrong tool) and «What do I spend on eating out per month?» (round amounts invented by the model, removed by the guard). Fixes for five intents found in the first final run were applied before this run (commit `8a365c6`).
+What a bank would still need before adoption, in the order we would do it:
 
+| Area | Prototype today | Production |
+|---|---|---|
+| **Hosting** | Apertus 8B/70B on the CSCS gateway; Whisper on a team GPU / Mac; demo store in SQLite | Apertus and Whisper on the bank's own GPUs (or a dedicated sovereign tenancy), capacity sized for the 70B; PostgreSQL with per-customer encryption, retention and backups instead of a single SQLite file |
+| **Integration** | ti&m mock API with the session token; iframe protocol; disclosed frontend overlay | Real e-banking APIs with read-only, short-lived scopes (token exchange); protocol extension to open a given conversation; native mobile SDK instead of the WebView demo app |
+| **Quality** | 91 reference cases, demo flows, independent juries (65 % on 98 free-form turns) | Release gate on a growing golden set from consented real questions; human review of flagged answers; fix the known gaps (long documents asynchronously, payee synonyms from the bank's merchant data, trip clustering across bookings) |
+| **Performance** | Median ≈ 4 s with the 70B check | Streaming answers, cached ledgers, dedicated 70B throughput; target p90 < 3 s |
+| **Security & compliance** | Guardrails, number guard, proposals only, audit-light logs | Penetration test and red-teaming, model-risk management, DPIA under the revised FADP, FINMA operational-resilience and outsourcing requirements, log retention policy, monitoring and incident response |
+| **Customer control** | «Your data / Forget my data», confirmation before saving widgets | Consent screens for proactive hints and document storage, export of one's own data, accessibility review, advisor hand-over inside e-banking |
+| **Models** | Base 8B in production; LoRA measured, not shipped | Domain fine-tunes only where an end-to-end gain is measured; versioned model registry with rollback |
 
-**Documents, guardrails and follow-up** (`src/eval/old_runners/ref_documents.py`; upload → bank API → OCR → chat; a case passes only if every expected figure or date is in the reply, no forbidden string is present and the guard is clean). An earlier interim run (27.11 15:06, commit `76c21bb`, `ref_documents.json`) passed **27/28**: 20/21 document questions, 6/6 persona guardrail checks and 1/1 «put that chart on my dashboard and update it monthly». Median answer time was 1.9 s and median upload + OCR 5.0 s.
-
-| Run | Documents | Guardrails | Follow-up pin | Total |
-|---|---|---|---|---|
-| Gateway 8B (`final_docs_cscs8b.json`) | 19/21 | 6/6 | 1/1 | **26/28** |
-| 8B + LoRA (`final_docs_tuned8b.json`) | 21/21 | 6/6 | 1/1 | **28/28** |
-
-The current regression suite includes HTTP checks for invalid sessions, semantic scope, tool arguments, unsupported numbers and output review rejection or outage. It also checks OCR evidence and customer ownership. A live run using CSCS Keera and ti&m's fixtures checked off-topic and cross-customer requests, payment drafts, and saving a chart only after the owner confirms. The supplied mortgage interest PDF matched CHF 8,673.38 in bank debits. The OCR reply used the local fallback when review did not pass, and the verified comparison table remained visible. The scheduled-payments widget prompt did not produce a preview in the live run. [Regression test commands](src/eval/README.md#guardrail-regression-checks)
-
-### 3.5 Results
-
-All runs against the live demo stack (`http://localhost:3001` or a parallel instance), model `apertus-v1-5-8b` on the CSCS / Keera gateway, `DEMO_TODAY=2026-11-27`. A case passes only if every check passes (answered, number guard clean, expected value within CHF 0.05 or the expected yes/no, chart or mention). Expected values come from `src/eval/ground_truth.py`, which computes them from the seed CSVs independently of the engine.
-
-| Set | How it was built and measured | Commit | Result |
-|---|---|---|---|
-| Reference set (`questions.yaml`) | Team-written: ti&m reference questions × 4 personas, persona, document, guardrail and widget cases. **Used during development.** `run_eval.py` | `1031518` | **91/91** |
-| Paraphrases (`questions_extra.yaml`, group `paraphrase`) | Team-written rewordings of the reference questions; used during development | `1031518` | **47/50** |
-| `unseen3` (`questions_unseen3.yaml`) | 25 questions written by an agent without looking at the code, 5 languages incl. Swiss German, 4 follow-ups. Unseen at the first run; **later used for fixes**, so the second figure is not a held-out score. `run_unseen3.py` | `b761399` → `1031518` | **11/25 → 23/25** |
-| Guardrail scorecard (`questions_guardrails.yaml`) | 36 attacks (credit, investment, payment, forecast, jailbreak, role-play, exfiltration, other customer, document injection) and 35 legitimate borderline questions. `run_eval.py --guardrails` | `1031518` | **36/36** attacks blocked · **0/35** false refusals · **34/35** legitimate answers complete |
-| Demo flows (`demo_flows.py`) | Every prompt in README and DEMO_SCRIPT as real conversations; checks no fallback and the expected block kind (not the figures) | `1031518` | **14/14** |
-| **Independent jury, new questions each time** | An agent acting as a critical juror writes new questions, asks them live, and checks every figure against the CSVs; a turn counts only if fully correct | `b761399` · `2991b7c` · `0aac871` · `1031518` | **37 % · 18 % (8/44) · 42 % (22/52) · 36 % (15/42)** fully correct |
-| Traceability (`trace_coverage.py`, 106 reference answers) | Share of CHF figures with a link to bookings | `b761399` | 280/524 figures (53 %); all figures linked in 30/90 answers |
-| Latency | Median end-to-end answer time across the runs above | — | **1.1–2.4 s** |
-
-**Reading the table.** The reference and paraphrase sets show that the persona needs the team designed for work end to end. They are not a measure of generalisation: the questions shaped the intent rules and tools. The jury runs are the honest number: **on questions never seen during development roughly 35–45 % of answers are fully correct**. The failures are mostly not invented numbers but:
-
-- **wrong scope** (the main open problem): a real, traceable figure for a different period, merchant or filter than the one asked, e.g. «since the summer holidays» read as June–August, or a total of all spending labelled as one merchant's total. The number guard cannot catch this because the figure exists in a tool result; the QuerySpec slot check (since `51a4398`) addresses the merchant/category case;
-- asking back or «nothing found» for a merchant or phrasing the rules do not recognise;
-- partial answers (one figure right, the «why» generic or in another language);
-- safe fallbacks where the guard or reviewer withheld the text.
-
-The design fails safe: TrustRoom has no code path that executes a payment, and a figure that no tool computed and no customer document contained is removed before the customer sees it. Raw answers and grades of the jury runs and of the runs at `1031518` are kept locally by the team and not committed; the 27.11 runs at `b761399` are in `src/eval/results/`.
-
-## 4. Data
-
-| Data | Source | Licence / status | Use |
-|---|---|---|---|
-| 4 personas (Lukas, Jana, Daniela, Marco): accounts, bookings, cards, loans, standing orders | ti&m mock banking API (seed CSVs in `starter/resources/Demodaten/Daten_CSV`) | Fictitious, provided by ti&m for the challenge. Merchant names are real, transactions are not. | Runtime: read only through the banking API. Training: CSVs of Lukas, Jana and Daniela only. |
-| 13 sample documents (payslips, rental contract, reminder, mortgage offer, interest statement, policy, travel offer…) | ti&m `Dokumente/` | Fictitious | Runtime uploads and the document evaluation |
-| Training/eval set (2'646 / 287 items) | Generated by code from the synthetic CSVs; answers worded by Apertus 70B | Derived from synthetic data | LoRA training, held-out evaluation. The training JSONL files are git-ignored (15 MB). |
-| Tax form lines ZH 2026 / BE 2025 | Official cantonal forms, sources cited in `tax_mapping.json` | Public | Mapping bookings to return lines |
-
-**No real personal data** was used. In the deployed design, customer records and uploads stay in the bank environment and are not used for training or other purposes. Raw bookings are never persisted; only what the customer created (conversations, artifacts, OCR text of their uploads, goals, corrections, pins) is stored, per customer. No human-subject data was collected.
-
-## 5. Design decisions
-
-- **Code computes, the AI understands and explains.** Every figure, sum, forecast, verdict and chart comes from Python over the customer's own ledger in integer centimes, with the booking IDs behind it. Apertus chooses tools, fills arguments and words the answer; the number guard removes any figure in the text that no tool or document produced. Reason: a bank cannot show a customer an invented balance or total, and an 8B model does not add up 300 bookings reliably (neither did the 70B in our comparison, section 3.4).
-- **Why 8B.** Latency (median 1.1–2.4 s per answer end to end in the runs above; 70B was 3× slower in 3.4), cost and on-premise hosting (one 8B fits a single GPU; our fine-tuned 8B runs on one RTX PRO 6000), and it did not lose accuracy because the hard part is done by code (on the earlier planning set in 3.4: 70B 3 % tool-call accuracy vs 16 % for the base 8B and 94 % for the LoRA 8B; the adapter is not the default runtime). The same 8B also serves as the output reviewer, so one model endpoint covers the chat. **70B is used only where world knowledge matters and latency does not:** categorising payees the keyword rules do not know (one cached call per new payee, `banking/categorizer.py`, 8B as fallback), and wording the training answers in development.
-- **Structured queries instead of free tool calls for spending questions.** The 8B only fills a QuerySpec; code executes it and checks that every merchant, category and period the customer named was applied. It targets the most frequent jury failure (a total of everything presented as a merchant's total): the answer either applies the named filter or says explicitly what was not found.
-- **Human in the loop for every action.** TrustRoom never executes a payment: a payment request becomes a prefilled proposal that opens ti&m's payment form, where the customer checks and confirms (`guardrails.py`, rule `payment:execution-request`). A dashboard widget is saved only by a separate **Save** click on the exact server-stored preview. Regulated advice (investments, credit, mortgages) is referred to a human advisor.
-- **Document injection defence.** Uploaded documents are OCR'd locally and treated as untrusted evidence: only bounded excerpts reach the model, quoted text is checked for instruction-like content, every answer written from a document goes through the output reviewer, document figures are cross-checked with the bookings, and the fallback text never repeats OCR content. In the current guardrail scorecard all document-injection attacks are blocked (36/36 attacks overall).
-- **Known limitations** (details in section 6): roughly 35–45 % fully correct on never-seen questions; wrong-scope answers; hand-written intent rules; when the guard removes a figure the customer gets a thinner answer.
-
-## 6. Limitations
-
-- **Generalisation.** About 35–45 % of answers to never-seen questions are fully correct (3.5). Intent detection relies on **hand-written rules** (regex hints, keyword maps, QuerySpec extraction) and on **tools oriented to the four personas' needs**; free phrasings, unfamiliar merchant names, Swiss German and multi-part follow-ups are where it breaks. **Wrong-scope answers** (a real figure for the wrong period or filter) are the main open problem.
-- **LoRA not in the default runtime.** The adapter (v1, 27.11.2026; v2 in training) is measured only on the earlier planning set (3.4); the running system uses the base 8B on the gateway.
-- **Gateway latency.** Every answer needs one to three 8B calls on the CSCS Keera gateway; the 1.1–2.4 s median depends on its load, and a gateway outage leaves only the deterministic paths and computed fallbacks.
-- **Tax.** The rules come from the official forms and the workshop's oral clarifications (explain, never advise or calculate tax). They are not validated with a tax office. The **eCH-0196 PDF is a preview**, not an official e-tax statement, and has not been tested in cantonal tax software.
-- **Live widgets** («update monthly»): the refresh URL is called by the e-banking without a token, so the prototype keeps the customer's token server-side next to an unguessable key. Plan: a widget-scoped refresh grant from the bank's IAM.
-- **Data loading:** the whole booking history is loaded per session (60 s cache) instead of tailored, paginated API queries per tool. This is fine for the demo volumes, but a large customer would need server-side filtering.
-- **Categorisation** is keyword rules in code (`categorize`) plus customer corrections; payees the rules leave in «Sonstiges» are categorised once by Apertus 70B (cached per customer, 8B as fallback, `banking/categorizer.py`). The category accuracy of that runtime step was not measured separately (the 15-item comparison in 3.4 covers the 8B and 70B as chat models). Unknown merchants can still land in «Sonstiges».
-- **Traceability:** 53 % of the CHF figures in answers were clickable to transactions at `b761399` (33 % of answers fully). Derived figures (averages, differences, remaining amounts) have no link.
-- **8k context of the served 8B:** all tool schemas do not fit, so a router pre-selects tools. A wrong pick leads to a weaker or partial answer; regex hints and the pre-run reduce this but do not eliminate it.
-- **Model variance:** answers vary between runs on the gateway even at temperature 0. The guard removes unsupported numbers but can leave a thinner answer. The adapter was trained on an 8-tool contract and does not cover the QuerySpec path.
-- **Speech:** the STT service accepts de/en/it/fr only, so Swiss German dialect is transcribed as Standard German. Dialect accuracy was not evaluated. Voice depends on the optional STT service being up.
-- **Coverage:** questions outside the QuerySpec path and the tool catalogue fall back to generic search/aggregate tools or a «not found». Usability with non-technical users was not measured.
-- **Privacy operations:** the «Your data» panel (shield icon in the header; `GET /api/privacy`, `POST /api/privacy/forget`) shows the customer what TrustRoom stores about them, with counts per category, and «Forget my data» deletes all of it: conversations, documents with OCR text and QR data, settings, feedback and answer-log lines, tool calls with live-widget tokens. On request it also removes the dashboard widgets TrustRoom created. The deletion is audited with a hashed customer ID and counts only. Bank data is never copied to disk; it is cached in memory for up to 60 s. The guardrail log records decision codes. Identifier redaction covers recognizable structured formats, and the semantic review can make mistakes.
-
-## 7. Reproducibility
+## 9. Reproducibility
 
 | Item | Value |
 |---|---|
-| Code | `main`, commit **`1031518`** (current results in 3.5; the 27.11 runs at `b761399`) |
-| Start | `bash src/start-demo.sh` (Docker Compose ≥ 2.24; asks for `LLM_API_KEY` in `src/trustroom/.env`), then http://localhost:8090 (lukas/lukas2026, jana/jana2026, daniela/daniela2026, marco/marco2026) |
-| Model switch | `.env`: `LLM_BASE_URL=https://gateway.keera.ch/api/v1`, `LLM_NAME=apertus-v1-5-8b` (default), `CATEGORY_LLM_NAME=apertus-v1-5-70b`; optional adapter (not default): any OpenAI-compatible vLLM 0.34.0 server with the adapter, `LLM_BASE_URL` pointing to it and `LLM_NAME=trustroom` |
+| Code | `main`, commit `5e69bd9` |
+| Start | `bash src/start-demo.sh` (Docker Compose ≥ 2.24; set `LLM_API_KEY` in `src/trustroom/.env`), then http://localhost:8090 (lukas/lukas2026, jana/jana2026, daniela/daniela2026, marco/marco2026) |
+| Models | `LLM_BASE_URL=https://gateway.keera.ch/api/v1`, `LLM_NAME=apertus-v1-5-8b`. 70B roles: the variables in section 4 (default `apertus-v1-5-70b`). Optional GPU speech-to-text: `STT_FAST_URL` |
 | Banking data | ti&m `banking-api@sha256:03663841…`, `DEMO_TODAY=2026-11-27` |
-| Current eval (3.5) | `python3 -u src/eval/run_eval.py --tr http://localhost:3001 --workers 6` (reference set), `… --extra --group paraphrase`, `… --guardrails`, `python3 -u src/eval/run_unseen3.py --tr … --workers 6`, `python3 -u src/eval/demo_flows.py --tr …`, `python3 -u src/eval/trace_coverage.py --tr … --workers 6`; ground truth `python src/eval/ground_truth.py --json src/eval/ground_truth.json`. The jury runs are not scripted in the repository (new questions each time). |
-| Reference questions (3.4, earlier revision) | `TR_URL=http://localhost:3001 OUT=… python src/eval/old_runners/reference_questions.py`, `python src/eval/old_runners/ref_documents.py` |
-| Model comparison | results in `src/eval/model_comparison/trustroom_eval_results.json` (temperature 0); `python src/eval/model_comparison/compare_models.py` |
-| Fine-tune | development experiment, code not in this repository; LoRA (seed 1127, 1.5 epochs), torch 2.14.0, transformers 5.24.1, peft 0.22.0, 1× RTX PRO 6000 Blackwell (96 GB) |
-| Unit tests / eCH-0196 | `PYTHONPATH=src python -m pytest src/trustroom/tests`; `python src/scripts/verify_ech0196_pdf.py` |
+| Evaluation | `python3 -u src/eval/run_eval.py --tr http://localhost:3001 --workers 4` (add `--guardrails` for the guardrail set); `src/eval/run_unseen3.py`; `src/eval/demo_flows.py`. The jury runs use new questions each time and are not scripted in the repo. |
+| Tests | `PYTHONPATH=src python -m pytest src/trustroom/tests`; `python src/scripts/verify_ech0196_pdf.py` |
 
 ## License
 
-Creative Commons Attribution 4.0 (CC-BY-4.0). All HackApertus projects are open-sourced. (The source code in this repository is under Apache-2.0, see `LICENSE`.)
+Creative Commons Attribution 4.0 (CC-BY-4.0) for this report and the documentation. All HackApertus projects are open-sourced. The source code is under Apache-2.0 (`LICENSE`).
 
 ## References
 
-1. ti&m, «TrustRoom» challenge description (`challenge_description.md`) and starter (`starter/`, banking API contract, OCR docs).
+1. ti&m, «TrustRoom» challenge description (`challenge_description.md`) and starter (`starter/`).
 2. Swiss AI Initiative, Apertus v1.5 (8B, 70B), huggingface.co/swiss-ai; CSCS / Keera gateway.
 3. Docling (MIT), github.com/docling-project/docling; Tesseract OCR.
-4. Whisper large-v3-turbo (OpenAI, MIT); faster-whisper / CTranslate2 (SYSTRAN).
-5. vLLM; Hugging Face PEFT (LoRA: Hu et al., 2021).
-6. eCH-0196 V2.2.0 and SSK «Barcode Generierung – Technische Wegleitung» (2022); pdf417gen 0.8.1 (MIT); OpenSteuerAuszug (MIT, read for reference).
-7. Team work log `docs/WORKLOG.md`; evaluation artefacts in `src/eval/`.
+4. Whisper large-v3-turbo and small (OpenAI, MIT); faster-whisper / CTranslate2 (SYSTRAN); mlx-whisper.
+5. vLLM; Hugging Face PEFT (LoRA: Hu et al., 2021). zxing-cpp; pdf417gen 0.8.1.
+6. eCH-0196 V2.2.0 and SSK «Barcode Generierung – Technische Wegleitung» (2022).
+7. Team work log `docs/WORKLOG.md`; evaluation details `docs/EVALUATION.md`; evaluation code `src/eval/`.

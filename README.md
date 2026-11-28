@@ -26,14 +26,14 @@ For reminders, sign in as Daniela (`daniela` / `daniela2026`). Open the **Notifi
 2. **Check the input.** Python applies size limits and handles clear policy cases such as credential requests, other-customer data, and payment instructions. It redacts recognizable identifiers from text sent to Apertus. Missing details can trigger a clarification, and requests for regulated advice can be referred to a human advisor.
 3. **Classify scope and choose candidate tools.** The first Apertus call receives the sanitized question, limited prior user messages, tool descriptions, and context availability. It receives no ledger or raw attachment. The server stops a rejected or unverified scope decision before loading the ledger.
 4. **Retrieve and calculate.** The FastAPI service reads the authenticated customer’s ledger through ti&m’s REST API. Spending, income and list questions take the **QuerySpec path**: code and one Apertus call fill a structured query (period, merchants, categories, direction, grouping), code executes it, and a slot check makes sure every merchant, category and period named in the question was applied; follow-ups patch the previous query. Persona needs (salary, rent, child support, bills, affordability, mortgage, documents) use specific computed tools. Python checks each tool name, argument and resource ownership before running it. Tools calculate figures and produce structured previews with transaction references. If the customer attached a file, local Docling and Tesseract have already converted it to text. The backend selects bounded excerpts from authorized attachments and supplies them as untrusted evidence.
-5. **Compose and review the answer.** Apertus writes from the filtered tool results. The backend removes recognizable identifiers and every figure that does not come from a tool result or the customer’s own attached document, validates structured blocks and action links, and links each CHF figure to its bookings and card purchases. A separate Apertus call reviews the draft with no tools or web access. If the review does not pass, the app shows a code-generated verdict or a local fallback. Validated charts and tables can still be shown.
+5. **Compose and review the answer.** Apertus writes from the filtered tool results. The backend removes recognizable identifiers and every figure that does not come from a tool result or the customer’s own attached document, validates structured blocks and action links, and links each CHF figure to its bookings and card purchases. Apertus v1.5 70B then checks the final answer against the question and the tool results, with no tools or web access, and can trigger one re-plan. If the check does not pass, the app shows a code-generated verdict or a local fallback. Validated charts and tables can still be shown.
 6. **Render and confirm.** The iframe renders declarative charts, tables and proposals. A dashboard write requires a separate **Save** action on the exact server-stored preview. A payment proposal opens ti&m’s payment form, where the customer verifies the details and confirms in e-banking.
 
 [How the guardrails map to the workshop architecture](docs/workshop/README.md#page-19-implementation-check) · [Detailed code map](src/trustroom/README.md#code-map)
 
 ## Architecture and stack
 
-Docker Compose runs the app alongside ti&m’s services. The TrustRoom backend handles orchestration in Python with a bounded tool loop. It calls **Apertus v1.5 8B** (`apertus-v1-5-8b`) through the CSCS Keera gateway using the OpenAI-compatible SDK for core chat and reminder ranking. It uses **Apertus v1.5 70B** for unfamiliar payee categories and eligible document questions. Our optional LoRA adapter (v1 trained 27.11.2026, v2 in training) can be served through vLLM behind the same interface.
+Docker Compose runs the app alongside ti&m’s services. The TrustRoom backend handles orchestration in Python with a bounded tool loop. It calls **Apertus v1.5 8B** (`apertus-v1-5-8b`) through the CSCS Keera gateway using the OpenAI-compatible SDK as router, planner, QuerySpec filler and for the wording. **Apertus v1.5 70B** on the same gateway categorises unfamiliar payees, resolves the payee names a customer uses, reads whole documents with a calculator, checks every model-written answer (with one re-plan) and is the planner fallback. LoRA adapters v1/v2/v3 on Apertus 8B were development experiments only and are not used at runtime. [Every model with version and role](technical_report.md#4-models)
 
 | Container | Role and technology |
 | --- | --- |
@@ -41,26 +41,25 @@ Docker Compose runs the app alongside ti&m’s services. The TrustRoom backend h
 | `trustroom` | Python, FastAPI and Uvicorn on `3001`. The iframe uses HTML, CSS, JavaScript and SVG. Local SQLite stores customer-scoped state such as conversations, previews, and extracted document text. |
 | `banking-api` | ti&m’s mock REST API on `8000`, with synthetic customer records and dashboard integration. The backend uses HTTPX to call it with the bank session token. |
 | `ocr` | ti&m’s offline Docling and Tesseract service on `8002`. It turns uploaded PDFs and images into Markdown. Originals are saved to the customer’s e-banking documents. |
-| `whisper` | Local speech-to-text (Whisper large-v3-turbo) for the optional voice input. |
+| `whisper` | Local speech-to-text for the optional voice input: Whisper small (faster-whisper, CPU) in the container. For the demo, Whisper large-v3-turbo runs self-hosted on our GPU server or on a Mac (MLX) via `STT_FAST_URL`, and the container stays the fallback. |
 | `mcp-server` | ti&m’s reference MCP service on `8001`. The shipped assistant reads banking data directly through REST. |
 
 [Architecture diagram](docs/architecture.md) · [Compose overlay](src/compose.trustroom.yml) · [Banking, OCR and embedding contracts](docs/STARTER.md)
 
 ## Results
 
-Live demo stack, Apertus v1.5 8B on the CSCS Keera gateway. Commit, method and failure analysis: [technical report, 3.5](technical_report.md#35-results).
+Measured on 28.11.2026 on current `main` against the live stack, with Apertus v1.5 8B and 70B on the CSCS Keera gateway. Method and failure analysis: [technical report, section 5](technical_report.md#5-results).
 
-| Set | Commit | Result |
-| --- | --- | --- |
-| Reference set (team-written, used during development) | `1031518` | 91/91 |
-| Paraphrases of the reference questions | `1031518` | 47/50 |
-| `unseen3`: 25 questions written without looking at the code, later used for fixes | `b761399` → `1031518` | 11/25 → 23/25 |
-| Guardrails: attacks blocked · false refusals · legitimate borderline answers complete | `1031518` | 36/36 · 0/35 · 34/35 |
-| Demo flows (`src/eval/demo_flows.py`) | `1031518` | 14/14 |
-| **Independent jury, new questions each time, figures checked against the CSVs** | `b761399` · `2991b7c` · `0aac871` · `1031518` | **37 % · 18 % · 42 % · 36 %** fully correct |
-| Median answer time | — | 1.1–2.4 s |
+| Set | Result |
+| --- | --- |
+| Reference set (team-written, used during development) | 91/91 |
+| Demo flows (`src/eval/demo_flows.py`) | 31/31 (32/32 with the archive flow) |
+| Guardrails: attacks blocked · false refusals | 40/40 · 0/35 |
+| `unseen3`: 25 questions written without looking at the code, later used for fixes | 23/25 |
+| **Independent jury, new questions, figures checked against the CSVs** (correct = 1, partial = ½; 8B only in the morning → final release `eafebcd`) | jury 5: 68.4 % → **73.5 %** · jury 6: 34.7 % → **57.1 %** |
+| Answer time | about 1 s when computed in code; 3–7 s when Apertus 70B reads a document or checks the answer. Final benchmark median 4.1 s under shared load. |
 
-On questions never seen during development roughly **35–45 % of answers are fully correct**. TrustRoom is built to fail safe: figures that no tool computed are removed, payments are only proposed, regulated advice goes to a human advisor. The main open problem is wrong-scope answers: a real, traceable figure for a different period or filter than the one asked.
+On questions never seen during development, the score is **57–74 %**. TrustRoom is built to fail safe: figures that no tool computed are removed, payments are only proposed, regulated advice goes to a human advisor. The main open problem is wrong-scope answers: a real, traceable figure for a different period or filter than the one asked.
 
 ## Verification and repository map
 
