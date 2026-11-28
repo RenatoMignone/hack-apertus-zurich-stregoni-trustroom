@@ -7,6 +7,7 @@ CDN) and in the e-banking's colours. Strings are escaped; numbers are formatted 
 from __future__ import annotations
 
 import datetime as dt
+import json
 from html import escape
 
 PETROL, NAVY, GREY, LINE, MUTED = "#2E6B66", "#0B1E2A", "#F0F0F0", "#E2E6E8", "#5B6B73"
@@ -120,23 +121,69 @@ def _ring(pct: int, colour: str, size: int = 112, stroke: int = 11) -> str:
             f'<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="700" fill="{NAVY}">{pct}%</text></svg>')
 
 
+def _slider_max(missing: float) -> tuple[int, int]:
+    """(max, step) of the what-if slider: enough to reach the goal within about a year, in round steps."""
+    top = max(500, min(3000, -(-int(missing / 12) // 50) * 50))
+    return top, (25 if top <= 1000 else 50)
+
+
 def goals_html(spec: dict) -> tuple[str, int]:
+    """Progress rings, and for every goal not yet covered a «what if I save more per month?» slider. The slider only
+    adds the chosen amount to the pace computed from the bookings (last 6 months) and recounts the months to the goal:
+    plain arithmetic in the tile, on the customer's own figures. A calculation, not a forecast or advice."""
     rows = spec.get("rows") or []
+    today = (spec.get("today") or dt.date.today().isoformat())[:10]
+    sliders = 0
     if not rows:
         body = '<p class="muted">No savings goal is set on your accounts yet. Ask the TrustRoom to plan one, e.g. «Greece in 12 months, CHF 2\'000».</p>'
     else:
-        body = "".join(
-            f'<div class="goal">{_ring(int(r["pct"]), STATE_COLOUR.get(r.get("state"), PETROL))}'
-            f'<div class="txt"><div class="g">{escape(r["goal"])}</div>'
-            f'<div class="num">{chf(float(r["balance"]))} <span class="muted">of {chf(float(r["target"]))}</span></div>'
-            f'<div class="w {escape(r.get("state") or "")}">{escape(r["when"])}</div>'
-            f'<div class="muted acc">{escape(r["account"])}</div></div></div>' for r in rows)
+        parts = []
+        for i, r in enumerate(rows):
+            target, bal, pace = float(r["target"]), float(r["balance"]), float(r.get("per_month_6m") or 0)
+            what_if = ""
+            if bal < target:
+                sliders += 1
+                top, step = _slider_max(target - bal)
+                what_if = (f'<div class="wi" data-target="{target:.2f}" data-balance="{bal:.2f}" data-pace="{pace:.2f}">'
+                           f'<div class="q">What if I save <b class="x num">CHF 0</b> more per month?</div>'
+                           f'<input type="range" min="0" max="{top}" step="{step}" value="0" aria-label="Extra saving per month, goal {i + 1}">'
+                           f'<div class="res" aria-live="polite"></div></div>')
+            parts.append(
+                f'<div class="goal"><div class="top">{_ring(int(r["pct"]), STATE_COLOUR.get(r.get("state"), PETROL))}'
+                f'<div class="txt"><div class="g">{escape(r["goal"])}</div>'
+                f'<div class="num">{chf(bal)} <span class="muted">of {chf(target)}</span></div>'
+                f'<div class="w {escape(r.get("state") or "")}">{escape(r["when"])}</div>'
+                f'<div class="muted acc">{escape(r["account"])}</div></div></div>{what_if}</div>')
+        body = "".join(parts)
+        if sliders:
+            body += '<p class="muted note">A calculation with your own figures (pace of the last 6 months plus the amount you choose), not a forecast or advice.</p>'
     css = BASE_CSS + (
-        f".wrap{{padding:2px 4px}}.goal{{display:flex;align-items:center;gap:14px;padding:8px 0}}.goal+.goal{{border-top:1px solid {LINE}}}"
-        f".txt{{min-width:0}}.g{{font-weight:700;font-size:14px;overflow-wrap:anywhere}}.w{{margin-top:4px;font-weight:600;color:{PETROL}}}"
-        f".w.stalled{{color:#B9770E}}.acc{{font-size:11.5px;margin-top:2px}}svg{{flex:0 0 auto}}")
-    html = f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body><div class="wrap">{body}</div></body></html>'
-    return html, max(160, 20 + 132 * max(1, len(rows)))
+        f".wrap{{padding:2px 22px 2px 4px}}.goal{{padding:8px 0}}.goal+.goal{{border-top:1px solid {LINE}}}"
+        f".top{{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}}"
+        f".txt{{min-width:0;flex:1 1 150px}}.g{{font-weight:700;font-size:14px;overflow-wrap:anywhere}}.w{{margin-top:4px;font-weight:600;color:{PETROL}}}"
+        f".w.stalled{{color:#B9770E}}.acc{{font-size:11.5px;margin-top:2px}}svg{{flex:0 0 auto}}"
+        f".wi{{margin-top:10px;padding:10px 12px;border-radius:10px;background:{GREY}}}.q{{font-size:12.5px}}"
+        f"input[type=range]{{width:100%;margin:8px 0 4px;accent-color:{PETROL}}}"
+        f".res{{font-size:12.5px;font-weight:600;color:{NAVY}}}.res .better{{color:{PETROL}}}.note{{font-size:11px;margin:8px 0 0}}")
+    script = (
+        f"const T=new Date({json.dumps(today)}+'T00:00:00');"
+        "const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];"
+        "const chf=v=>'CHF '+v.toFixed(0).replace(/\\B(?=(\\d{3})+(?!\\d))/g,\"'\");"
+        "const when=n=>{const d=new Date(T.getFullYear(),T.getMonth()+n,1);return M[d.getMonth()]+' '+d.getFullYear();};"
+        "const months=(miss,per)=>per>0?Math.ceil(miss/per-1e-9):null;"
+        "document.querySelectorAll('.wi').forEach(w=>{"
+        "const t=+w.dataset.target,b=+w.dataset.balance,p=+w.dataset.pace,miss=t-b,"
+        "s=w.querySelector('input'),x=w.querySelector('.x'),res=w.querySelector('.res');"
+        "const p0=Math.max(p,0),base=months(miss,p0);"
+        "const draw=()=>{const e=+s.value;x.textContent=chf(e);const n=months(miss,p0+e);"
+        "if(n===null){res.textContent='In the last 6 months this account did not grow. Move the slider: when would you get there saving every month from now?';return;}"
+        "const at=n+' month'+(n===1?'':'s')+' ('+when(n)+')';"
+        "if(e===0||base===null){res.innerHTML=(e===0?'At your current pace: ':'Goal reached in ')+at+(e===0?'':'.');return;}"
+        "res.innerHTML='Goal reached in <span class=better>'+at+'</span> instead of '+base+' months ('+when(base)+').';};"
+        "s.addEventListener('input',draw);draw();});")
+    html = (f'<!doctype html><html><head><meta charset="utf-8"><style>{css}</style></head><body><div class="wrap">{body}</div>'
+            f'<script>{script}</script></body></html>')
+    return html, max(160, 20 + 132 * max(1, len(rows)) + 190 * sliders + (50 if sliders else 0))   # room for the text under a narrow ring
 
 
 def goal_ring_html(spec: dict) -> tuple[str, int]:

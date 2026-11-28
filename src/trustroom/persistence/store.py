@@ -63,6 +63,13 @@ CREATE TABLE IF NOT EXISTS artifacts (
     kind TEXT NOT NULL CHECK (kind IN ('widget', 'file', 'dossier', 'chart')), title TEXT, ref TEXT,
     meta_json TEXT, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS artifacts_cid ON artifacts (customer_id, id);
+CREATE TABLE IF NOT EXISTS reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id TEXT NOT NULL, title TEXT NOT NULL,
+    due_date TEXT NOT NULL, read_at TEXT);
+CREATE INDEX IF NOT EXISTS reminders_cid ON reminders (customer_id, due_date);
+CREATE TABLE IF NOT EXISTS reminder_suggestion_state (
+    customer_id TEXT NOT NULL, suggestion_id TEXT NOT NULL, dismissed INTEGER NOT NULL,
+    PRIMARY KEY (customer_id, suggestion_id));
 """
 
 _lock = threading.RLock()
@@ -138,6 +145,33 @@ def _cid(led: Ledger) -> str:
     return str(led.customer.get("customer_id") or "")
 
 
+def list_reminders(cid: str) -> list[dict]:
+    return _q("SELECT id, title, due_date, read_at FROM reminders WHERE customer_id=? ORDER BY due_date, id", (cid,))
+
+
+def add_reminder(cid: str, title: str, due_date: str) -> int:
+    return _ins("INSERT INTO reminders (customer_id, title, due_date) VALUES (?, ?, ?)", (cid, title, due_date))
+
+
+def mark_reminder_read(cid: str, reminder_id: int) -> bool:
+    return bool(_x("UPDATE reminders SET read_at=COALESCE(read_at, ?) WHERE customer_id=? AND id=?",
+                   (_now(), cid, reminder_id)))
+
+
+def remove_reminder(cid: str, reminder_id: int) -> bool:
+    return bool(_x("DELETE FROM reminders WHERE customer_id=? AND id=?", (cid, reminder_id)))
+
+
+def reminder_suggestion_states(cid: str) -> dict[str, bool]:
+    return {row["suggestion_id"]: bool(row["dismissed"]) for row in _q(
+        "SELECT suggestion_id, dismissed FROM reminder_suggestion_state WHERE customer_id=?", (cid,))}
+
+
+def mark_reminder_suggestion(cid: str, suggestion_id: str, *, dismiss: bool) -> None:
+    _x("INSERT INTO reminder_suggestion_state VALUES (?, ?, ?) ON CONFLICT(customer_id, suggestion_id) "
+       "DO UPDATE SET dismissed=MAX(dismissed, excluded.dismissed)", (cid, suggestion_id, int(dismiss)))
+
+
 # ------------------------------------------------------------------------------------------------ categories
 def set_category(cid: str, entry_id: str, category: str) -> None:
     _x("INSERT INTO category_overrides (customer_id, entry_id, category, created_at) VALUES (?,?,?,?) "
@@ -173,8 +207,8 @@ def _month_add(d: dt.date, months: int) -> dt.date:
 
 
 def add_goal(cid: str, name: str, target_chf: float, months: int, account_id: str | None = None,
-             start_date: str | None = None) -> dict:
-    start = dt.date.fromisoformat(start_date) if start_date else dt.date.today()
+             *, start_date: str) -> dict:
+    start = dt.date.fromisoformat(start_date)   # the bank's demo date from the caller, never the computer's clock
     target_date = _month_add(start, int(months)).isoformat()
     gid = _ins("INSERT INTO goals (customer_id, name, target_chf, months, start_date, target_date, account_id, created_at) "
              "VALUES (?,?,?,?,?,?,?,?)", (cid, name, _chf(_c(target_chf)), int(months), start.isoformat(),
@@ -347,7 +381,8 @@ def forget_customer(cid: str) -> dict:
         out["messages"] = _x("DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE customer_id=?)", (cid,))
         out["conversations"] = _x("DELETE FROM conversations WHERE customer_id=?", (cid,))
         out["goal_progress"] = _x("DELETE FROM goal_progress WHERE goal_id IN (SELECT id FROM goals WHERE customer_id=?)", (cid,))
-        for t in ("category_overrides", "goals", "splits", "tax_checks", "pinned_widgets", "sync_marker"):
+        for t in ("category_overrides", "goals", "splits", "tax_checks", "pinned_widgets", "sync_marker",
+                  "reminders", "reminder_suggestion_state"):
             out[t] = _x(f"DELETE FROM {t} WHERE customer_id=?", (cid,))
     from trustroom.banking import categorizer   # payee categories chosen by Apertus for this customer
     out["payee_categories"] = categorizer.forget(cid)

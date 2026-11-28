@@ -9,6 +9,7 @@ The [workshop deck and guardrail mapping](workshop/README.md) link the original 
 | Topic | What the partner said | Recording |
 | --- | --- | --- |
 | Product objective | TrustRoom extends retail e-banking from bank-defined questions and alerts to customer-defined analysis and outputs. Customers can bring their own financial documents and ask for views specific to their situation. | 10:58:59 04:27–05:18 and 05:34–10:54, 11:10:09 03:36–09:06 |
+| Proactive example | The presenter used a usual monthly payment with no matching booking this month as an example of a proactive check for the customer. | 11:10:09 04:43–05:43 |
 | Scope | A focused part of the TrustRoom is acceptable. The workshop suggests learning the needs of one or two synthetic personas. The listed use cases are illustrations, and additional widgets or chart layouts are welcome. | 11:10:09 09:09–11:05, 11:21:58 02:01–02:38, 11:30:11 05:24–05:54, 11:33:32 00:00–00:51 |
 | Data and output | The banking data is synthetic. Answers should use supplied customer data, preserve traceability and stay respectful. Partner judging explicitly checks that claimed amounts match records and that the experience could fit real banking. | 11:16:01 00:00–00:18 and 02:04–04:32 |
 | Financial actions and advice | The talk uses customer confirmation as the boundary for payment proposals. It distinguishes explaining a contribution or statement from recommending a pillar 3a provider or predicting an individual's tax outcome. | 11:10:09 01:52–03:15, 11:16:01 03:13–03:27, 11:18:10 00:37–01:24 |

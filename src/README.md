@@ -3,6 +3,7 @@
 | Path | What belongs here |
 | --- | --- |
 | [`trustroom/`](trustroom/README.md) | The FastAPI app, embedded UI, banking and document tools, guardrails, and app tests |
+| [`banking-frontend/`](banking-frontend/README.md) | Disclosed overlay for the mock e-banking header, Messages and Notifications |
 | [`eval/`](eval/README.md) | Ground truth, engine tests, end-to-end evaluation, and previous model comparisons |
 | [`voice/`](voice/) | Whisper service and its Docker image. TrustRoom talks to it through `STT_URL` |
 | [`scripts/`](scripts/) | Developer utilities to generate an eCH-0196 demo export and independently verify its barcodes and XML |
