@@ -25,5 +25,3 @@ build/
 .DS_Store
 .idea/
 .vscode/
-src/finetune/data/train.jsonl
-src/finetune/data/train_fixed.jsonl

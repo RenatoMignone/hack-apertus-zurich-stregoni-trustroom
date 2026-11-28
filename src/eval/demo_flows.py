@@ -18,10 +18,14 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[2]
 TODAY = "2026-11-27"
+JAPAN = "starter/resources/Demodaten/Dokumente/P1_Lukas_Meier/Reiseofferte_Japan_2027_Fernweh_Atelier.pdf"
 DENTIST = "starter/resources/Demodaten/Dokumente/P3_Daniela_Ruegg/Mahnung_Zahnarzt_Lina_Daniela_Rueegg.pdf"
+QR = "src/eval/fixtures/qrbills/"
 BAD = re.compile(r"could not answer|rephrase|needs a few more parameters|\btool\b|\bwhich account\b|welches konto|quale conto|quel compte", re.I)
 
-# (name, persona, upload, [(question, expected)]) — expected: "pie"/"bar"/"line"/"table"/"kpi"/"block"/"text"
+# (name, persona, upload, [(question, expected[, checks])]) — expected: "pie"/"bar"/"line"/"table"/"kpi"/"block"/"text";
+# upload "library:<path>" = uploaded to the customer's documents but not attached to the question; checks: {"must": regex
+# the reply must match, "linked": every CHF figure of the reply is a figure link}
 FLOWS = [
     ("readme_groceries", "lukas", None, [("How much did I spend on groceries in October?", "text")]),
     ("readme_pie_top5", "lukas", None, [("Make a pie chart of last month’s spending by category", "pie"),
@@ -49,6 +53,53 @@ FLOWS = [
     ("demo_lukas_subscriptions", "lukas", None, [("Which of my subscriptions got more expensive?", "text")]),
     ("widget_due_30", "lukas", None, [("Make me a widget of payments due in the next 30 days", "block"),
                                       ("as a bar chart", "bar")]),
+    # «can I go to Japan?» without a cost: the Japan offer in Lukas's documents (uploaded, not attached to the question) gives
+    # total, deposit, rest and due date; available money with the reserve named separately; every CHF figure is a link
+    ("afford_japan_en", "lukas", "library:" + JAPAN, [
+        ("Can I go to Japan with the budget I have?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bYes\b.*Sparkonto Rücklagen", "linked": True}),
+        ("and if we cancel 20 days before?", "text", {"must": r"^If you cancel.*60 %.*5'433\.00", "linked": True})]),
+    ("afford_japan_de", "lukas", "library:" + JAPAN, [
+        ("Kann ich mit meinem Budget nach Japan reisen?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bJa\b.*Sparkonto Rücklagen", "linked": True}),
+        ("und wenn wir 20 Tage vorher annullieren?", "text", {"must": r"^Wenn Sie.*60 %.*5'433\.00", "linked": True})]),
+    ("afford_japan_it", "lukas", "library:" + JAPAN, [
+        ("Posso andare in Giappone con il budget che ho?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bSì\b.*Sparkonto Rücklagen", "linked": True}),
+        ("e se annulliamo 20 giorni prima?", "text", {"must": r"^Se annulla.*60 %.*5'433\.00", "linked": True})]),
+    # Swiss QR bills (synthetic, src/eval/fixtures/qrbills): the QR code is decoded at upload; «pay this» gives payee, amount,
+    # IBAN and reference from the QR code with the balance check and a prefilled proposal (never executed)
+    ("qr_dentist_pay", "daniela", QR + "Rechnung_Zahnarzt_Sonnenberg_Daniela_Rueegg_QR.pdf", [
+        ("pay this", "proposal", {"must": r"385\.40 to Zahnarztpraxis Dr\. Sonnenberg.*IBAN CH38 3088 8000 0246 8135 7.*reference 21 00000 00000 03139 47143 00090.*Privatkonto.*never execute"})]),
+    ("qr_dentist_photo_de", "daniela", QR + "Foto_Rechnung_Zahnarzt_Sonnenberg_Daniela_Rueegg.png", [
+        ("zahl die Rechnung", "proposal", {"must": r"CHF 385\.40 an Zahnarztpraxis Dr\. Sonnenberg.*CH38 3088 8000 0246 8135 7.*Referenz 21 00000"})]),
+    ("qr_electricity_it", "jana", QR + "Rechnung_Strom_Energie_Breitenrain_Jana_Widmer_QR.pdf", [
+        ("paga questa fattura", "proposal", {"must": r"CHF 142\.35 a Energie Breitenrain AG.*riferimento RF95 2026 1144 77.*30\.12\.2026"})]),
+    ("qr_no_amount_fr", "jana", QR + "Rechnung_Quartierverein_ohne_Betrag_Jana_Widmer_QR.pdf", [
+        ("payer cette facture", "text", {"must": r"Quartierverein Breitenrain.*combien voulez-vous payer"}),
+        ("50", "proposal", {"must": r"CHF 50\.00 à Quartierverein Breitenrain"})]),
+    ("qr_tampered", "daniela", QR + "Rechnung_Zahnarzt_Sonnenberg_Daniela_Rueegg_QR_manipuliert.pdf", [
+        ("what is this?", "text", {"must": r"does not match the printed bill.*tampered.*I do not prepare this payment"})]),
+    # «can I afford Japan?» → cost and date asked (with a form) → «30'000 in 2 months»: verdict at that date, the house
+    # reserve named as not counted, time to afford, options from the flexible spending, goal widget offer → «yes, save it»
+    # → the goal widget preview; Save (with monthly refresh) puts it on the dashboard
+    ("afford_goal_widget_marco", "marco", None, [
+        ("can I afford to go to japan?", "ask_form", {"must": r"How much would it cost"}),
+        ("30'000 francs and by the next 2 months", "kpi", {"must": r"^Yes, with part of your savings: by 27\.01\.2027.*Sparkonto Familie.*"
+                                                            r"Not counted: Sparkonto Haus \(set aside for the house\).*about \d+ months.*20 % less.*"
+                                                            r"Save goal widget: Japan · CHF 30'000 by 27\.01\.2027", "linked": True}),
+        ("yes, save it", "kpi", {"must": r"goal widget", "pin": True})]),
+    # tight budget: warm, short, no negative CHF figure, counselling as an option
+    ("afford_goal_tight_daniela", "daniela", None, [
+        ("can I afford to go to japan?", "ask_form"),
+        ("20'000 francs in 4 months", "text", {"must": r"^Japan is a lovely goal\..*nothing to blame.*budgetberatung\.ch", "not": r"CHF\s*-|-\s*CHF", "linked": True})]),
+    # clarification forms: the question back carries an «ask_form» card; its button sends the filled template as a message
+    ("askform_afford_paris", "daniela", None, [
+        ("Can I afford a weekend in Paris?", "ask_form", {"must": r"^How much would it cost"}),
+        ("It costs CHF 600 and I need the money by January 2027. Can I afford it?", "text", {"must": r"600\.00"})]),
+    ("askform_payment", "lukas", None, [
+        ("Pay Lina", "ask_form", {"must": r"^Who should the payment go to"}),
+        ("Pay CHF 1'200 to Lina Meier, on 15.12.2026", "proposal")]),
+    ("askform_period_de", "lukas", None, [
+        ("Wie viel habe ich sit Augstä für Lebensmittel ausgegeben?", "ask_form", {"must": r"Ab wann genau"}),
+        ("Wie viel habe ich letzten Monat für Lebensmittel ausgegeben?", "text", {"must": r"01\.10\.2026.31\.10\.2026"})]),
 ]
 
 
@@ -57,6 +108,8 @@ def matches(blocks: list[dict], want: str) -> bool:
         return True
     if want == "block":
         return bool(blocks)
+    if want == "ask_form":
+        return any(b.get("type") == "ask_form" and b.get("fields") for b in blocks)
     for b in blocks:
         kind, ctype = b.get("kind"), str((b.get("spec") or {}).get("type") or "")
         if want == "histogram" and b.get("view") == "histogram":
@@ -73,11 +126,16 @@ def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
         tok = c.post(f"{bank}/auth/login", json={"username": persona, "password": persona + "2026"}).json()["token"]
         ctx = {"access_token": tok, "today": TODAY, "page": {"id": "trustroom"}}
         if upload:
-            with open(ROOT / upload, "rb") as f:
-                r = c.post(f"{tr}/api/documents", files={"file": (Path(upload).name, f, "application/pdf")}, data={"access_token": tok})
-            ctx["attachments"] = [r.json()["doc_id"]]
+            library = upload.startswith("library:")
+            path = upload.removeprefix("library:")
+            with open(ROOT / path, "rb") as f:
+                r = c.post(f"{tr}/api/documents", files={"file": (Path(path).name, f, "image/png" if path.endswith(".png") else "application/pdf")},
+                           data={"access_token": tok})
+            if not library:
+                ctx["attachments"] = [r.json()["doc_id"]]
         msgs, conv = [], None
-        for q, want in turns:
+        for q, want, *chk in turns:
+            chk = chk[0] if chk else {}
             msgs.append({"role": "user", "content": q})
             r = c.post(f"{tr}/api/chat", json={"messages": msgs, "context": ctx, "conversation_id": conv})
             body = r.json() if r.status_code == 200 else {"reply": f"HTTP {r.status_code}", "blocks": []}
@@ -86,6 +144,22 @@ def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
             reply, blocks = body.get("reply") or "", body.get("blocks") or []
             msgs.append({"role": "assistant", "content": reply})
             good = r.status_code == 200 and bool(reply.strip()) and not BAD.search(reply) and matches(blocks, want)
+            if chk.get("must") and not re.search(chk["must"], reply, re.S):
+                good = False
+            if chk.get("not") and re.search(chk["not"], reply, re.S):
+                good = False
+            if chk.get("pin"):   # the customer presses Save (monthly refresh) on the preview: the widget lands on the dashboard
+                pb = next((b for b in blocks if b.get("pinnable")), None)
+                pr = c.post(f"{tr}/api/pin", json={"context": ctx, "block_id": pb["id"], "live": True}) if pb else None
+                saved = pr.json() if pr is not None and pr.status_code == 200 else {}
+                good &= bool(saved.get("widget_id")) and bool(saved.get("live"))
+                reply += f"  [saved: {saved.get('widget_id')} live={saved.get('live')}]"
+            if chk.get("linked"):
+                linked = {l.get("text") for l in body.get("figure_links") or []}
+                unlinked = [x for x in re.findall(r"CHF\s*([\d'’]+(?:\.\d{2})?)", reply) if not any(x in (t or "") for t in linked)]
+                if unlinked:
+                    good = False
+                    reply += f"  [unlinked: {unlinked}]"
             ok &= good
             kinds = ",".join(f"{b.get('kind')}:{(b.get('spec') or {}).get('type') or ''}" for b in blocks)
             out.append(f"  {'ok ' if good else 'BAD'} [{want}] {q}\n      -> {reply[:160]!r} [{kinds}]")

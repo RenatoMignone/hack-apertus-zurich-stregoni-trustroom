@@ -4,7 +4,6 @@
 | --- | --- |
 | [`trustroom/`](trustroom/README.md) | The FastAPI app, embedded UI, banking and document tools, guardrails, and app tests |
 | [`eval/`](eval/README.md) | Ground truth, engine tests, end-to-end evaluation, and previous model comparisons |
-| [`finetune/`](finetune/README.md) | Optional Apertus adapter training and serving |
 | [`voice/`](voice/) | Whisper service and its Docker image. TrustRoom talks to it through `STT_URL` |
 | [`scripts/`](scripts/) | Developer utilities to generate an eCH-0196 demo export and independently verify its barcodes and XML |
 

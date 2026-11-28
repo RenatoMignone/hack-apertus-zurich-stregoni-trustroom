@@ -78,6 +78,23 @@ async def _get(http: httpx.AsyncClient, path: str, **params) -> dict:
     return r.json()
 
 
+_system_today: tuple[float, str] | None = None
+
+
+async def bank_today(http: httpx.AsyncClient | None = None) -> str:
+    """The demo «today» from GET /system/info (a public endpoint), never the computer's clock. Cached for CACHE_SECONDS."""
+    global _system_today
+    if _system_today and time.time() - _system_today[0] < CACHE_SECONDS:
+        return _system_today[1]
+    if http is None:
+        async with httpx.AsyncClient(base_url=BANKING_API_URL, timeout=15) as client:
+            info = await _get(client, "/system/info")
+    else:
+        info = await _get(http, "/system/info")
+    _system_today = (time.time(), str(info["today"])[:10])
+    return _system_today[1]
+
+
 async def customer_for(token: str) -> dict:
     """Check the current session without loading the customer's financial history."""
     async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {token}"}, timeout=15) as http:
@@ -98,6 +115,7 @@ async def _all(http: httpx.AsyncClient, path: str, **params) -> list[dict]:
 async def load(token: str, today: str | None = None) -> Ledger:
     headers = {"Authorization": f"Bearer {token}"}
     async with httpx.AsyncClient(base_url=BANKING_API_URL, headers=headers, timeout=30) as http:
+        today = today or await bank_today(http)   # the e-banking normally passes it; else the bank's demo date
         customer, accounts, bookings, cards, upcoming, standing, loans, portfolio = await asyncio.gather(
             _get(http, "/customer"), _get(http, "/accounts"), _all(http, "/bookings"), _get(http, "/cards"),
             _get(http, "/upcoming-payments"), _get(http, "/standing-orders"), _get(http, "/loans"), _get(http, "/portfolio"))
@@ -145,7 +163,7 @@ async def load(token: str, today: str | None = None) -> Ledger:
         await refine(str((customer or {}).get("customer_id") or ""), entries)
     except Exception as exc:   # never block the banking data on the model: the payments simply stay «Sonstiges»
         print(f"payee categorisation skipped: {type(exc).__name__}", flush=True)
-    day = dt.date.fromisoformat(today) if today else dt.date.today()
+    day = dt.date.fromisoformat(today)
     return Ledger(day, customer, accounts, entries, upcoming.get("items", []), standing.get("items", []),
                   loans.get("items", []), own_ibans, portfolio or {})
 

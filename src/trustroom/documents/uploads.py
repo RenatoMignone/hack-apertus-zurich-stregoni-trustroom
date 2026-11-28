@@ -7,7 +7,9 @@ document ID for the chat tool in analysis.py.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import json
 import os
 import re
 import zipfile
@@ -19,6 +21,7 @@ import httpx
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 
 from trustroom.banking.ledger import BANKING_API_URL
+from trustroom.documents import qrbill
 from trustroom.persistence import store
 from trustroom.web.sessions import authenticated_customer
 
@@ -34,12 +37,14 @@ CREATE TABLE IF NOT EXISTS document_texts (
     customer_id TEXT NOT NULL, doc_id TEXT NOT NULL, filename TEXT NOT NULL, doc_type TEXT NOT NULL,
     text TEXT NOT NULL, chars_total INTEGER NOT NULL, conversation_id INTEGER, created_at TEXT NOT NULL,
     PRIMARY KEY (customer_id, doc_id));
+CREATE TABLE IF NOT EXISTS document_qr (
+    customer_id TEXT NOT NULL, doc_id TEXT NOT NULL, payload_json TEXT NOT NULL, PRIMARY KEY (customer_id, doc_id));
 """
 
 
 def _ensure() -> None:
     with store._lock:
-        store._db().execute(_SCHEMA)
+        store._db().executescript(_SCHEMA)
 
 
 # ------------------------------------------------------------------------------------------- type
@@ -143,6 +148,23 @@ def _get(cid: str, doc_id: str | None = None, *, exact: bool = False) -> dict | 
     return rows[0] if rows else None
 
 
+def save_qr(cid: str, doc_id: str, qr: dict | None) -> None:
+    """The parsed Swiss QR bill of a document (documents/qrbill.py), kept apart from the OCR text: untrusted data that
+    only prefills a payment proposal, and is compared with the printed text to spot a tampered invoice."""
+    _ensure()
+    if qr:
+        store._x("INSERT OR REPLACE INTO document_qr VALUES (?,?,?)", (cid, doc_id, json.dumps(qr, ensure_ascii=False)))
+
+
+def qr_of(cid: str, doc_id: str) -> dict | None:
+    _ensure()
+    rows = store._q("SELECT payload_json FROM document_qr WHERE customer_id=? AND doc_id=?", (cid, doc_id))
+    try:
+        return json.loads(rows[0]["payload_json"]) if rows else None
+    except (ValueError, TypeError):
+        return None
+
+
 def list_docs(cid: str, limit: int = 10) -> list[dict]:
     _ensure()
     return store._q("SELECT doc_id, filename, doc_type, chars_total, created_at, conversation_id FROM document_texts WHERE customer_id=? "
@@ -244,6 +266,11 @@ async def upload(file: UploadFile = File(...), access_token: str | None = Form(N
     filename = PurePosixPath((file.filename or "").replace("\\", "/")).name
     content_type = file_type(filename, content)
     md = await ocr(filename, content, content_type)
+    try:   # Swiss QR bill: decode the QR code of the payment part (PDF pages or photo); never fails the upload
+        qr = await asyncio.to_thread(qrbill.read, content, content_type) if "wordprocessing" not in content_type else None
+    except Exception as exc:
+        print(f"qrbill error: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+        qr = None
     try:
         async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {tok}"}, timeout=60) as http:
             up = await http.post("/documents", files={"file": (filename, content, content_type)},
@@ -258,6 +285,9 @@ async def upload(file: UploadFile = File(...), access_token: str | None = Form(N
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         raise HTTPException(502, "E-banking could not save the document. Please try again.") from exc
     info = save(cid, doc_id, filename, md, conversation_id)
+    save_qr(cid, doc_id, qr)
+    if qr:
+        info["qr_bill"] = {"valid": qr["valid"], "amount": qr["amount"], "currency": qr["currency"]}
     return {**info, "uploaded_at": doc.get("uploaded_at"), "size_bytes": doc.get("size_bytes")}
 
 

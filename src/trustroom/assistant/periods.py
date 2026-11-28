@@ -7,9 +7,9 @@ import datetime as dt
 import re
 
 MONTHS = {
-    1: "january|januar|jänner|gennaio|janvier", 2: "february|februar|febbraio|février|fevrier|févr", 3: "march|märz|marz|marzo|mars|mrz",
-    4: "april|aprile|avril|avr", 5: "may|mai|maggio", 6: "june|juni|giugno|juin|giu", 7: "july|juli|luglio|juillet|juil|lug",
-    8: "august|agosto|août|aout|auguscht", 9: "september|settembre|septembre|septämber|sept", 10: "october|oktober|ottobre|octobre|okt|ott",
+    1: "january|januar|jänner|janner|gennaio|janvier", 2: "february|februar|febbraio|février|fevrier|févr", 3: "march|märz|marz|marzo|mars|mrz|merz",
+    4: "april|aprile|avril|avr|aprill", 5: "may|mai|maggio", 6: "june|juni|giugno|juin|giu", 7: "july|juli|luglio|juillet|juil|lug",
+    8: "august|agosto|août|aout|auguscht|augscht|augschte|ougscht|ougschte|augusto", 9: "september|settembre|septembre|septämber|sept", 10: "october|oktober|ottobre|octobre|okt|ott|oktöber",
     11: "november|novembre|novämber", 12: "december|dezember|dicembre|décembre|decembre|dezämber|dez|dic|déc",
 }
 LAST_MONTH = r"last month|previous month|letzten monat|vormonat|vergangenen monat|mese scorso|scorso mese|mois dernier|mois passé"
@@ -35,10 +35,10 @@ QUARTER = re.compile(r"\bq\s?([1-4])\b|\b([1-4])\s?q\b|"
 SEASONS = [  # (pattern, first month, length in months); winter starts in December of the year before
     (r"summer|sommer\w*|sumer|(?<!real )estate|estiv\w*|été", 6),
     (r"autumn|fall\b|herbst\w*|herbscht|autunno|automne", 9),
-    (r"winter\w*|inverno|hiver", 12),
+    (r"winter\w*|inverno|hiver|sportferien\w*|sportferie\w*|skiferien\w*|ski holidays?|ski week|ski trip|settimana bianca|vacances de ski|vacances d'hiver", 12),
     (r"spring\b|frühling|frühjahr|früelig|primavera|printemps", 3),
 ]
-_YEAR = r"(?:year|yaer|yeer|jahr|johr|anno|année|an)"
+_YEAR = r"(?:year|yaer|yeer|yr|jahr|johr|anno|année|an)"
 LAST_YEAR_RX = (r"last " + _YEAR + r"|previous " + _YEAR + r"|letzte[sn]? jahr|letscht\w* johr|vergangenen jahr|vorjahr|anno scorso|l'anno scorso|"
                 r"anno passato|année dernière|année passée|l'an dernier|l'an passé|a year (ago|before)|year before")
 THIS_YEAR_RX = r"so far this year|this year so far|year so far|year to date|\bytd\b|seit jahresbeginn|seit anfang jahr|bisher dieses jahr|" \
@@ -154,7 +154,7 @@ def _year_ctx(t: str, today: dt.date) -> int | None:
     return None
 
 
-SINCE_RX = re.compile(r"\b(?:since|seit|seitdem|sit|dalla|dalle|dal|dall'|da|depuis|à partir de|a partire da|ab)\b((?:\s+[\w'’.]+){0,3}?)\s*(?:\s|d'|d’)(?:le |la |l'|l’|dem |der |den |the |il |lo |les )?"
+SINCE_RX = re.compile(r"\b(?:since|seit|seitdem|sit|sitt|sid|dalla|dalle|dal|dall'|da|depuis|dès|à partir de|a partire da|ab|from|starting|starting from)\b((?:\s+[\w'’.]+){0,3}?)\s*(?:\s|d'|d’)(?:le |la |l'|l’|dem |der |den |the |il |lo |les )?"
                       r"(?P<w>" + "|".join([rx for rx, _ in SEASONS] + [n for n in MONTHS.values()]) + r")(?P<hol>ferien|ferie|färie)?(?![a-zäöüéèûç])", re.I)
 HOLIDAYS = r"(ferien|ferie|färie|holidays?|vacations?|break|vacanze|vacances)"
 SCHOOL_START = re.compile(r"\b(?:since|seit|sit|dall?'?|dalla|depuis)\b.{0,25}\b(schulbeginn|schulanfang|schuelbeginn|school start|start of school|"
@@ -215,7 +215,85 @@ def since(t: str, today: dt.date) -> tuple[str, str] | None:
     return None
 
 
+HALF_YEAR = re.compile(
+    r"\b(?P<h1>erste[snm]?|ersch?te[snm]?|1\.|first|primo|prima|premier|première|1er)\s*(?:halbjahr\w*|halbjohr\w*|half[- ]?year|half of (?:the |this |last )?(?:year|yr|20\d\d)|semestre|semester|metà dell'anno|moitié de l'année)|"
+    r"\b(?P<h2>zweite[snm]?|zwöite[snm]?|2\.|second|secondo|seconda|deuxième|second)\s*(?:halbjahr\w*|halbjohr\w*|half[- ]?year|half of (?:the |this |last )?(?:year|yr|20\d\d)|semestre|semester|metà dell'anno|moitié de l'année)|"
+    r"\b(?P<hh1>h1)\b|\b(?P<hh2>h2)\b", re.I)
+
+
+def half_year(t: str, today: dt.date) -> tuple[str, str] | None:
+    """«im ersten Halbjahr», «first half of the year», «primo semestre», «premier semestre», «H2 2025»: January–June or
+    July–December (of the named year, else the latest one that has started)."""
+    m = HALF_YEAR.search(t)
+    if not m:
+        return None
+    second = bool(m.group("h2") or m.group("hh2"))
+    year = _year_ctx(t, today)
+    if year is None:
+        year = today.year if (not second or today >= dt.date(today.year, 7, 1)) else today.year - 1
+    a = dt.date(year, 7 if second else 1, 1)
+    return _clamp(a, dt.date(year, 12, 31) if second else dt.date(year, 6, 30), today)
+
+
+_ALL_MONTH_WORDS = sorted({w for n in MONTHS.values() for w in n.split("|") if len(w) >= 6})
+_NOT_MONTH = {"aprire", "aprite", "maggior", "marche", "marcher", "augusta", "jungle", "julien", "junior"}
+
+
+def _lev1(a: str, b: str) -> bool:
+    """True when a and b differ by at most one insertion, deletion or substitution."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) <= 1
+    if len(a) > len(b):
+        a, b = b, a
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    return a[i:] == b[i + 1:]
+
+
+def fix_months(t: str) -> str:
+    """A month name with one typo («Agust», «Setember», «Oktobr», «Novmber», «decembre»): the month itself, so that the
+    period is never dropped. Only words of 6+ letters, one edit away from a month name of 6+ letters."""
+    def repl(m):
+        w = m.group(0)
+        lw = w.lower()
+        if lw in _NOT_MONTH or lw in _ALL_MONTH_WORDS:
+            return w
+        hit = next((mw for mw in _ALL_MONTH_WORDS if _lev1(lw, mw)), None)
+        return hit or w
+    return re.sub(r"[a-zäöüéèàçû]{5,}", repl, t, flags=re.I)
+
+
+def _lev(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i]
+        for j, y in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
+        prev = cur
+    return prev[-1]
+
+
+_SINCE_WORD = re.compile(r"\b(?:since|seit|sit|sitt|sid|dal|dalla|dall'|depuis|dès|from|ab|a partire da|à partir de)\s+(?:dem |der |den |the |il |le |la |l')?([a-zäöüéèàçû]{4,})", re.I)
+
+
+def unresolved_period(text: str, today: dt.date) -> str | None:
+    """A period the customer named that the code cannot resolve («sit Augstä», «since Setmber»): the word, so the caller asks
+    instead of silently answering for all time. None when the period resolves or nothing period-like is named."""
+    t = (text or "").lower()
+    if resolve(t, today):
+        return None
+    for m in _SINCE_WORD.finditer(t):
+        w = m.group(1)
+        if any(_lev(w, mw) <= 2 for mw in {x for n in MONTHS.values() for x in n.split("|") if len(x) >= 5}):
+            return w
+    return None
+
+
 def _single(t: str, today: dt.date) -> tuple[str, str] | None:
+    t = fix_months(t)
     if r := explicit_range(t, today):
         return r
     if r := school_year(t, today):
@@ -244,6 +322,8 @@ def _single(t: str, today: dt.date) -> tuple[str, str] | None:
         return first.isoformat(), _month_end(first.year, first.month).isoformat()
     if re.search(THIS_MONTH, t):
         return today.replace(day=1).isoformat(), today.isoformat()
+    if r := half_year(t, today):
+        return r
     year = _year_ctx(t, today)
     q = QUARTER.search(t)
     if q:

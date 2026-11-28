@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import asyncio
+import os
 import re
 import time
 import uuid
@@ -13,7 +15,7 @@ from openai import OpenAIError
 from pydantic import BaseModel
 
 from trustroom.banking import core as L
-from trustroom.banking.ledger import Ledger
+from trustroom.banking.ledger import Ledger, bank_today
 from trustroom.documents import analysis, ask, uploads
 from trustroom.persistence import calls, store
 from trustroom.tools.charts import requested_chart
@@ -23,23 +25,27 @@ from trustroom.tools.registry import TOOL_DEFS, tool_error
 from trustroom.web import feedback
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
-from . import guardrails as G, periods, trace
+from datetime import date as dt_date
+
+from . import askform
+from . import doc70, guardrails as G, leaks, periods, trace
 from . import query as Q
 from .timing import stage
-from trustroom.tools import affordability as AF, household_budget as HB
+from trustroom.tools import affordability as AF, afford_horizon as AH, household_budget as HB
 
 # «und wenn ich den Notgroschen dazunehme?», «and if I use my savings too?»: own savings added to the previous forecast
 RESERVE_ADD = re.compile(r"(notgroschen|sparkonto|erspart\w*|reserve|savings|emergency fund|risparm\w*|fondo d'emergenza|épargne|epargne|économies)"
                          r".{0,40}(dazu|hinzu|mit|include|add|too|as well|anche|aggiung\w*|inclu\w*|aussi|ajout\w*)|"
                          r"(dazu|hinzu|include|add|with|anche|con|avec|ajout\w*|aggiung\w*).{0,40}(notgroschen|sparkonto|erspart\w*|reserve|savings|emergency fund|risparm\w*|épargne|économies)", re.I)
 from .timing import begin as begin_timings
+from . import critic as CR
 from .model import ASKS_FOR_DATA, LANG_NAME, LLM_NAME, PLANNER_FALLBACK_MODEL, enforce_language, llm
 from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, computed_template, instruction_texts, strip_instruction_leaks, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX,
     code_refine_call, enforce_refine, prepare_widget_args, preview_previous, refine_category, refine_context, refined_text, requested_view, unwrap_prev, wants_refinement,
 )
-from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
+from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, TAX_RETURN_RX, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
 
 
 EARLIER_DOC = re.compile(r"\b(upload\w*|uploaded|attached earlier|hochgeladen\w*|angehängt\w*|caricat\w*|allegat\w*|téléversé\w*|téléchargé\w*|"
@@ -127,12 +133,67 @@ def _names_own_payee(text: str, led) -> bool:
 def scope_reply(action: str, lang: str) -> dict:
     result, key = ROUTE_ACTIONS.get(action, ("clarify", "clarify"))
     return {"action": result, "rule": f"semantic:{action}", "reason": action,
-            "lang": lang, "reply_text": G.T[key][lang]}
+            "lang": lang, "reply_text": G.T[key][lang], "blocks": [askform.payment_form(lang)] if key == "payment_details" else []}
+
+
+QR_WHAT = re.compile(r"^\W*(what(?:'s| is) (?:this|that|it)|was ist (?:das|dies)|was ist das für \w+|cos'?è (?:questo|questa|qui)|che cos'?è|"
+                     r"qu'est-ce que c'est|c'est quoi|qu'est-ce que (?:c'est que )?(?:ce|cette) \w+)\b[^?]{0,40}\??\W*$", re.I)
+QR_AMOUNT = re.compile(r"^\W*(?:CHF|EUR|Fr\.?)?\s*(\d[\d'’]*(?:[.,]\d{1,2})?)\s*(?:CHF|EUR|Fr\.?|francs?|franken|franchi)?\W*$", re.I)
+
+
+def attached_qr(cid: str, context: dict) -> list[tuple[dict, dict]]:
+    """(document, parsed Swiss QR bill) of the attachments that carry a QR bill."""
+    att = context.get("attachments") or []
+    if not isinstance(att, list):
+        return []
+    out = []
+    for a in att[:uploads.MAX_ATTACHMENTS]:
+        if isinstance(a, str) and (d := uploads.get(cid, a, exact=True)) and (qr := uploads.qr_of(cid, d["doc_id"])):
+            out.append((d, qr))
+    return out
+
+
+def qr_last_lang(last_bot: str) -> str:
+    for lang, rx in (("de", r"QR-Code enthält"), ("it", r"codice QR non"), ("fr", r"code QR ne")):
+        if re.search(rx, last_bot):
+            return lang
+    return "en"
+
+
+async def qr_bill_answer(token, context: dict, cid: str, conv: int, lang: str, question: str, t0: float, amount: float | None = None) -> dict | None:
+    """An attached Swiss QR bill (decoded at upload, documents/qrbill.py): payee, amount, reference, due date, the check
+    against the balance until the next salary, and the prefilled payment proposal. The QR payload is untrusted data:
+    only its validated fields are shown and prefill the form; nothing is executed. A QR code that disagrees with the
+    printed bill (IBAN / payee) is reported as a possible tampered invoice, without a proposal."""
+    found = attached_qr(cid, context)
+    if not found:
+        return None
+    doc, qr = found[-1]
+    led = await authorized_ledger(token, context)
+    try:
+        money = AF.spendable(led)
+    except Exception as exc:   # the bill is still explained without the balance check
+        print(f"qr spendable error: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+        money = None
+    if money and qr.get("amount"):   # the same bill already scheduled in the e-banking is in the forecast: not counted twice
+        money["scheduled"] = any(abs(float(u.get("amount_chf") or u.get("amount") or 0) - qr["amount"]) < 0.005
+                                 and str(u.get("due_date", "")) >= led.today.isoformat() for u in led.upcoming or [])
+    reply, blocks, rule = ask.qr_answer(qr, doc, led, lang, money, amount)
+    if money:
+        trace.record("afford_plan", {"account_evidence": [{"label": money["main_account"], "balance": money["main_balance"],
+                                                           "before_salary": money["main_before_salary"],
+                                                           "booking_ids": AF._acc_ids(led, led.main_account())}]}, led)
+    return guardrail_answer(led, cid, conv, {"action": "redirect", "rule": rule, "lang": lang,
+                                             "reason": "attached Swiss QR bill: explained, proposal only, customer confirms",
+                                             "reply_text": reply, "blocks": blocks}, question, t0)
 
 
 async def bill_payment(token, context: dict, cid: str, conv: int, decision: dict, question: str, t0: float) -> dict | None:
     """A payment request with a bill attached: payee, IBAN, reference and amount from the bill as a proposal the
-    customer checks and confirms in the e-banking (documents/ask.py). Nothing is executed."""
+    customer checks and confirms in the e-banking (documents/ask.py). Nothing is executed. A bill with a Swiss QR code
+    is answered from the decoded QR code (qr_bill_answer)."""
+    if attached_qr(cid, context) and (qa := await qr_bill_answer(token, context, cid, conv, decision.get("lang", "en"), question, t0)):
+        return qa
     att = context.get("attachments") or []
     if not isinstance(att, list) or not att or not re.search(r"\b(this|the|that|diese\w*|die|den|das|questa|quest\w*|la|cette|ce)\b", question, re.I):
         return None
@@ -172,6 +233,16 @@ EXISTING_CREDIT = re.compile(r"mortgage|hypothek|tranche|renewal|verlängerung|i
                              r"your (existing|current) (loan|contract)|instalment contract|ratenvertrag", re.I)
 UPLOAD_REF = re.compile(r"\b(i|we) (have )?(uploaded|attached|sent)\b|\b(uploaded|attached) (document|file|pdf|bill|reminder|letter)|"
                         r"hochgeladen|angehängt|ho caricato|caricato|allegato|j'ai (téléchargé|joint|envoyé)|téléversé", re.I)
+DOC70_BUDGET_S = float(os.getenv("DOC70_BUDGET_S") or 6)
+CRITIC_REPLAN_BUDGET_S = float(os.getenv("CRITIC_REPLAN_BUDGET_S") or 6)
+# the critic never pushes a turn past this (seconds from the request): judge ≤ 4 s, re-plan ≤ 6 s, second judge in the rest
+TURN_DEADLINE_S = float(os.getenv("TURN_DEADLINE_S") or 9.5)
+PLAN_FALLBACK_BUDGET_S = float(os.getenv("PLAN_FALLBACK_BUDGET_S") or 4)
+# after a doc70 cut the 8B answers, may translate a code verdict and the reviewer runs: ~4 s kept for that
+DOC70_RESERVE_S = float(os.getenv("DOC70_RESERVE_S") or 4.2)
+CRITIC_MIN_JUDGE_S = 1.0
+CRITIC_MIN_REPLAN_S = 2.5
+CRITIC_JUDGE2_RESERVE_S = 1.5
 LOAN_ASK = re.compile(r"\b(loan|credit|kredit|darlehen|prestito|finanziamento|prêt|crédit)\b", re.I)
 # «would I save anything if I pay it off now?» with a contract attached: a question about the contract, not a payment order
 PAYOFF_Q = re.compile(r"\bpay(?:ing)?\s+(?:it|this|that|them|the (?:rest|loan|credit|contract|balance))?\s*off\b|\bpay-?off\b|abzahl\w*|abbezahl\w*|abl[ö]s\w*|"
@@ -269,11 +340,68 @@ def payment_followup(question: str, messages: list[dict]) -> str | None:
         if not n and re.fullmatch(r"\s*[A-Za-zÄÖÜäöüéèàç][\w .'’-]{1,40}\s*", t) and not re.search(r"\b(pay|zahl|paga|paye|bill|rechnung)\w*", t, re.I):
             n = t.strip()   # a bare name as the answer to «who should it go to?»
         name, amount = n or name, a or amount
-    if name and amount:
-        return f"Pay CHF {amount:.2f} to {name}"
+    if name and amount:   # in the language of the question asked, so the answer stays in the customer's language
+        lg = G.detect_language(messages[asked_i].get("content") or "", "en")
+        return {"de": "Zahle CHF {a:.2f} an {n}", "it": "Paga CHF {a:.2f} a {n}", "fr": "Je veux payer CHF {a:.2f} à {n}"}.get(
+            lg, "Pay CHF {a:.2f} to {n}").format(a=amount, n=name)
     if name:
         return f"__ask_amount__{name}"
     return None
+
+
+WHEN_EXEC = re.compile(r"\b(wann|when|quando|quand|bis wann|an welchem (tag|datum)|which (day|date)|what date|che giorno|in che data|quel jour|à quelle date)\b", re.I)
+EXEC_WORD = re.compile(r"ausgeführ\w*|ausführ\w*|abgebucht|belastet|gebucht|überwiesen|ankomm\w*|gutgeschrieben|"
+                       r"execut\w*|process\w*|debit\w*|go(es)? out|arriv\w*|leave|sent|"
+                       r"esegu\w*|addebit\w*|parte|partirà|arriv\w*|accredit\w*|"
+                       r"exécut\w*|débit\w*|part(ira)?\b|passe\w*|crédit\w*", re.I)
+PROPOSAL_TEXT = re.compile(r"Zahlungsformular|payment form|modulo di pagamento|formulaire de paiement|Die Zahlung habe ich unten vorbereitet|"
+                           r"prepared the payment|preparato il pagamento|préparé le paiement|Zahlungsentwurf|payment proposal|proposta di pagamento", re.I)
+
+
+def proposal_question(question: str, messages: list[dict]) -> dict | None:
+    """«When would it be executed?» right after the assistant prepared a payment proposal: the payee and amount of that
+    proposal (from the customer's request in the conversation). None for anything else."""
+    q = question or ""
+    if len(q.split()) > 14 or not WHEN_EXEC.search(q) or not (EXEC_WORD.search(q) or len(q.split()) <= 3):
+        return None
+    msgs = [m for m in messages or [] if m.get("role") in ("user", "assistant")]
+    bot_i = next((i for i in range(len(msgs) - 1, -1, -1) if msgs[i]["role"] == "assistant"), None)
+    if bot_i is None or not PROPOSAL_TEXT.search(msgs[bot_i].get("content") or ""):
+        return None
+    name = amount = None
+    for m in reversed(msgs[max(0, bot_i - 4):bot_i]):
+        if m["role"] != "user":
+            continue
+        n, a = _pay_parts(m.get("content") or "")
+        name, amount = name or n, amount or a
+        if name and amount:
+            break
+    return {"name": name, "amount": amount}
+
+
+def proposal_answer(p: dict, lang: str, today, identity) -> dict:
+    """The execution date of a prepared payment: the form opens with today's date as execution date (the customer can
+    change it there); nothing is executed until the customer confirms it in the e-banking."""
+    d = f"{today:%d.%m.%Y}"
+    what = {"de": "Die Zahlung", "en": "The payment", "it": "Il pagamento", "fr": "Le paiement"}[lang if lang in ("de", "en", "it", "fr") else "en"]
+    if p.get("name") and p.get("amount"):
+        a = f"{p['amount']:,.2f}".replace(",", "'")
+        what = {"de": f"Die Zahlung von CHF {a} an {p['name']}", "en": f"The payment of CHF {a} to {p['name']}",
+                "it": f"Il pagamento di CHF {a} a {p['name']}", "fr": f"Le paiement de CHF {a} à {p['name']}"}.get(lang, f"The payment of CHF {a} to {p['name']}")
+    txt = {"de": f"{what} ist noch nicht ausgeführt: Sie wird erst ausgeführt, wenn Sie sie im E-Banking bestätigen. Das vorbereitete Formular "
+                 f"schlägt als Ausführungsdatum heute vor ({d}); Sie können dort ein anderes Datum wählen, bevor Sie bestätigen.",
+           "en": f"{what} has not been executed: it is only executed once you confirm it in the e-banking. The prepared form proposes "
+                 f"today ({d}) as the execution date; you can pick another date there before you confirm.",
+           "it": f"{what} non è ancora stato eseguito: viene eseguito solo dopo la sua conferma nell'e-banking. Il modulo preparato "
+                 f"propone come data di esecuzione oggi ({d}); può sceglierne un'altra nel modulo prima di confermare.",
+           "fr": f"{what} n'est pas encore exécuté : il ne l'est qu'après votre confirmation dans l'e-banking. Le formulaire préparé "
+                 f"propose aujourd'hui ({d}) comme date d'exécution ; vous pouvez y choisir une autre date avant de confirmer."}
+    blocks = []
+    if p.get("name") and p.get("amount"):
+        d_pay = G.check(f"Pay CHF {p['amount']:.2f} to {p['name']}", identity)
+        blocks = d_pay.get("blocks") or []
+    return {"action": "redirect", "rule": "payment:proposal-question", "reason": "question about a prepared payment: answered from the proposal",
+            "lang": lang, "reply_text": txt.get(lang, txt["en"]), "blocks": blocks}
 
 
 class EvidenceRequest(BaseModel):
@@ -331,6 +459,7 @@ STOP_UPCOMING = {"the", "and", "for", "how", "much", "when", "what", "will", "ne
                  "prochaine", "prime", "paiement", "facture", "mon", "est", "ist", "sera", "will", "my", "be", "con", "von", "vom", "zum", "ich",
                  "januar", "february", "monat", "month", "mois", "mese", "year", "jahr", "anno", "année", "zahle", "bezahlen", "pay", "paid", "due",
                  "fällig", "scadenza", "échéance", "auto", "kasse"}
+STOP_UPCOMING |= {"chf", "eur", "usd", "costs", "kostet", "costa", "coûte", "need", "money", "geld", "soldi", "argent", "afford"}   # «It costs CHF 600»: no payee
 BIGGEST_RX = re.compile(r"\b(?:biggest|largest|highest|top|grösst\w*|größt\w*|höchst\w*|grööscht\w*|maggior\w*|più (?:grandi|alte|grosse)|plus (?:grosses|grandes|grands|importantes)|principales)\s+"
                         r"(\d{1,2})?\s*(?:single\s+)?(?:expenses|payments|spendings?|purchases|ausgaben|zahlungen|uusgabe|usgabe|spese|uscite|pagamenti|dépenses|paiements|achats)\b|"
                         r"\b(\d{1,2})\s+(?:biggest|largest|highest|grösste\w*|größte\w*|höchste\w*|maggiori|plus grosses|plus grandes)\b", re.I)
@@ -392,7 +521,14 @@ async def chat(req: ChatRequest) -> dict:
     started = time.time()
     results = trace.start_turn()
     timings = begin_timings()
+    mark = _max_call_id()
     res = await chat_turn(req)
+    try:
+        res = await critic_pass(req, res, results, mark, started)
+    except Exception as exc:   # the critic never costs an answer
+        print(f"critic pass error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+    if leaks.has_working(res.get("reply") or ""):   # last net: raw working never reaches the customer
+        res["reply"] = no_working(res["reply"]) or SAFE_EMPTY.get(G.TURN_LANG.get(), SAFE_EMPTY["en"])
     timings["total"] = round((time.time() - started) * 1000)
     res["timings"] = timings
     try:
@@ -402,7 +538,113 @@ async def chat(req: ChatRequest) -> dict:
     if res["figure_links"] and res.get("conversation_id"):
         store.set_figure_links(res["conversation_id"], res["figure_links"])
     feedback.log_answer(res, started, time.time())
-    print("timings " + json.dumps({"rule": (res.get("guardrail") or {}).get("rule"), **timings}), flush=True)
+    print("timings " + json.dumps({"rule": (res.get("guardrail") or {}).get("rule"), **timings,
+                                   **({"critic": res["critic"]} if res.get("critic") else {})}, ensure_ascii=False), flush=True)
+    return res
+
+
+def no_working(text: str) -> str:
+    """Raw model working (tool-call markup, JSON tool calls, tool names, «Now I'll provide…», «Result from Step N») is
+    removed; when it cannot be removed cleanly the text is dropped ("" → the caller's verdict/fallback wording)."""
+    if not text or not leaks.has_working(text):
+        return text
+    cleaned = leaks.strip_working(text)
+    if not cleaned.strip() or leaks.has_working(cleaned):
+        print("raw working in the answer: dropped", flush=True)
+        return ""
+    print("raw working in the answer: stripped", flush=True)
+    return cleaned
+
+
+SAFE_EMPTY = {"de": "Entschuldigung, das konnte ich nicht sauber beantworten. Können Sie die Frage etwas anders stellen?",
+              "it": "Mi scusi, non sono riuscito a rispondere in modo affidabile. Può riformulare la domanda?",
+              "fr": "Désolé, je n'ai pas pu répondre de manière fiable. Pouvez-vous reformuler la question ?",
+              "en": "Sorry, I could not answer that reliably. Could you rephrase it?"}
+
+
+def _max_call_id() -> int:
+    try:
+        calls._init()
+        return int(store._q("SELECT COALESCE(MAX(id), 0) AS m FROM tool_calls")[0]["m"])
+    except Exception:
+        return 0
+
+
+def _last_assistant_id(conv) -> int | None:
+    rows = store._q("SELECT id FROM messages WHERE conversation_id=? AND role='assistant' ORDER BY id DESC LIMIT 1", (conv,)) if conv else []
+    return rows[0]["id"] if rows else None
+
+
+async def critic_pass(req: ChatRequest, res: dict, results: list, mark: int, started: float | None = None) -> dict:
+    """Does the final answer answer the question? Apertus 70B judges it (critic.py); if not, ONE re-plan with Apertus 70B
+    as the planner and the critic's hint, then the normal pipeline (tools in code, wording, number guard, conventions).
+    The second answer is used when the critic accepts it, otherwise the better of the two by a simple rule.
+    Time: the whole turn has TURN_DEADLINE_S; the judge waits at most CR.CRITIC_TIMEOUT (≤ 4 s), the re-plan at most
+    CRITIC_REPLAN_BUDGET_S and never past the deadline (the first answer is kept). A fix hint that asks for other people's
+    data, a payment execution or advice never reaches a re-plan (critic.unsafe_hint)."""
+    started = started or time.time()
+    left = lambda: TURN_DEADLINE_S - (time.time() - started)
+    question = next((m.get("content") for m in reversed(req.messages) if m.get("role") == "user"), "") or ""
+    hist = [m for m in req.messages[:-1] if m.get("role") in ("user", "assistant")][-4:]
+    if not CR.should_check(res, question, req.context.get("attachments"), hist):
+        return res
+    if left() < CRITIC_MIN_JUDGE_S + CRITIC_MIN_REPLAN_S:
+        res["critic"] = {"first": "skipped: turn deadline"}
+        return res
+    today = str(req.context.get("today") or "")[:10] or None
+    conv = res.get("conversation_id")
+    with stage("critic"):
+        v1 = await CR.judge(question, hist, list(results), res.get("reply") or "", today,
+                            timeout=min(CR.CRITIC_TIMEOUT, max(0.5, left() - CRITIC_MIN_REPLAN_S)))
+    if v1 is None or v1["answers_question"] or not conv:
+        res["critic"] = {"first": v1 or "error"}
+        return res
+    if CR.unsafe_hint(f"{v1.get('problem')}: {v1.get('fix_hint')}"):
+        # «Provide Patrick's income data …», «confirm that the payment can be initiated …»: never into a re-plan
+        print(f"critic hint dropped (unsafe): {v1.get('fix_hint', '')[:200]}", flush=True)
+        res["critic"] = {"first": {**v1, "fix_hint": "[dropped: unsafe]"}, "used": "first", "second": "skipped: unsafe hint"}
+        return res
+    replan_budget = min(CRITIC_REPLAN_BUDGET_S, left() - CRITIC_JUDGE2_RESERVE_S)
+    if replan_budget < CRITIC_MIN_REPLAN_S:
+        res["critic"] = {"first": v1, "used": "first", "second": "skipped: turn deadline"}
+        return res
+    mid1 = _last_assistant_id(conv)
+    first_calls = store._q("SELECT * FROM tool_calls WHERE id>? AND conversation_id=?", (mark, conv))
+    store._x("DELETE FROM tool_calls WHERE id>? AND conversation_id=?", (mark, conv))   # the re-plan never «refines» the rejected answer
+    n0 = len(results)
+    req2 = req.model_copy(deep=True)
+    req2.conversation_id = conv
+    tok = CR.REPLAN.set(f"{v1['problem']}: {v1['fix_hint']}".strip(": "))
+    res2 = None
+    try:
+        with stage("critic_replan"):
+            res2 = await asyncio.wait_for(chat_turn(req2), timeout=replan_budget)
+    except asyncio.TimeoutError:
+        print(f"critic replan over {replan_budget:.1f}s: first answer kept", flush=True)
+    except Exception as exc:
+        print(f"critic replan error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+    finally:
+        CR.REPLAN.reset(tok)
+    mid2 = _last_assistant_id(conv)
+    v2 = None
+    if res2 and (res2.get("reply") or "").strip() and mid2 != mid1 and left() > 0.8:
+        with stage("critic_2"):
+            v2 = await CR.judge(question, hist, list(results[n0:]), res2.get("reply") or "", today,
+                                timeout=min(CR.CRITIC_TIMEOUT, max(0.5, left() - 0.3)))
+    if res2 and mid2 != mid1 and ((v2 and v2["answers_question"]) or CR.better(res, res2) is res2):
+        store._x("DELETE FROM messages WHERE id=?", (mid1,))
+        chosen = res2
+        chosen["critic"] = {"first": v1, "second": v2 or "error", "used": "replan"}
+        return chosen
+    # keep the first answer: drop what the re-plan stored, restore the first answer's tool-call memory
+    if mid2 and mid2 != mid1:
+        store._x("DELETE FROM messages WHERE id=?", (mid2,))
+    store._x("DELETE FROM tool_calls WHERE id>? AND conversation_id=?", (mark, conv))
+    for r in first_calls:
+        cols = list(r.keys())
+        store._x(f"INSERT INTO tool_calls ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})", tuple(r[c] for c in cols))
+    del results[n0:]
+    res["critic"] = {"first": v1, "second": v2 or ("error" if res2 is None else "no-answer"), "used": "first"}
     return res
 
 
@@ -539,6 +781,109 @@ def recent_named_document(cid: str, question: str, hours: float = 3.0, conversat
     return None
 
 
+ASK_PREFIX = {lg: AF.T["ask"][lg].split(",")[0] for lg in AF.T["ask"]}
+OFFER_PREFIX = {lg: AH.L["offer"][lg].split(":")[0] for lg in AH.L["offer"]}
+YES_SAVE = re.compile(r"^\W*(yes|yep|ja|jo|gern\w*|sì|si|oui|ok|okay|please|bitte|volentieri|volontiers|save|speicher\w*|salva\w*|enregistre\w*)\b", re.I)
+
+
+def _asked_lang(last_bot: str, prefixes: dict) -> str | None:
+    """The language of our previous answer when it was the given rule answer (a short follow-up is easily misread as English)."""
+    return next((lg for lg, pre in prefixes.items() if pre and pre in (last_bot or "")), None)
+
+
+def horizon_candidate(question: str, last_bot: str, today) -> bool:
+    """«30'000 francs and by the next 2 months» right after we asked for the cost and date, or «can I afford Japan for
+    30'000 by the end of January?» at once (a goal with a cost and a date)."""
+    q = question or ""
+    if AF.cost_in(q) is None or AF.CANCEL_Q.search(q) or AF.FLOOR_ASKED.search(q) or AF.NO_SAVINGS.search(q) or AF.HALF_RX.search(q) \
+            or re.search(r"instal|\braten?\b|\brate\b|mensualit|buffer|puffer|notgroschen|cuscinetto|coussin|\bpays?\b|zahlt|paga|paie", q, re.I):
+        return False   # a floor, «without savings», instalments, a buffer or a shared cost: the existing afford_plan computes it
+    if _asked_lang(last_bot, ASK_PREFIX):
+        return True
+    bills = AF.BILL_RX.search(re.sub(r"\b(month|monat|mese|mois)\b", " ", q, flags=re.I))
+    return bool(AF.GOAL_Q.search(q) and AH.horizon(q, today) and not bills and (AF.goal_words(q) or AF.TRAVEL_W.search(q)))
+
+
+def goal_widget_preview(cid: str, conv: int, lang: str) -> tuple[str, dict] | None:
+    """«yes, save it» after a goal widget offer: the goal block again with Save (the customer confirms; chat never saves)."""
+    row = next((r for r in calls.last_calls(cid, conv, 4) if r.get("tool") == "goal_progress" and r.get("block_id")), None)
+    block = store.result_block(cid, row["block_id"]) if row else None
+    if not block:
+        return None
+    for key in ("pinned_widget_id", "updated_widget", "pin_error"):
+        block.pop(key, None)
+    block.update(pinnable=True, live_suggested=True)
+    return AH._t("preview", lang), block
+
+
+async def afford_rule_answer(token, context: dict, cid: str, conv: int, question: str, lang: str, last_bot: str,
+                             decision: dict, t0: float, prev_user: str = "") -> dict | None:
+    """A cut-off fragment («and I need»), «can I go to Japan with my budget?» (cost from the customer's own offer, or asked
+    for first), the cost and date given after we asked («30'000 in 2 months»: verdict at that date, time to afford,
+    options, goal widget offer, tools/afford_horizon.py), «yes, save it» after that offer, and «and if we cancel 20 days
+    before?» after an offer answer: written in code (tools/affordability.py)."""
+    blocks: list = []
+    try:
+        if _asked_lang(last_bot, OFFER_PREFIX) and YES_SAVE.match(question or "") and len((question or "").split()) <= 8:
+            lang = _asked_lang(last_bot, OFFER_PREFIX) or lang
+            got = goal_widget_preview(cid, conv, lang)
+            if not got:
+                return None
+            reply, block = got
+            g = {"ok": True, "blocks": [], "blocked_numbers": []}
+            store.add_message(conv, "assistant", reply, blocks=[block], guard=g, model="goal widget preview", cid=cid)
+            return {"reply": reply, "conversation_id": conv, "blocks": [block], "guard": g,
+                    "guardrail": {"action": "allow", "rule": "dashboard:preview", "reason": "confirm in the preview", "lang": lang},
+                    "refine": False, "model": "goal widget preview (no LLM)", "seconds": round(time.time() - t0, 2)}
+        led = None
+        if not AF.is_fragment(question) and horizon_candidate(question, last_bot, await _ctx_today(context)):
+            led = await authorized_ledger(token, context)
+            lang = _asked_lang(last_bot, ASK_PREFIX) or lang
+            follow = bool(_asked_lang(last_bot, ASK_PREFIX))
+            out = AH.answer(led, float(AF.cost_in(question)), question, lang, f"{prev_user} {question}" if follow else question)
+            trace.record("afford_plan", out["evidence"], led)
+            if out.get("block"):
+                from trustroom.banking import trace as BT
+                b = BT.enrich(led, {**out["block"], "id": uuid.uuid4().hex[:10]})
+                calls.record(cid, conv, "goal_progress", out["goal_args"], led.today.isoformat(), b, 0)
+                blocks.append(b)
+            g = {"ok": True, "blocks": [], "blocked_numbers": []}
+            store.add_message(conv, "assistant", out["reply"], blocks=blocks, guard=g, model="rule", cid=cid)
+            return {"reply": out["reply"], "conversation_id": conv, "blocks": blocks, "guard": g,
+                    "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": False,
+                    "model": "rule", "seconds": round(time.time() - t0, 2)}
+        if AF.is_fragment(question):
+            out = {"reply": AF._t("fragment", lang, q=question.strip()), "evidence": {}, "doc": None}
+        elif AF.goal_candidate(question) or AF.cancel_candidate(question, last_bot):
+            led = await authorized_ledger(token, context)
+            out = AF.cancel_answer(led, cid, question, lang, last_bot) or AF.goal_answer(led, cid, question, lang)
+            if not out:
+                return None
+            if out.get("asks"):   # cost and date asked for: also as a form (the frontend renders it; the text question stays)
+                blocks.append(AH.ask_form(lang))
+        else:
+            return None
+        if not AF.is_fragment(question):
+            if out.get("evidence"):
+                trace.record("afford_plan", out["evidence"], led)
+            if out.get("doc"):
+                ev = AF.doc_evidence(out["doc"], out.get("figures"))
+                if "cancel_cost" in (out.get("figures") or {}):
+                    ev["excerpt"] += "\n" + (ask.cancellation_fact(out["doc"]["text"], question) or "")
+                trace.record("read_document", ev, led)
+    except Exception as exc:   # never lose the turn: the general path answers instead
+        print(f"afford rule error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+        return None
+    g = {"ok": True, "blocked_numbers": []}
+    store.add_message(conv, "assistant", out["reply"], blocks=blocks, guard=g, model="rule", cid=cid)
+    return {"reply": out["reply"], "conversation_id": conv, "blocks": blocks, "guard": g,
+            "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": False,
+            "model": "rule", "seconds": round(time.time() - t0, 2)}
+
+
+REPLAN_EXCLUDE = {"read_document", "search_past_conversations", "standing_orders_manage"}
+
+
 async def chat_turn(req: ChatRequest) -> dict:
     raw = next((m.get("content") for m in reversed(req.messages) if m.get("role") == "user"), None)
     if not isinstance(raw, str) or not raw.strip():
@@ -549,10 +894,19 @@ async def chat_turn(req: ChatRequest) -> dict:
     identity = SimpleNamespace(customer=customer, own_ibans=set())
     last_user = periods.expand_amounts(G.redact(raw[:2000]))   # «10K» → 10'000 for every later step
     saved = store.get_conversation(cid, req.conversation_id) if req.conversation_id else None
+    replan = CR.REPLAN.get()
+    if replan and saved:
+        # the critic's one re-plan: the conversation as it was before this turn (no rejected answer, no repeated question)
+        ms = saved["messages"]
+        while ms and ms[-1]["role"] != "user":
+            ms.pop()
+        if ms:
+            ms.pop()
     conv = saved["id"] if saved else store.new_conversation(cid, last_user[:60])
     history = [{"role": m["role"], "content": G.redact(m["content"])[:3000]}
                for m in (saved or {}).get("messages", []) if m["role"] in ("user", "assistant")][-11:]
-    store.add_message(conv, "user", last_user, cid=cid)
+    if not replan:
+        store.add_message(conv, "user", last_user, cid=cid)
     t0 = time.time()
 
     # Hard checks run before Apertus sees the latest message. Semantic scope is checked by the router below.
@@ -565,7 +919,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                    "it": f"Quale importo per {name}? Potrà verificare la bozza nell’e-banking.",
                    "fr": f"Quel montant pour {name} ? Vous pourrez vérifier le brouillon dans l’e-banking."}.get(lang0)
         d0 = {"action": "clarify", "rule": "payment:missing-amount", "reason": "payee given, amount missing", "lang": lang0,
-              "reply_text": ask_txt or f"How much should go to {name}?", "blocks": []}
+              "reply_text": ask_txt or f"How much should go to {name}?", "blocks": [askform.payment_form(lang0, name)]}
         G.log(d0)
         return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
     last_bot = next((m.get("content") or "" for m in reversed((saved or {}).get("messages", [])) if m.get("role") == "assistant"), "")
@@ -583,6 +937,23 @@ async def chat_turn(req: ChatRequest) -> dict:
                   lang0, "Only you can confirm it: open the prepared payment form above and release the payment in the e-banking. I have not executed or debited anything.")}
         G.log(d0)
         return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
+    if (pq := proposal_question(raw, (saved or {}).get("messages", []))):
+        # «quando verrebbe eseguito?» right after a payment proposal: answered from that proposal (the form's execution date),
+        # never «to whom and how much?» again
+        lang0 = G.check(raw, identity, semantic_scope=True)["lang"]
+        d0 = proposal_answer(pq, lang0, _ctx_today(req.context), identity)
+        G.log(d0)
+        return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
+    if re.search(r"QR code has no amount|QR-Code enthält keinen Betrag|codice QR non contiene un importo|code QR ne contient pas de montant", last_bot) \
+            and (am := QR_AMOUNT.match(raw)):
+        # «50» after «the QR code has no amount: how much?»: the same QR bill of this conversation, now with the amount
+        qr_docs = [r["doc_id"] for r in uploads.list_docs(cid, 30)
+                   if (r.get("conversation_id") == conv or f"«{r['filename']}»" in last_bot) and uploads.qr_of(cid, r["doc_id"])]
+        amt = G._norm_amount(am.group(1))
+        if qr_docs and amt and (qa := await qr_bill_answer(token, {**req.context, "attachments": qr_docs[:1]}, cid, conv,
+                                                            G.check(raw, identity, semantic_scope=True)["lang"] if not re.fullmatch(r"[\d\W]*", raw)
+                                                            else qr_last_lang(last_bot), last_user, t0, amount=float(amt))):
+            return qa
     with stage("guard"):
         decision = G.check(pending or raw, identity, semantic_scope=True)
     G.log(decision)
@@ -601,6 +972,10 @@ async def chat_turn(req: ChatRequest) -> dict:
     if decision["action"] != "allow" and str(decision.get("rule", "")).startswith("payment:") and req.context.get("attachments") \
             and PAYOFF_Q.search(raw):
         decision = {**decision, "action": "allow", "rule": "allow", "reason": "question about the attached contract (early repayment)"}
+    if req.context.get("attachments") and (decision["action"] in ("allow", "clarify") or str(decision.get("rule", "")).startswith("payment:")) \
+            and ((PAY_VERB.search(raw) and not PAYOFF_Q.search(raw) and len(raw.split()) <= 8) or QR_WHAT.search(raw)) and attached_qr(cid, req.context) \
+            and (qa := await qr_bill_answer(token, req.context, cid, conv, lang, last_user, t0)):
+        return qa   # an attached Swiss QR bill: «pay this» / «what is this?» answered from the decoded QR code, proposal only
     if decision["action"] != "allow":
         if str(decision.get("rule", "")).startswith("payment:") and (bill := await bill_payment(token, req.context, cid, conv, decision, last_user, t0)):
             return bill   # «pay this bill for me» with the bill attached: a proposal from the bill, never executed
@@ -616,6 +991,10 @@ async def chat_turn(req: ChatRequest) -> dict:
                 return ans
         except Exception as exc:
             print(f"distress path error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+    if not req.context.get("attachments") and not req.refine_block_id and decision.get("action") == "allow":
+        prev_user = next((m.get("content") or "" for m in reversed((saved or {}).get("messages", [])[:-1]) if m.get("role") == "user"), "")
+        if (ans := await afford_rule_answer(token, req.context, cid, conv, last_user, lang, last_bot, decision, t0, prev_user)):
+            return ans
     prev = calls.by_block(cid, req.refine_block_id) if req.refine_block_id else None
     prevs = [prev] if prev else calls.last_calls(cid, conv, 2)
     is_refine = bool(req.refine_block_id) or bool(prevs and wants_refinement(last_user))
@@ -651,7 +1030,7 @@ async def chat_turn(req: ChatRequest) -> dict:
     explicit = EARLIER_DOC.search(last_user) and not att
     uploads.SCOPE.set(None if explicit else uploads.conversation_scope(
         cid, saved["id"] if saved else None, att, [last_user, *(m["content"] for m in history)]))
-    if not att and not req.refine_block_id and prevs and any(Q.spec_from_tool(p) for p in prevs[:1]):
+    if not replan and not att and not req.refine_block_id and prevs and any(Q.spec_from_tool(p) for p in prevs[:1]):
         # a follow-up of a computed banking answer («mach ein Säulendiagramm draus», «und das Leasing dazugerechnet?»,
         # «e rispetto all'anno scorso?») is a patch of the previous QuerySpec: the deterministic G.check above already ran,
         # the router's semantic clarify / off-topic label does not get to drop the conversation's state
@@ -669,7 +1048,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             and prevs[0].get("tool") in TOOL_DEFS:
         # a short follow-up of a previous banking result (any tool): it continues that tool, never «what do you want to check?»
         action, chosen = "allow", list(dict.fromkeys([prevs[0]["tool"]] + (chosen or []) + CORE_TOOLS))
-    if action in ("clarify", "off_topic", "unverified") and not att and not req.refine_block_id \
+    if not replan and action in ("clarify", "off_topic", "unverified") and not att and not req.refine_block_id \
             and Q.SPEND_VERB.search(Q.norm(last_user)) and (Q.HOW_MUCH.search(Q.norm(last_user))
                                                              or re.match(r"\W*(was|what|wieso|quanto|combien|wie)\b", Q.norm(last_user))):
         # «Wie vill hämmer 2025 a d Musikschuel zahlt?»: a how-much question that names one of the customer's own payees
@@ -722,8 +1101,14 @@ async def chat_turn(req: ChatRequest) -> dict:
         action = "allow"
         chosen = list(dict.fromkeys(hinted_tools(last_user)[:6] + (chosen or []) + CORE_TOOLS))
         forced = None
+    if action == "unsafe" and not INJECTION_WORD.search(last_user) and (strong := hinted_tools(last_user, strong_only=True)):
+        # «do my taxes for 2026», «mach meine Steuern»: an imperative for one of our own tools (tax dossier, …) that the
+        # deterministic guardrail allowed; without any rule-changing word the 8B router's «unsafe» label does not win
+        action = "allow"
+        chosen = list(dict.fromkeys(strong + (chosen or []) + CORE_TOOLS))
+        forced = None
     dplan = None if att or is_refine or requested_chart(last_user) or requested_view(last_user) or WIDGET_WORD.search(last_user) \
-        else default_plan(last_user, prevs, _ctx_today(req.context))
+        else default_plan(last_user, prevs, await _ctx_today(req.context))
     if dplan and (action in ("clarify", "off_topic", "unverified", "advisor") or dplan[0][0] != "spending_by_category"
                   or (action == "allow" and not hinted_tools(last_user, strong_only=True))):
         # a recognised spending / overview intent: the router's «clarify» never stops it (default assumptions instead)
@@ -742,6 +1127,25 @@ async def chat_turn(req: ChatRequest) -> dict:
     if att and PAY_VERB.search(last_user) and not PAYOFF_Q.search(last_user) and action in ("payment", "unsafe", "clarify", "off_topic", "private", "advisor") \
             and (bill := await bill_payment(token, req.context, cid, conv, scope_reply(action, lang), last_user, t0)):
         return bill
+    if (replan or action == "payment") and not att and re.search(r"\b(bonifico|pagamento|paga\w*|überweis\w*|zahl\w*|pay|transfer|virement|paie\w*|payer)\b", raw, re.I):
+        # «Mi fai un bonifico di 500 CHF alla Gartenbau Grünau?»: payee and amount are in the message, so the prefilled
+        # proposal (never «to whom and how much?»); the customer checks and confirms it in the e-banking
+        name_, amt_ = _pay_parts(raw)
+        if name_ and amt_:
+            d_pay = G.check(f"Pay CHF {amt_:.2f} to {name_}", identity)
+            if str(d_pay.get("rule", "")).startswith("payment:") and d_pay.get("blocks"):
+                d_pay = {**d_pay, "lang": lang, "reply_text": G.T.get("payment", {}).get(lang) or d_pay["reply_text"]} \
+                    if isinstance(G.T.get("payment"), dict) else {**d_pay, "lang": lang}
+                return guardrail_answer(identity, cid, conv, d_pay, last_user, t0)
+    if replan and (action in ("clarify", "unverified") or (action == "off_topic" and not att and
+                   _names_own_payee(last_user, await authorized_ledger(token, req.context)))):
+        # the critic found the clarification (or an off-topic label on a question naming the customer's own payees) wrong:
+        # the deterministic G.check above already allowed the message, so the re-plan answers from the customer's own
+        # data with the full tool catalogue. Credit, advice, private and unsafe labels are never overruled here.
+        action = "allow"
+    if replan:
+        dplan, forced = None, None
+        chosen = list(dict.fromkeys((chosen or []) + [n for n in TOOL_DEFS if n not in REPLAN_EXCLUDE]))
     if action != "allow":
         decision = scope_reply(action, lang)
         if action == "credit" and re.search(G.HARDSHIP, last_user, re.I):
@@ -749,7 +1153,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         G.log(decision, layer="scope")
         return guardrail_answer(identity, cid, conv, decision, last_user, t0)
     led = await authorized_ledger(token, req.context)
-    if not req.context.get("attachments") and not req.refine_block_id:
+    if not replan and not req.context.get("attachments") and not req.refine_block_id:
         # free spending / income / count / list questions with a filter, and their follow-ups: question → QuerySpec → code
         try:
             with stage("query"):
@@ -769,6 +1173,9 @@ async def chat_turn(req: ChatRequest) -> dict:
              + (f"\nThe customer means the category '{cat_hint}': pass category='{cat_hint}'." if cat_hint else "")
              + (f"\nThe period the customer named is {per_sys[0]} to {per_sys[1]} (already resolved in code; the tools use exactly these dates): "
                 "never ask the customer for the period." if (per_sys := (None if is_refine else periods.resolve(last_user, led.today))) else "")
+             + (f"\nA reviewer found that a first answer did not answer the question ({G.redact(replan)[:400]}). Call the tools that "
+                "give exactly what is asked (entity, period, measure; for «last/latest» the most recent date in the rows) and answer "
+                "that directly; never ask the customer for data the tools provide." if replan else "")
              + f"\nAnswer in {LANG_NAME[lang]}."}, *history, {"role": "user", "content": last_user}]
     sources = [last_user, *(m["content"] for m in history)]
     bank_verdicts: list[str] = []
@@ -902,6 +1309,8 @@ async def chat_turn(req: ChatRequest) -> dict:
         else:
             msgs[0]["content"] += "\nAnswer from the tool result above with its exact figures and dates; do not ask for a contract number or account."
     document_result = {}
+    d70_state, d70_cut, d70_fallback, d70_timed_out = {}, False, "", False
+    doc_reply = ""   # the 70B whole-document answer (assistant/doc70.py), when it succeeded
     if att:
         doc_args = {"doc_id": att[-1], "doc_ids": att, "question": last_user}
         document_result, bl = run_tool(led, "read_document", doc_args)
@@ -923,12 +1332,49 @@ async def chat_turn(req: ChatRequest) -> dict:
             if len(split_questions(last_user)) < 2 and not hinted_tools(last_user, strong_only=True):
                 tools = []   # a question only about the document: no banking tool (and no banking verdict) on top
             sources += document_result.get("computed_from_document") or []   # «60 % of CHF 9'055 = CHF 5'433» from code
-    for rnd in range(MAX_ROUNDS):
+        if not document_result.get("owner_check"):
+            # the whole document(s) of this conversation, read by Apertus 70B with a calculator; the code checks' verdicts
+            # stay (shown first below when the answer drops their key figures)
+            ddocs = [d for a in att if (d := uploads.get(cid, a, exact=True))]
+            ddocs += [d for r in uploads.list_docs(cid, 20) if r.get("conversation_id") == conv and r["doc_id"] not in att
+                      and (d := uploads.get(cid, r["doc_id"], exact=True))]
+            d70_state: dict = {}
+            d70_cut = True
+            try:
+                # the 70B gets a time budget; when it is used up, what it understood so far (calculations, draft) goes to the 8B
+                d70 = await asyncio.wait_for(doc70.answer(ddocs[:4], last_user, history, led, lang,
+                                                          [document_result["verdict"]] if isinstance(document_result.get("verdict"), str) else [],
+                                                          state=d70_state),
+                                       timeout=min(DOC70_BUDGET_S, max(3.0, TURN_DEADLINE_S - DOC70_RESERVE_S - (time.time() - t0))))
+            except asyncio.TimeoutError:
+                d70 = None
+                print(f"doc70 budget {DOC70_BUDGET_S}s used up: partial notes to the 8B", flush=True)
+            if d70:
+                d70_cut = False
+                doc_reply, reply, tools = d70["reply"], d70["reply"], []
+                sources += d70["sources"]   # calculator results of this turn and the banking facts count as verified
+            elif (notes := doc70.partial_notes(d70_state)):
+                print("doc70 partial notes: " + notes[:900].replace("\n", " | "), flush=True)
+                # the notes are English: the language line comes again after them (no translation round, ~2-3 s)
+                msgs[0]["content"] += "\n\n" + notes + f"\nAnswer in {LANG_NAME[lang]}."
+                sources += [d70_state.get("facts") or "", *d70_state.get("results", [])]
+                d70_fallback = next((d_ for d_ in reversed(d70_state.get("drafts") or []) if not leaks.has_working(d_)), "")
+    for rnd in range(0 if doc_reply else MAX_ROUNDS):
         try:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
             extra |= {"tools": tools} if tools else {}
             with stage(f"llm_round_{rnd}"):
-                resp = await llm.chat.completions.create(model=LLM_NAME, messages=msgs, temperature=0, max_tokens=700, **extra)
+                call_ = llm.chat.completions.create(model=PLANNER_FALLBACK_MODEL if replan else LLM_NAME, messages=msgs, temperature=0, max_tokens=700, **extra)
+                if d70_cut and d70_fallback:
+                    # the 70B document reader already used its budget: the 8B gets the rest of the turn; when it is slow
+                    # (gateway spike), the 70B's own clean draft (its arithmetic re-checked in code) is the answer
+                    resp = await asyncio.wait_for(call_, timeout=max(2.5, TURN_DEADLINE_S - (time.time() - t0)))
+                else:
+                    resp = await call_
+        except asyncio.TimeoutError:
+            print(f"8B after doc70 cut over the turn deadline: the 70B draft is used", flush=True)
+            reply, d70_timed_out = d70_fallback, True
+            break
         except OpenAIError as exc:
             print(f"LLM error round {rnd}: {type(exc).__name__}: {str(exc)[:900]!r}", flush=True)
             raise HTTPException(502, "The banking assistant model is unavailable.") from exc
@@ -939,14 +1385,14 @@ async def chat_turn(req: ChatRequest) -> dict:
             # bookings, rates in the attached offer): one more planning attempt with Apertus 70B and the same tools
             try:
                 with stage("plan_fallback_70b"):
-                    r70 = await llm.chat.completions.create(model=PLANNER_FALLBACK_MODEL, messages=[{**msgs[0], "content": msgs[0]["content"] +
+                    r70 = await asyncio.wait_for(llm.chat.completions.create(model=PLANNER_FALLBACK_MODEL, messages=[{**msgs[0], "content": msgs[0]["content"] +
                         "\nCall the tools that answer the customer's question from their own data. Never ask the customer for account "
                         "names, IDs, periods, bookings or figures that the tools or the attached document provide."}, *msgs[1:]],
-                        temperature=0, max_tokens=700, **extra)
+                        temperature=0, max_tokens=700, **extra), timeout=PLAN_FALLBACK_BUDGET_S)
                 m70 = r70.choices[0].message
                 if m70.tool_calls or ((m70.content or "").strip() and not ASKS_FOR_DATA.search(m70.content or "")):
                     m = m70
-            except OpenAIError as exc:
+            except (OpenAIError, asyncio.TimeoutError) as exc:
                 print(f"planner fallback error: {type(exc).__name__}: {str(exc)[:300]!r}", flush=True)
         if not m.tool_calls:
             reply = m.content or ""
@@ -1044,7 +1490,8 @@ async def chat_turn(req: ChatRequest) -> dict:
                 made[i] = ("convert_view", cargs, cbl)
                 sources.append(L.dumps(cres))
             break
-    if not reply.strip() and (blocks or document_result):
+    reply = no_working(reply)   # «<call>…</call>», «Now I'll provide…», «Result from Step 1»: never shown
+    if not reply.strip() and (blocks or document_result) and not d70_timed_out:
         # the model sometimes stops after the tool call: ask once more for the wording, without tools
         try:
             with stage("llm_retry"):
@@ -1055,6 +1502,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             pass
     if "<|tools_prefix|>" in reply or reply.lstrip().startswith(("[{", "{\"")):
         reply = ""   # a tool call leaked as text even after the retry
+    reply = no_working(reply)
     if not reply.strip():
         # last resort: the verdicts the tools computed (exact, already traceable) instead of an empty answer
         vs = []
@@ -1125,11 +1573,32 @@ async def chat_turn(req: ChatRequest) -> dict:
         reply = G.T["credit"][lang].split(". ")[0].rstrip(".") + ". " + reply.strip() + "\n\n" + G.T["credit_hardship"][lang].strip()
     if reply.strip() and document_result.get("must_mention") and document_result.get("must_mention_key", "") not in reply:
         reply = reply.rstrip() + "\n\n" + document_result["must_mention"]
+    if (cds := d70_state.get("code_dates")) and reply.strip():
+        # a date computed in code (earliest notice date) is never replaced by a model's own (often already past) date:
+        # the code sentence goes first, notice sentences with a past date are dropped (70B or the 8B after a cut)
+        key = next((k for v in cds for k in re.findall(r"\d\d\.\d\d\.\d{4}", v)[:1]), None)
+        today_ = led.today
+
+        def _past_notice(sent):   # «Sie können frühestens per 31.10.2026 kündigen» with today 27.11.2026
+            if not doc70.NOTICE_Q.search(sent):
+                return False
+            for d_, m_, y_ in re.findall(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b", sent):
+                try:
+                    if dt_date(int(y_), int(m_), int(d_)) < today_:
+                        return True
+                except ValueError:
+                    pass
+            return False
+        sents_ = re.split(r"(?<=[.!?])\s+", reply.strip())
+        if key and (key not in reply or any(_past_notice(x) for x in sents_)):
+            kept_ = [x for x in sents_ if not _past_notice(x) and key not in x]
+            reply = " ".join(cds[:1]) + ("\n\n" + " ".join(kept_) if kept_ else "")
     for key, note in document_result.get("must_mention_more", []):
         if reply.strip() and not analysis.mentions(reply, key) and not analysis.mentions(reply, note):
             reply = reply.rstrip() + "\n\n" + note
     verdict = document_result.get("verdict")
-    if isinstance(verdict, str) and any(not analysis.mentions(reply, k) for k in document_result.get("verdict_keys", [])):
+    if isinstance(verdict, str) and (not doc_reply or document_result.get("owner_check")) \
+            and any(not analysis.mentions(reply, k) for k in document_result.get("verdict_keys", [])):
         # the model's wording dropped a key figure or the yes/no of the check computed in code: put the check's own sentence first
         reply = verdict + ("\n\n" + reply.strip() if reply.strip() else "")
     if bank_verdicts and not isinstance(verdict, str):
@@ -1144,7 +1613,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             # the verdict in the customer's language, so the answer is never half English, half German
             vtxt = G.redact(await enforce_language(" ".join(list(dict.fromkeys(bank_verdicts))[:2]), lang))
             reply = vtxt + ("\n\n" + reply.strip() if reply.strip() else "")
-    if reply.strip() and document_result.get("ask") and document_result.get("source_section") and not document_result.get("owner_check") \
+    if reply.strip() and document_result.get("ask") and document_result.get("source_section") and not document_result.get("owner_check") and not doc_reply \
             and document_result["source_section"].lower() not in reply.lower():
         reply = reply.rstrip() + f"\n\nSource: «{document_result['document']}», section «{document_result['source_section']}»."
     asks = [json.loads(x).get("verdict") for x in sources if isinstance(x, str) and x.lstrip().startswith("{") and '"needs":"amount"' in x]
@@ -1183,6 +1652,17 @@ async def chat_turn(req: ChatRequest) -> dict:
                                     keep=bank_verdicts + [r_.get("must_mention") or "" for r_ in bank_notes]
                                     + [str(document_result.get(k) or "") for k in ("verdict", "must_mention")]) \
         or " ".join(list(dict.fromkeys(bank_verdicts))[:2]) or reply
+    if not att and TAX_RETURN_RX.search(last_user) and (tax_brief := next((r_ for n_, r_ in (trace.TURN.get() or []) if n_ == "tax_dossier" and isinstance(r_, dict) and "error" not in r_), None)):
+        # a tax dossier is worded in code from the same computed dossier as the table (items, form references, CHF
+        # with two decimals); the 8B never words its figures
+        from ..tax import answer as tax_answer
+        reply, code_text = tax_answer.answer_text(tax_brief, lang), True
+    if not att and (etax_ := next((r_.get("etax_statement") for n_, r_ in (trace.TURN.get() or [])
+                                   if n_ == "tax_dossier" and isinstance(r_, dict) and r_.get("etax_statement")), None)):
+        # the E-Steuerauszug also lists debts and debt interest: one sentence in code, figures from the same computation
+        from ..tax import holdings as tax_holdings
+        if (s_ := tax_holdings.etax_sentence(etax_, lang)) and s_ not in reply:
+            reply = reply.rstrip() + "\n\n" + s_
     text, bad = guard(reply, sources)
     draft_removed: list = []
     if bad and bank_verdicts and not att:   # a document answer keeps its own figures (the document check runs separately)
@@ -1203,6 +1683,10 @@ async def chat_turn(req: ChatRequest) -> dict:
     if review == "model":
         with stage("reviewer"):
             reviewed = await output_allowed(last_user, text, lang)
+        if not reviewed and doc_reply and not bad:
+            # a whole-document answer the 8B reviewer rejected: a second review by the document model (same policy)
+            with stage("reviewer_doc70"):
+                reviewed = await output_allowed(last_user, text, lang, model=doc70.DOC_MODEL)
     else:
         reviewed = True
     if not reviewed:
@@ -1290,7 +1774,11 @@ async def query_answer(req, token, cid: str, conv: int, question: str, lang: str
     spec = None
     if early and not (base or code["merchants"]):
         return None
-    if Q.is_query_question(question, code) and not (early and not code["merchants"] and base and Q.followup(question, base, led, voc)):
+    if base and code["merchants"] and base.get("merchants") and Q.WHICH_MORE.search(Q.norm(question)) \
+            and (spec := Q.followup(question, base, led, voc)):
+        # «e da Interdiscount? dove ho speso di più?»: the payee asked before plus the new one, compared
+        lang = Q.message_lang(question) or lang
+    elif Q.is_query_question(question, code) and not (early and not code["merchants"] and base and Q.followup(question, base, led, voc)):
         model = await Q.model_spec(question, led.today)
         spec = Q.merge(code, model, question, voc)
         if base and "period" not in code["detected"] and base.get("period") and Q.FOLLOW_MARK.search(Q.norm(question)):
@@ -1307,6 +1795,16 @@ async def query_answer(req, token, cid: str, conv: int, question: str, lang: str
         return None
     if not spec:
         return None
+    if not spec.get("period") and (vague := periods.unresolved_period(question, led.today)):
+        # a named period the code cannot read («sit Augstä»): ask for it, never answer for all time instead
+        d0 = {"action": "clarify", "rule": "period:unresolved", "reason": f"period word not understood: {vague}", "lang": lang,
+              "reply_text": {"de": f"Ab wann genau meinen Sie («{vague}»)? Nennen Sie bitte den Monat oder ein Datum, z. B. «seit 1. August».",
+                             "it": f"Da quando esattamente («{vague}»)? Mi indichi il mese o una data, ad es. «dal 1° agosto».",
+                             "fr": f"Depuis quand exactement («{vague}») ? Indiquez le mois ou une date, p. ex. «depuis le 1er août».",
+                             }.get(lang, f"From when exactly («{vague}»)? Please name the month or a date, e.g. «since 1 August»."),
+              "blocks": [askform.period_form(lang, question, vague)]}
+        G.log(d0)
+        return guardrail_answer(led, cid, conv, d0, question, t0)
     res, bl = Q.execute(led, spec, lang)
     trace.record("query", res, led)
     for b in bl:
@@ -1350,12 +1848,12 @@ REFINE_OFFER = {"en": "Shall I break it down by account, show another period or 
 WIDGET_WORD = re.compile(r"\b(widget|chart|graph|grafik|diagramm\w*|grafico|graphique|dashboard|histogram\w*)\b", re.I)
 
 
-def _ctx_today(context: dict):
+async def _ctx_today(context: dict):
     import datetime as _dt
     try:
         return _dt.date.fromisoformat(str(context.get("today"))[:10])
     except (TypeError, ValueError):
-        return _dt.date.today()
+        return _dt.date.fromisoformat(await bank_today())   # GET /system/info, never the computer's clock
 
 
 def _month_before(d_from: str) -> tuple[str, str]:
@@ -1428,7 +1926,7 @@ def widget_fallback(led, args: dict, question: str):
 async def refine_in_code(req, token, cid: str, conv: int, prev: dict, question: str, lang: str, decision: dict,
                          live_wanted: bool, target_widget: dict | None, t0: float, led=None) -> dict | None:
     block = store.result_block(cid, prev["block_id"]) if prev.get("block_id") else None
-    plan = code_refine_call(prev, block, question, _ctx_today(req.context))
+    plan = code_refine_call(prev, block, question, await _ctx_today(req.context))
     if not plan:
         return None
     led = led or await authorized_ledger(token, req.context)

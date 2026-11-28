@@ -262,6 +262,9 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     if name == "create_widget" and _builder_args(a) is not None:
         # the 8B sometimes calls create_widget with the free builder's fields (measure, merchant, …): same intent
         return run_tool(led, "widget_builder", _builder_args(a))
+    if name == "goal_progress":   # a saved goal widget refreshing (not a tool of the model: its arguments come from code)
+        from trustroom.tools import afford_horizon
+        return afford_horizon.run(led, name, a)
     if err := tool_error(led, name, a):
         G.log({"action": "refuse", "rule": "tool-policy"}, layer="tool")
         return {"error": err}, []
@@ -487,16 +490,18 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
             return {"error": "tax dossier not available yet"}, blocks
         r = tax.tax_dossier(led, a.get("year"))
         items = [i for i in r.get("items", []) if i.get("count")]
+        from trustroom.tax import answer as tax_answer
         blocks.append({"kind": "table", "title": f"Tax dossier {r.get('year')} · canton {r.get('canton')}", "pinnable": True,
+                       "lede": tax_answer.lede(items),   # computed summary for the results card, never the model's wording
                        "booking_ids": [x for i in items for x in i.get("ids", [])][:400],
                        "spec": {"type": "table", "title": f"Tax dossier {r.get('year')} · canton {r.get('canton')}", "currency": "CHF",
                                 "subtitle": "Items from your bookings for your tax return. Please check them.",
                                 "columns": [{"key": "item", "label": "Item"}, {"key": "line", "label": "Where in the form"},
                                             {"key": "total", "label": "Found", "format": "currency"},
                                             {"key": "to_confirm", "label": "To check", "format": "currency"},
-                                            {"key": "status", "label": ""}],
+                                            {"key": "status", "label": "Status", "format": "badge", "tones": {"✓ found": "ok", "please check": "warn"}}],
                                 "rows": [{"item": TAX_LABEL.get(i["item_key"], i["item_key"].replace("_", " ")), "line": short_line(i),
-                                          "total": i.get("total") or 0, "to_confirm": i.get("total_to_confirm") or 0,
+                                          "total": i.get("total") or 0, "to_confirm": i.get("total_to_confirm") or None,
                                           "status": "✓ found" if i["status"] == "found" else "please check",
                                           "_booking_ids": i.get("ids", [])[:100]} for i in items],
                                 "footnote": "Indication only: the bank does not provide tax advice. No tax is calculated; please check every item. «To check»: bookings that may be private (e.g. single tickets, pharmacy purchases)."}})
@@ -508,7 +513,27 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                                         "The eCH-0196 file is a preview, not the bank's official tax statement."}})
         # compact view for the model (8k context): totals per item, no entry lists
         brief = {"year": r.get("year"), "canton": r.get("canton"), "note": r.get("note"),
-                 "items": [{k: i.get(k) for k in ("item_key", "form", "line", "total", "total_to_confirm", "count", "count_to_confirm", "status")} for i in items],
+                 "items": [{**{k: i.get(k) for k in ("item_key", "total", "total_to_confirm", "count", "count_to_confirm", "status")},
+                            "item": TAX_LABEL.get(i["item_key"], i["item_key"].replace("_", " ")), "where": short_line(i)} for i in items],
                  "controls_ok": (r.get("controls") or {}).get("status", (r.get("controls") or {}).get("ok"))}
+        # the e-tax statement also lists the bank's own mortgages/loans and the debt interest paid: the chat answer says
+        # so in one sentence (chat.py), figures linked to the interest (and amortisation) bookings
+        try:
+            from trustroom.tax import holdings as H
+            et = H.etax_summary(led, int(r.get("year") or today.year))
+        except Exception:  # noqa: BLE001 — the dossier answer never fails because of the e-tax summary
+            et = None
+        if et and et.get("loans"):
+            loan_ids = list(dict.fromkeys(et["debt_interest_bookings"]
+                                          + [i for e in led.entries if e.type == "loan_amortisation" and e.date[:4] == str(et["year"])
+                                             and e.date <= et["reference_date"] for i in e.link_ids]))
+            brief["etax_statement"] = {
+                "year": et["year"], "reference_date": et["reference_date"], "loans": et["loans"],
+                "debt_total": et["debt_total"], "debt_interest": et["debt_interest"],
+                "debt_interest_bookings": et["debt_interest_bookings"],
+                "evidence": [{"label": "Schulden (Hypotheken/Kredite)", "debt_total": et["debt_total"], "booking_ids": loan_ids},
+                             {"label": "Schuldzinsen", "debt_interest": et["debt_interest"], "booking_ids": et["debt_interest_bookings"]}]
+                + [{"label": x["name"], "balance": x["balance"], "interest_paid": x["interest_paid"], "booking_ids": x["booking_ids"]}
+                   for x in et["debts"] if x["booking_ids"]]}
         return brief, blocks
     return {"error": f"unknown tool {name}"}, blocks

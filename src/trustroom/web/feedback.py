@@ -161,6 +161,8 @@ def build_record(cid: str, conv_id: int, message_id: int | None = None, answer_i
         "guard": _red(ans.get("guard")),
         "guardrail": _red(turn.get("guardrail")),
         "refine": turn.get("refine"),
+        "timings": turn.get("timings"),
+        "critic": turn.get("critic"),
         "answered_at": ans["created_at"],
     }
 
@@ -176,7 +178,7 @@ def _turn_info(message_id: int) -> dict:
                 if f'"message_id": {message_id},' in line:
                     r = json.loads(line)
                     if r.get("message_id") == message_id:
-                        return {k: r.get(k) for k in ("response_seconds", "engine_seconds", "guardrail", "refine")}
+                        return {k: r.get(k) for k in ("response_seconds", "engine_seconds", "guardrail", "refine", "timings", "critic")}
     except (OSError, ValueError):
         pass
     return {}
@@ -197,7 +199,8 @@ def log_answer(res: dict, started: float, now: float) -> None:
         res["message_id"] = mid
         res["response_seconds"] = round(now - started, 2)
         info = {"response_seconds": res["response_seconds"], "engine_seconds": res.get("seconds"),
-                "guardrail": res.get("guardrail"), "refine": res.get("refine"), "timings": res.get("timings")}
+                "guardrail": res.get("guardrail"), "refine": res.get("refine"), "timings": res.get("timings"),
+                "critic": res.get("critic")}
         with _lock:
             _turns[mid] = info
             while len(_turns) > 2000:
