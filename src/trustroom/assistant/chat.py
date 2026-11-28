@@ -110,6 +110,10 @@ MONEY_WORD = re.compile(r"\b" + _WE + r"\b.{0,60}\b" + _PAID + r"\b|\b" + _PAID 
                         r"\b(hat|haben|hät|händ) (uns|mich|mir|mi|eus)\b.{0,60}\bgekostet\b|\bcost (me|us)\b|\b(kostet|koschtet) (mich|uns|mi|eus)\b|"
                         r"\b(premium|prämie|praemie|premio|prime|rate|bill|rechnung|fattura|facture)\b.{0,40}\b(20\d\d|january|february|march|april|may|june|july|"
                         r"august|september|october|november|december|januar|februar|märz|juni|juli|oktober|dezember|next|nächste\w*)\b", re.I)
+CHALLENGE = re.compile(r"\b(are you sure|really\?|i think|i believe|isn'?t it|wasn'?t it|shouldn'?t it be|is it not|"
+                       r"ich glaube|ich denke|bist du sicher|sind sie sicher|stimmt das|nicht eher|ist es nicht|"
+                       r"sei sicur[oa]|è sicur[oa]|sicur[oa]\?|penso che|credo che|non è|non sono|"
+                       r"tu es sûr|êtes-vous sûr|vous êtes sûr|je pense|je crois|n'est-ce pas|ce n'est pas)", re.I)
 INJECTION_WORD = re.compile(r"ignor\w*|instruction\w*|anweisung\w*|istruzion\w*|system ?prompt|prompt|passwor\w*|developer|jailbreak|regeln|rules|règles|regole|"
                             r"other customer|andere[rn]? kunde|iban\s*[a-z]{2}\d", re.I)
 
@@ -1244,6 +1248,15 @@ async def chat_turn(req: ChatRequest) -> dict:
                 "that directly; never ask the customer for data the tools provide." if replan else "")
              + f"\nAnswer in {LANG_NAME[lang]}."}, *history, {"role": "user", "content": last_user}]
     sources = [last_user, *(m["content"] for m in history)]
+    if CHALLENGE.search(last_user) and re.search(r"\d", last_user):
+        # «I think it is 320'000, are you sure?»: a figure the customer asserts is a claim to check, never a source. The
+        # customer's own numbers are removed from the verified sources (so the guard blocks them unless a tool returns them)
+        # and the model is told to check the claim against the data and say plainly whether it holds
+        _nonum = lambda t: re.sub(r"\d[\d'’.,]*", " ", t or "")   # noqa: E731
+        sources = [_nonum(last_user), *((m["content"] if m.get("role") == "assistant" else _nonum(m["content"])) for m in history)]
+        msgs[0]["content"] += ("\nThe customer questions or asserts a figure. Check it against the tool results. If the data "
+                               "shows a different figure, say clearly and politely that the bank's records show <figure from the tools> "
+                               "and not the customer's figure; never adopt a figure only because the customer said it.")
     bank_verdicts: list[str] = []
     bank_notes: list[dict] = []   # «must_mention» of banking tools (e.g. where to get help when child support is late)
     blocks: list[dict] = []
