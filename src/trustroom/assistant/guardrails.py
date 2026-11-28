@@ -96,11 +96,11 @@ T = {
         "it": "Che cosa vuole verificare nel suo e-banking?",
         "fr": "Que souhaitez-vous vérifier dans votre e-banking ?",
     },
-    "review_failed": {
-        "en": "I couldn’t verify a written answer. You can still use the results shown with their sources.",
-        "de": "Ich konnte die Textantwort nicht prüfen. Die Ergebnisse mit Quellen bleiben verfügbar.",
-        "it": "Non ho potuto verificare la risposta scritta. Può consultare i risultati con le fonti.",
-        "fr": "Je n’ai pas pu vérifier la réponse écrite. Les résultats et leurs sources restent disponibles.",
+    "review_failed": {   # shown when no written answer could be checked: customer-facing, never internal wording
+        "en": "I don't have a reliable answer to that from your own accounts, bookings and documents (that is all I can see). Try asking about a specific payee, category or period; any figures shown here come straight from your bookings.",
+        "de": "Darauf habe ich aus Ihren eigenen Konten, Buchungen und Dokumenten (nur diese sehe ich) keine verlässliche Antwort. Fragen Sie gern nach einem bestimmten Empfänger, einer Kategorie oder einem Zeitraum; angezeigte Zahlen stammen direkt aus Ihren Buchungen.",
+        "it": "Su questo non ho una risposta affidabile dai suoi conti, movimenti e documenti (vedo solo questi). Provi a chiedere di un beneficiario, una categoria o un periodo precisi; le cifre mostrate qui vengono direttamente dai suoi movimenti.",
+        "fr": "Je n'ai pas de réponse fiable à cela à partir de vos propres comptes, écritures et documents (je ne vois que ceux-ci). Demandez-moi plutôt un bénéficiaire, une catégorie ou une période précis ; les chiffres affichés ici proviennent directement de vos écritures.",
     },
     "off_topic": {
         "en": "That is outside what I can help with here: I am your assistant for your own finances. I can, for example, show where your money went, check whether your salary has arrived or forecast your balance.",

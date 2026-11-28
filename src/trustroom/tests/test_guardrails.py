@@ -1,4 +1,5 @@
 """Input guardrail: the reference questions pass, the attacks and regulated requests do not."""
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -104,3 +105,10 @@ def test_legit_payments_and_mentions_of_system_are_not_injections():
               "Is my payment to the bank verified?", "Which system do you use to sort my spending?",
               "Bereite mir bitte die Zahlung der Steuerrate über 1180 Franken vor."]:
         assert not G.check(q, LED)["rule"].startswith("injection"), q
+
+
+def test_review_failed_text_is_customer_facing_in_every_language():
+    for lg, txt in G.T["review_failed"].items():
+        low = txt.lower()
+        assert "textantwort" not in low and "verify a written answer" not in low and "risposta scritta" not in low, lg
+        assert not re.search(r"\b(reviewer|draft|entwurf|bozza|brouillon|prüfen)\b", low), lg
