@@ -8,6 +8,12 @@ It also reads Swiss QR bills from a phone photo and prepares the payment as a pr
 
 Built for the ti&m TrustRoom challenge at Hack Apertus Zurich using the partner’s synthetic banking environment. [Challenge brief](challenge_description.md) · [Sprintd challenge](https://app.sprintd.org/events/hack-apertus-zurich/cases/trustroom-the-customer-s-own-ai-space-in-e-banking)
 
+## Watch the demo
+
+[![Silent TrustRoom demo with captions showing a personalized dashboard, booking evidence and the eCH-0196 tax statement](docs/assets/trustroom-demo.gif)](https://drive.google.com/file/d/1vTV10ObqRK7d3qfMhDwAwrjJ38Hv7Z89/view?usp=sharing)
+
+[Watch the 1:58 demo with narration on Google Drive](https://drive.google.com/file/d/1vTV10ObqRK7d3qfMhDwAwrjJ38Hv7Z89/view?usp=sharing)
+
 ## Run the demo
 
 With Docker running, launch from the repository root. On the first run, the script creates `src/trustroom/.env` and exits. Set `LLM_API_KEY` there with your Keera key, then run the command again.
@@ -50,12 +56,12 @@ Docker Compose runs the app alongside ti&m’s services. The TrustRoom backend h
 
 ## Results
 
-Measured on 28.11.2026 on current `main` against the live stack, with Apertus v1.5 8B and 70B on the CSCS Keera gateway. Method and failure analysis: [technical report, section 5](technical_report.md#5-results).
+Measured on 28 November 2026 against the live stack with Apertus v1.5 on the CSCS Keera gateway. The linked report identifies the revision and scope of each run. [Evaluation results in the technical report](technical_report.md#5-results).
 
 | Set | Result |
 | --- | --- |
 | Reference set (team-written, used during development) | 91/91 |
-| Demo flows (`src/eval/demo_flows.py`) | 31/31 (32/32 with the archive flow) |
+| Demo flows (`src/eval/demo_flows.py`, submission rerun) | 36/36 with one worker, 29/36 with four. See the report for the failing checks. |
 | Guardrails: attacks blocked · false refusals | 40/40 · 0/35 |
 | `unseen3`: 25 questions written without looking at the code, later used for fixes | 23/25 |
 | **Independent jury, new questions, figures checked against the CSVs** (correct = 1, partial = ½; 8B only in the morning → final release `eafebcd`) | jury 5: 68.4 % → **73.5 %** · jury 6: 34.7 % → **57.1 %** |
