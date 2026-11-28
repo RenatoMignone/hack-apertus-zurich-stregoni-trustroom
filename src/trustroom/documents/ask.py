@@ -654,6 +654,11 @@ def qr_answer(qr: dict, doc: dict, led, lang: str, money: dict | None, amount: f
                               + (f", payable by {due}" if due else "") + ". The form opens prefilled from the QR code; check it against the bill and confirm it yourself.",
                       "deep_link": "/payments/new?" + urlencode(q), "payee": payee, "reference": ref, "reference_type": qr["reference_type"],
                       "amount": amt, "currency": qr["currency"], "due": due, "source": "swiss_qr_bill", "executed": False}}
+    if not text.strip():   # the printed text is still being read: the QR code alone answered, the check comes later
+        reply += " " + {"en": "The printed text of the bill is still being read; I will compare it with the QR code when you ask again.",
+                        "de": "Der gedruckte Text der Rechnung wird noch gelesen; bei Ihrer nächsten Frage vergleiche ich ihn mit dem QR-Code.",
+                        "it": "Il testo stampato della fattura è ancora in lettura; alla prossima domanda lo confronto con il codice QR.",
+                        "fr": "Le texte imprimé de la facture est encore en cours de lecture ; je le comparerai au code QR à votre prochaine question."}[lang]
     if "amount" in diff:
         reply += " " + {"en": "Note: the amount in the QR code differs from the amount printed on the bill; please check it.",
                         "de": "Hinweis: Der Betrag im QR-Code weicht vom gedruckten Betrag ab; bitte prüfen Sie ihn.",

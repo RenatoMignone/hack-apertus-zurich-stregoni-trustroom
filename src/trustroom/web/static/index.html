@@ -2506,10 +2506,29 @@ function renderAttach() {
     const name = document.createElement("b"); name.textContent = a.filename; name.title = a.filename;
     const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remove " + a.filename);
     x.onclick = () => { attachments.splice(i, 1); renderAttach(); };
-    chip.append("📎 ", name, a.truncated ? " · text limit reached" : " · text ready", x);
+    const st = a.status === "reading" ? " · reading…" : a.status === "failed" ? " · could not be read" : a.truncated ? " · text limit reached" : " · ready";
+    chip.append("📎 ", name, st, x);
     return chip;
   }));
   updateSend();
+}
+// the upload returns once the file is stored and its QR code decoded; the text is read in the background:
+// the chip shows «reading…» until the status endpoint says «ready» (or «failed»)
+async function pollStatus(att, token, revision) {
+  for (let i = 0; i < 200 && att.status === "reading"; i++) {
+    await new Promise((r) => setTimeout(r, i < 10 ? 700 : 1500));
+    if (attachmentRevision !== revision || currentContext().access_token !== token) return;
+    try {
+      const res = await fetch(`/api/documents/${encodeURIComponent(att.doc_id)}/status`, { headers: { Authorization: "Bearer " + token } });
+      if (!res.ok) continue;
+      const body = await res.json();
+      if (body.status && body.status !== att.status) {
+        att.status = body.status;
+        if (body.status === "failed") hint(att.filename + " could not be read: " + (body.error || "please try again."));
+        renderAttach();
+      }
+    } catch (_) { /* next poll */ }
+  }
 }
 async function shrinkPhoto(file) {
   try {
@@ -2555,8 +2574,10 @@ $("fileIn").addEventListener("change", async () => {
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Upload failed (${res.status}).`);
         if (attachmentRevision !== revision || currentContext().access_token !== token) return;
-        attachments.push({ doc_id: body.doc_id, filename: body.filename || file.name, truncated: !!body.truncated });
+        const att = { doc_id: body.doc_id, filename: body.filename || file.name, truncated: !!body.truncated, status: body.status || "ready" };
+        attachments.push(att);
         renderAttach();
+        if (att.status === "reading") pollStatus(att, token, revision);
       } catch (err) {
         showUploadBar(null);
         failures.push(err && err.name === "AbortError"

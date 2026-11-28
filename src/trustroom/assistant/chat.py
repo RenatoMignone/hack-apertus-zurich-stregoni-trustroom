@@ -168,6 +168,54 @@ def attached_qr(cid: str, context: dict) -> list[tuple[dict, dict]]:
     return out
 
 
+STILL_READING = {
+    "en": "I'm still reading «{f}» — I'll be ready in a few seconds, ask again or wait.",
+    "de": "Ich lese «{f}» noch — in ein paar Sekunden bin ich so weit. Fragen Sie gleich nochmals oder warten Sie kurz.",
+    "it": "Sto ancora leggendo «{f}»: tra pochi secondi sono pronto. Ripeta la domanda o attenda un momento.",
+    "fr": "Je lis encore «{f}» — je serai prêt dans quelques secondes. Reposez la question ou patientez un instant.",
+}
+OCR_WAIT = 10.0
+
+
+READ_LATER = re.compile(r"printed text of the bill is still being read|gedruckte Text der Rechnung wird noch gelesen|"
+                        r"testo stampato della fattura è ancora in lettura|texte imprimé de la facture est encore en cours de lecture")
+
+
+async def attachments_reading(token, req, identity, cid: str, conv, lang: str, decision: dict, question: str, t0: float,
+                              last_bot: str = "") -> dict | None:
+    """Attachments whose text is still being read (OCR runs after the upload, documents/uploads.py). Valid Swiss QR bills
+    only: answered at once from the decoded QR code. Otherwise wait up to OCR_WAIT seconds; if still reading, say so
+    instead of answering without the document. The follow-up of a QR answer given before the text was read: once the text
+    is there, a QR code that disagrees with the printed bill (IBAN / payee) is reported before anything else."""
+    att = req.context.get("attachments") or []
+    if not att and conv is not None and READ_LATER.search(last_bot or ""):
+        from trustroom.documents.qrbill import mismatch
+        for r in uploads.list_docs(cid, 30):
+            if r.get("conversation_id") != conv and f"«{r['filename']}»" not in last_bot:
+                continue
+            qr = uploads.qr_of(cid, r["doc_id"])
+            d = uploads.get(cid, r["doc_id"], exact=True) or {}
+            if qr and qr.get("valid") and d.get("text") and {"iban", "creditor"} & set(mismatch(qr, d["text"])):
+                return await qr_bill_answer(token, {**req.context, "attachments": [r["doc_id"]]}, cid, conv, lang, question, t0)
+    if not isinstance(att, list) or not att or any(not isinstance(a, str) or not a for a in att) or len(att) > uploads.MAX_ATTACHMENTS:
+        return None
+    reading = [a for a in att if (uploads.status_of(cid, a) or {}).get("status") == "reading"]
+    if not reading:
+        return None
+    qrs = [uploads.qr_of(cid, a) for a in att]
+    if all(q and q.get("valid") for q in qrs) and (decision["action"] in ("allow", "clarify") or str(decision.get("rule", "")).startswith("payment:")):
+        if (qa := await qr_bill_answer(token, req.context, cid, conv, lang, question, t0)):
+            return qa
+    pending = await uploads.wait_ready(cid, reading, OCR_WAIT)
+    if not pending:
+        return None
+    name = (uploads.status_of(cid, pending[0]) or {}).get("filename") or pending[0]
+    d = {"action": "redirect", "rule": "document:still-reading", "reason": "attached document still being read (OCR)",
+         "lang": lang, "blocks": [], "reply_text": STILL_READING.get(lang, STILL_READING["en"]).format(f=name)}
+    G.log(d)
+    return guardrail_answer(identity, cid, conv, d, question, t0)
+
+
 def qr_last_lang(last_bot: str) -> str:
     for lang, rx in (("de", r"QR-Code enthält"), ("it", r"codice QR non"), ("fr", r"code QR ne")):
         if re.search(rx, last_bot):
@@ -1046,6 +1094,8 @@ async def chat_turn(req: ChatRequest) -> dict:
     G.log(decision)
     lang = decision["lang"]
     G.TURN_LANG.set(lang)
+    if (early := await attachments_reading(token, req, identity, cid, conv, lang, decision, last_user, t0, last_bot)):
+        return early
     if not pending and not att_ids_early(req) and decision["action"] in ("allow", "redirect", "clarify") \
             and (about_ := about.about_reply(raw, lang)):
         # «tell me your story, Barry»: who the assistant is and what it never does, written in code

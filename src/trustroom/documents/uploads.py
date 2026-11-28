@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS document_texts (
     customer_id TEXT NOT NULL, doc_id TEXT NOT NULL, filename TEXT NOT NULL, doc_type TEXT NOT NULL,
     text TEXT NOT NULL, chars_total INTEGER NOT NULL, conversation_id INTEGER, created_at TEXT NOT NULL,
     PRIMARY KEY (customer_id, doc_id));
+CREATE TABLE IF NOT EXISTS document_status (
+    customer_id TEXT NOT NULL, doc_id TEXT NOT NULL, status TEXT NOT NULL, error TEXT, PRIMARY KEY (customer_id, doc_id));
 CREATE TABLE IF NOT EXISTS document_qr (
     customer_id TEXT NOT NULL, doc_id TEXT NOT NULL, payload_json TEXT NOT NULL, PRIMARY KEY (customer_id, doc_id));
 """
@@ -93,6 +95,95 @@ def save(cid: str, doc_id: str, filename: str, text: str, conversation_id: int |
         pass
     return {"doc_id": doc_id, "filename": filename, "doc_type": dtype, "label": LABEL[dtype], "chars": len(full),
             "truncated": len(full) > MAX_TEXT}
+
+
+# ------------------------------------------------------------------------------------------- background OCR
+# The upload returns once the file is in the bank and its QR code (if any) is decoded; the text is read afterwards.
+# status: «reading» → «ready» / «failed». A document without a status row (uploaded before this) is «ready».
+OCR_CONCURRENCY = 2
+_ocr_sem: asyncio.Semaphore | None = None
+_tasks: set = set()
+_done: dict[tuple[str, str], asyncio.Event] = {}
+
+
+def set_status(cid: str, doc_id: str, status: str, error: str | None = None) -> None:
+    _ensure()
+    store._x("INSERT OR REPLACE INTO document_status VALUES (?,?,?,?)", (cid, doc_id, status, error))
+
+
+def status_of(cid: str, doc_id: str) -> dict | None:
+    """{doc_id, filename, status, error} of a document of this customer, or None if it is not theirs."""
+    _ensure()
+    rows = store._q("SELECT filename FROM document_texts WHERE customer_id=? AND doc_id=?", (cid, doc_id))
+    if not rows:
+        return None
+    st = store._q("SELECT status, error FROM document_status WHERE customer_id=? AND doc_id=?", (cid, doc_id))
+    return {"doc_id": doc_id, "filename": rows[0]["filename"], "status": st[0]["status"] if st else "ready",
+            "error": st[0]["error"] if st else None}
+
+
+def store_text(cid: str, doc_id: str, filename: str, text: str) -> None:
+    """The OCR text of an already stored document (keeps its upload time and conversation)."""
+    full = clean(text)
+    dtype = detect_type(filename, full)
+    store._x("UPDATE document_texts SET text=?, chars_total=?, doc_type=? WHERE customer_id=? AND doc_id=?",
+             (full[:MAX_TEXT], len(full), dtype, cid, doc_id))
+
+
+async def _read_later(cid: str, doc_id: str, filename: str, content: bytes, content_type: str) -> None:
+    global _ocr_sem
+    if _ocr_sem is None:
+        _ocr_sem = asyncio.Semaphore(OCR_CONCURRENCY)
+    ev = _done.setdefault((cid, doc_id), asyncio.Event())
+    try:
+        async with _ocr_sem:
+            md = await ocr(filename, content, content_type)
+        store_text(cid, doc_id, filename, md)
+        set_status(cid, doc_id, "ready")
+    except HTTPException as exc:
+        set_status(cid, doc_id, "failed", str(exc.detail))
+    except Exception as exc:
+        print(f"background ocr error {doc_id}: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+        set_status(cid, doc_id, "failed", "Document reading is temporarily unavailable. Please try again.")
+    finally:
+        ev.set()
+        _done.pop((cid, doc_id), None)
+
+
+def start_reading(cid: str, doc_id: str, filename: str, content: bytes, content_type: str) -> None:
+    set_status(cid, doc_id, "reading")
+    _done[(cid, doc_id)] = asyncio.Event()
+    t = asyncio.create_task(_read_later(cid, doc_id, filename, content, content_type))
+    _tasks.add(t)
+    t.add_done_callback(_tasks.discard)
+
+
+async def wait_ready(cid: str, doc_ids: list[str], timeout: float) -> list[str]:
+    """Wait up to timeout seconds for the OCR of these documents; return those still «reading»."""
+    loop = asyncio.get_running_loop()
+    end = loop.time() + timeout
+    while True:
+        pending = [d for d in doc_ids if (status_of(cid, d) or {}).get("status") == "reading"]
+        left = end - loop.time()
+        if not pending or left <= 0:
+            return pending
+        ev = _done.get((cid, pending[0]))
+        try:
+            if ev:
+                await asyncio.wait_for(ev.wait(), min(left, 1.0))
+            else:
+                await asyncio.sleep(min(left, 0.25))
+        except asyncio.TimeoutError:
+            pass
+
+
+def cached_text(content: bytes) -> str | None:
+    try:
+        with open(_cache_path(content), encoding="utf-8") as f:
+            t = f.read()
+        return t if t.strip() else None
+    except OSError:
+        return None
 
 
 # Documents a chat turn may use: attached in THIS request, uploaded in this conversation or explicitly referenced
@@ -265,7 +356,7 @@ async def upload(file: UploadFile = File(...), access_token: str | None = Form(N
         raise HTTPException(413, "file too large (max 15 MB)")
     filename = PurePosixPath((file.filename or "").replace("\\", "/")).name
     content_type = file_type(filename, content)
-    md = await ocr(filename, content, content_type)
+    md = cached_text(content)   # a file read before: its text at once; otherwise OCR runs after the upload returns
     try:   # Swiss QR bill: decode the QR code of the payment part (PDF pages or photo); never fails the upload
         qr = await asyncio.to_thread(qrbill.read, content, content_type) if "wordprocessing" not in content_type else None
     except Exception as exc:
@@ -284,11 +375,27 @@ async def upload(file: UploadFile = File(...), access_token: str | None = Form(N
         doc_id = doc["id"]
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         raise HTTPException(502, "E-banking could not save the document. Please try again.") from exc
-    info = save(cid, doc_id, filename, md, conversation_id)
+    info = save(cid, doc_id, filename, md or "", conversation_id)
     save_qr(cid, doc_id, qr)
+    if md is None:
+        start_reading(cid, doc_id, filename, content, content_type)
+        info["status"] = "reading"
+    else:
+        set_status(cid, doc_id, "ready")
+        info["status"] = "ready"
     if qr:
         info["qr_bill"] = {"valid": qr["valid"], "amount": qr["amount"], "currency": qr["currency"]}
     return {**info, "uploaded_at": doc.get("uploaded_at"), "size_bytes": doc.get("size_bytes")}
+
+
+@router.get("/{doc_id}/status")
+async def document_status(doc_id: str, access_token: str | None = None, authorization: str | None = Header(None)) -> dict:
+    tok = _token(access_token, authorization)
+    customer = await authenticated_customer(tok)
+    st = status_of(str(customer["customer_id"]), doc_id)
+    if not st:
+        raise HTTPException(404, "document not found")
+    return st
 
 
 @router.get("")
