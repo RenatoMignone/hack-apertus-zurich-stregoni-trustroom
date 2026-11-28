@@ -62,12 +62,29 @@ def pick_language(audio: np.ndarray) -> str:
     return "de"
 
 
+HOT = {w.strip().lower() for w in HOTWORDS.split(",") if w.strip()}
+
+
+def hallucinated(text: str) -> bool:
+    """Whisper sometimes «transcribes» the hotword list (or repeats one phrase) when the audio is not a banking question:
+    «Säule 3a, Lohn, Säule 3a, Lohn, Miete, Steuern, Hypothek, …». Such a text is dropped, the app asks to repeat."""
+    parts = [x.strip(" .!?").lower() for x in text.split(",") if x.strip(" .!?")]
+    if len(parts) >= 4 and sum(x in HOT for x in parts) >= 0.6 * len(parts):
+        return True
+    words = text.lower().split()
+    return len(words) >= 8 and len(set(words)) <= 0.35 * len(words)
+
+
 def run(audio: np.ndarray) -> tuple[str, str]:
     lang = pick_language(audio)
     # VAD only for long recordings: on a short question it cut off the first, quieter words («How much …»)
     segs, _ = model.transcribe(audio, language=lang, beam_size=BEAM, vad_filter=len(audio) > 30 * 16000,
                                condition_on_previous_text=False, hotwords=HOTWORDS)
-    return " ".join(s.text.strip() for s in segs).strip(), lang
+    text = " ".join(s.text.strip() for s in segs).strip()
+    if hallucinated(text):
+        print(f"STT dropped a hallucinated transcript ({len(text)} chars)", flush=True)
+        return "", lang
+    return text, lang
 
 
 @app.get("/health")
