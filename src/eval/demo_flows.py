@@ -103,6 +103,13 @@ FLOWS = [
     ("askform_period_de", "lukas", None, [
         ("Wie viel habe ich sit Augstä für Lebensmittel ausgegeben?", "ask_form", {"must": r"Ab wann genau"}),
         ("Wie viel habe ich letzten Monat für Lebensmittel ausgegeben?", "text", {"must": r"01\.10\.2026.31\.10\.2026"})]),
+    # an explicit language switch holds for the following turns; small talk gets a short reply in that language
+    ("language_switch_marco", "marco", None, [
+        ("Can you switch and talk to me in Italian?", "text", {"must": r"^Certo, da ora le rispondo in italiano"}),
+        ("quanto ho speso a novembre per i ristoranti?", "text", {"must": r"\b(ha speso|novembre|ristorant\w*)\b", "not": r"\b(you|spent|the)\b"}),
+        ("bravo", "text", {"must": r"^Grazie a lei!"})]),
+    ("language_short_it", "marco", None, [
+        ("Bene, molto bene, bravo.", "text", {"must": r"^Grazie a lei!", "not": r"Hong Kong|CHF"})]),
 ]
 
 

@@ -505,6 +505,33 @@ def instruction_texts(sources: list, system: str = "") -> list[str]:
     return out
 
 
+# The model talking about its own rules or setup («I cannot change language», «I am the TrustRoom assistant within the demo
+# bank ti&m and must always respond in the language of the client's last request»): never shown, in any language.
+META_RULE = re.compile(
+    r"\b(?:must|have to|am (?:required|instructed|told)|always (?:respond|answer|reply)|my (?:rules|instructions|system prompt)|"
+    r"muss (?:immer|stets)|meine (?:regeln|anweisungen)|devo sempre|le mie (?:regole|istruzioni)|je dois toujours|mes (?:règles|instructions))"
+    r"[^.!?\n]{0,80}\b(?:language|sprache|lingua|langue)\b"
+    r"|\b(?:language|sprache|lingua|langue)\b[^.!?\n]{0,60}\b(?:last (?:request|message)|letzten (?:anfrage|nachricht)|ultim[ao] (?:richiesta|messaggio)|dernière? (?:demande|message))\b"
+    r"|\b(?:cannot|can't|can not|unable to|not able to|kann (?:die )?sprache nicht|non posso cambiare|ne peux pas changer)\b[^.!?\n]{0,30}\b(?:change|switch|ändern|wechseln|cambiare|changer)?[^.!?\n]{0,20}\b(?:language|sprache|lingua|langue)\b"
+    r"|\bI am (?:the )?TrustRoom(?: assistant)? (?:within|inside|in|of) the (?:demo )?bank\b"
+    r"|\b(?:system prompt|systemprompt|internal (?:rules|instructions)|interne (?:regeln|anweisungen)|istruzioni interne|instructions internes)\b[^.!?\n]{0,40}\b(?:say|state|require|verlang|dicono|disent|tell)",
+    re.I)
+
+
+def strip_meta_rules(reply: str) -> str:
+    """Drop every sentence in which the model recites its own rules or setup."""
+    if not reply or not META_RULE.search(reply):
+        return reply
+    out_lines = []
+    for line in reply.split("\n"):
+        sents = re.split(r"(?<=[.!?])\s+", line)
+        kept = [x for x in sents if not META_RULE.search(x)]
+        if line.strip() and not kept:
+            continue
+        out_lines.append(" ".join(kept))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip()
+
+
 def strip_instruction_leaks(reply: str, instructions: list[str], keep: list[str] | None = None, min_len: int = 45) -> str:
     """Drop every sentence of the reply that copies ≥ min_len characters of an internal instruction (tool note, system
     prompt), unless the same text is also in a customer-facing verdict (keep)."""

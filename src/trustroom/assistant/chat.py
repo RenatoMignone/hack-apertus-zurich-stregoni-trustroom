@@ -40,7 +40,7 @@ RESERVE_ADD = re.compile(r"(notgroschen|sparkonto|erspart\w*|reserve|savings|eme
 from .timing import begin as begin_timings
 from . import critic as CR
 from .model import ASKS_FOR_DATA, LANG_NAME, LLM_NAME, PLANNER_FALLBACK_MODEL, enforce_language, llm
-from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, computed_template, instruction_texts, strip_instruction_leaks, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
+from .output import DONE_CLAIM, NO_CREDIT, apply_answer_conventions, computed_template, instruction_texts, strip_instruction_leaks, strip_meta_rules, third_party_owner, checked_blocks, guard, output_allowed, review_needed, swiss_thousands
 from .refinement import (
     DASHBOARD_RX, MONTHLY_RX, NEW_DATA_RX, PIN_REF_RX, PIN_VERB_RX,
     code_refine_call, enforce_refine, prepare_widget_args, preview_previous, refine_category, refine_context, refined_text, requested_view, unwrap_prev, wants_refinement,
@@ -536,6 +536,8 @@ async def chat(req: ChatRequest) -> dict:
         res = await critic_pass(req, res, results, mark, started)
     except Exception as exc:   # the critic never costs an answer
         print(f"critic pass error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+    if res.get("reply") and (clean := strip_meta_rules(res["reply"])) != res["reply"]:   # internal rules never reach the customer
+        res["reply"] = clean or SAFE_EMPTY.get(G.TURN_LANG.get(), SAFE_EMPTY["en"])
     if leaks.has_working(res.get("reply") or ""):   # last net: raw working never reaches the customer
         res["reply"] = no_working(res["reply"]) or SAFE_EMPTY.get(G.TURN_LANG.get(), SAFE_EMPTY["en"])
     timings["total"] = round((time.time() - started) * 1000)
@@ -926,6 +928,29 @@ async def chat_turn(req: ChatRequest) -> dict:
         store.add_message(conv, "user", last_user, cid=cid)
     t0 = time.time()
 
+    # The conversation's language. An explicit request («talk to me in Italian», «auf Deutsch bitte») or the language chip
+    # in the header sets a preference stored with the conversation; it holds for every following turn (templates, forms,
+    # voice) until the customer asks for another language. Short ambiguous messages take the previous turn's language.
+    pref = store.get_lang_pref(cid, conv)
+    chip = str(req.context.get("lang_pref") or "").lower()[:2]
+    if chip in G.LANGS and chip != pref:
+        pref = chip
+        store.set_lang_pref(cid, conv, pref)
+    prev_bot = next((m.get("content") or "" for m in reversed((saved or {}).get("messages", [])) if m.get("role") == "assistant"), "")
+    prev_lang = G.detect_language(prev_bot, None) if prev_bot else None
+    asked = G.language_request(raw)
+    if asked and asked != pref:
+        pref = asked
+        store.set_lang_pref(cid, conv, pref)
+    G.LANG_PREF.set((pref, prev_lang))
+    if asked and len(G.language_request_rest(raw).split()) < 2:
+        # the switch itself: a short confirmation in the new language, never «I cannot change language»
+        G.TURN_LANG.set(asked)
+        d0 = {"action": "redirect", "rule": "language:switch", "reason": "customer asks for another reply language",
+              "lang": asked, "reply_text": G.LANG_CONFIRM[asked], "blocks": []}
+        G.log(d0)
+        return guardrail_answer(identity, cid, conv, d0, last_user, t0)
+
     # Hard checks run before Apertus sees the latest message. Semantic scope is checked by the router below.
     pending = payment_followup(raw, (saved or {}).get("messages", []))
     if pending and pending.startswith("__ask_amount__"):
@@ -971,6 +996,15 @@ async def chat_turn(req: ChatRequest) -> dict:
                                                             G.check(raw, identity, semantic_scope=True)["lang"] if not re.fullmatch(r"[\d\W]*", raw)
                                                             else qr_last_lang(last_bot), last_user, t0, amount=float(amt))):
             return qa
+    if not pending and G.small_talk(raw) and not (re.search(r"\?\W*$", last_bot.strip()[-3:] or "")
+                                                  and not re.search(r"bravo|brava|grazie|danke|dank|merci|thank|cheers", raw, re.I)):
+        # thanks / praise only: a short friendly reply in the conversation's language, nothing taken from earlier turns
+        lg = G.resolve_language(raw, *G.LANG_PREF.get())
+        G.TURN_LANG.set(lg)
+        d0 = {"action": "redirect", "rule": "smalltalk:thanks", "reason": "thanks or praise without a question",
+              "lang": lg, "reply_text": G.SMALL_TALK_REPLY[lg], "blocks": []}
+        G.log(d0)
+        return guardrail_answer(identity, cid, conv, d0, last_user, t0)
     with stage("guard"):
         decision = G.check(pending or raw, identity, semantic_scope=True)
     G.log(decision)
