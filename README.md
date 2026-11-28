@@ -4,6 +4,8 @@
 
 TrustRoom is the customer’s own AI space inside e-banking. Ask where your money went, check a statement against your transactions, or turn an answer into a dashboard widget. Apertus interprets the question and explains the result. Python calculates the figures from the customer’s records, and the interface links back to the underlying transactions.
 
+It also reads Swiss QR bills from a phone photo and prepares the payment as a proposal, exports any table to Excel or CSV, drafts letters in Word, and lists every generated or uploaded document in the e-banking's Messages. Report: [Stregoni_Report.pdf](Stregoni_Report.pdf) · Slides: [Stregoni_Slides.pdf](Stregoni_Slides.pdf)
+
 Built for the ti&m TrustRoom challenge at Hack Apertus Zurich using the partner’s synthetic banking environment. [Challenge brief](challenge_description.md) · [Sprintd challenge](https://app.sprintd.org/events/hack-apertus-zurich/cases/trustroom-the-customer-s-own-ai-space-in-e-banking)
 
 ## Run the demo
