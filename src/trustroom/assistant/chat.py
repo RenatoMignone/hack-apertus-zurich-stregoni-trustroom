@@ -31,7 +31,7 @@ from . import about, askform, claims
 from . import doc70, guardrails as G, leaks, periods, trace
 from . import query as Q
 from .timing import stage
-from trustroom.tools import affordability as AF, afford_horizon as AH, household_budget as HB
+from trustroom.tools import affordability as AF, afford_horizon as AH, household_budget as HB, scenario as SC
 
 # «und wenn ich den Notgroschen dazunehme?», «and if I use my savings too?»: own savings added to the previous forecast
 RESERVE_ADD = re.compile(r"(notgroschen|sparkonto|erspart\w*|reserve|savings|emergency fund|risparm\w*|fondo d'emergenza|épargne|epargne|économies)"
@@ -669,7 +669,7 @@ async def chat(req: ChatRequest) -> dict:
         res["reply"] = no_working(res["reply"]) or SAFE_EMPTY.get(G.TURN_LANG.get(), SAFE_EMPTY["en"])
     try:   # a figure the customer asserts or questions: checked against the data in code, never adopted, never asked back
         q_last = next((m.get("content") or "" for m in reversed(req.messages) if m.get("role") == "user"), "")
-        if res.get("reply") and (res.get("guardrail") or {}).get("action", "allow") == "allow" and (checked := claims.check_claim(q_last, res["reply"], G.TURN_LANG.get() or "en", results,
+        if res.get("reply") and (res.get("guardrail") or {}).get("action", "allow") == "allow" and (res.get("guardrail") or {}).get("rule") != "scenario" and (checked := claims.check_claim(q_last, res["reply"], G.TURN_LANG.get() or "en", results,
                                                       prev=next((m.get("content") or "" for m in reversed(req.messages[:-1]) if m.get("role") == "assistant"), ""))):
             res["reply"] = checked
     except Exception as exc:
@@ -1264,6 +1264,21 @@ async def chat_turn(req: ChatRequest) -> dict:
                 return ans
         except Exception as exc:
             print(f"distress path error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+    if not req.context.get("attachments") and not req.refine_block_id and decision.get("action") in ("allow", "clarify") \
+            and SC.is_scenario(last_user):
+        # «should I take a job in Spain for 500 a month and pay 2000 rent?»: a hypothetical scenario, computed in code;
+        # the customer's figures are labelled assumptions (never a claim to check), no advice on the decision itself
+        try:
+            led_s = await authorized_ledger(token, req.context)
+            if (out_s := SC.answer(led_s, last_user, lang)):
+                trace.record("income_scenario", out_s["evidence"], led_s)
+                g = {"ok": True, "blocked_numbers": [], "assumptions": out_s["figures"]}
+                store.add_message(conv, "assistant", out_s["reply"], blocks=[], guard=g, model="rule", cid=cid)
+                return {"reply": out_s["reply"], "conversation_id": conv, "blocks": [], "guard": g,
+                        "guardrail": {"action": "allow", "rule": "scenario", "reason": "hypothetical income/cost scenario", "lang": lang},
+                        "refine": False, "model": "rule", "seconds": round(time.time() - t0, 2)}
+        except Exception as exc:
+            print(f"scenario path error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
     if not req.context.get("attachments") and not req.refine_block_id and decision.get("action") == "allow":
         prev_user = next((m.get("content") or "" for m in reversed((saved or {}).get("messages", [])[:-1]) if m.get("role") == "user"), "")
         if (ans := await afford_rule_answer(token, req.context, cid, conv, last_user, lang, last_bot, decision, t0, prev_user)):

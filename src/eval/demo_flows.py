@@ -114,6 +114,11 @@ FLOWS = [
         ("Wie viel habe ich sit Augstä für Lebensmittel ausgegeben?", "ask_form", {"must": r"Ab wann genau"}),
         ("Wie viel habe ich letzten Monat für Lebensmittel ausgegeben?", "text", {"must": r"01\.10\.2026.31\.10\.2026"})]),
     # an explicit language switch holds for the following turns; small talk gets a short reply in that language
+    # a hypothetical scenario: the customer's figures as labelled assumptions, the gap and the months of free savings
+    ("scenario_spain_marco", "marco", None, [("Should I go work in spain for 500 francs a month and pay 2000 francs of rent?", "text",
+                                               {"must": r"(?s)Your assumptions: income CHF 500\.00.*rent CHF 2'000\.00.*other usual spending"
+                                                        r".*CHF 1'500\.00 more than the stated income.*about \d+ months.*does not tell you whether to take the job",
+                                                "not": r"cannot verify|booking|Sparkonto Haus CHF", "min_links": 2})]),
     ("language_switch_marco", "marco", None, [
         ("Can you switch and talk to me in Italian?", "text", {"must": r"^Certo, da ora le rispondo in italiano"}),
         ("quanto ho speso a novembre per i ristoranti?", "text", {"must": r"\b(ha speso|novembre|ristorant\w*)\b", "not": r"\b(you|spent|the)\b"}),
