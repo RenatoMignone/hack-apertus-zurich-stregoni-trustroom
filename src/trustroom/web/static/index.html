@@ -1949,8 +1949,11 @@ function afValue(f, raw, lang) {
   }
   return raw.replace(/[\r\n]+/g, " ").slice(0, 120);
 }
-function afFill(template, vals) {
+function afFill(template, vals, optional = new Set()) {
   const one = (name) => name.split("|").map((n) => vals[n.trim()] || "").find((x) => x) || "";
+  // an empty optional field outside [ … ] («… and I need it by {date}»): its clause goes, from the last «and»/comma before it
+  template = template.replace(/(?:(?:,|\s+(?:and|und|e|ed|et))\s+[^.,;?!{}\[\]]*?)?\{([^}|]+)\}/g,
+    (m, n) => (optional.has(n.trim()) && !one(n)) ? "" : m);
   const opt = template.replace(/\[([^\[\]]*)\]/g, (_, part) => {
     const names = [...part.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
     return names.every((n) => one(n)) ? part.replace(/\{([^}]+)\}/g, (_m, n) => one(n)) : "";
@@ -2041,7 +2044,7 @@ function renderAskForm(block, t, later) {
       vals[f.name] = afValue(f, r, lang);
       given[f.name] = r;
     }
-    const filled = afFill(block.template, vals);
+    const filled = afFill(block.template, vals, new Set(block.fields.filter((f) => f.required === false).map((f) => f.name)));
     if (!bad && filled.missing.length) {   // a slot that is neither required nor optional: one of its fields is needed
       const names = filled.missing[0].split("|").map((n) => n.trim());
       bad = block.fields.find((f) => names.includes(f.name));
