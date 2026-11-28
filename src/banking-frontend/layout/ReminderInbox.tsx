@@ -3,21 +3,27 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { getAuth } from "../auth";
 import { Button } from "../components/Button";
-import { Modal } from "../components/Modal";
 import styles from "./ReminderInbox.module.css";
 
 type Reminder = {
   id: string;
-  source: "manual" | "suggested";
+  source: "manual" | "suggested" | "payment";
   title: string;
   text?: string;
   due_date?: string;
   booking_ids?: string[];
+  payment_status?: "pending" | "completed";
   due: boolean;
   read: boolean;
 };
 
-type Inbox = { today: string; items: Reminder[]; unread: number; suggestions_available: boolean };
+type Inbox = {
+  today: string;
+  items: Reminder[];
+  unread: number;
+  suggestions_available: boolean;
+  payment_notices_available: boolean;
+};
 export type InboxView = "messages" | "notifications";
 const endpoint = "/api/reminders";
 
@@ -49,7 +55,7 @@ export function useReminderInbox() {
 
 type Change = { reminder: string; action: "read" | "dismiss" } | { title: string; due_date: string };
 
-export function InboxDialog({ view, inbox, onClose }: {
+export function InboxContent({ view, inbox, onClose }: {
   view: InboxView;
   inbox: ReturnType<typeof useReminderInbox>;
   onClose: () => void;
@@ -88,52 +94,52 @@ export function InboxDialog({ view, inbox, onClose }: {
   }
 
   return (
-    <Modal title={notifications ? "Notifications" : "Messages"} open onClose={onClose} width={620}>
-      <div className={styles.inbox}>
-        {view === "messages" && data && !draft && (
-          <div><Button variant="secondary" onClick={() => startDraft()}>Add reminder</Button></div>
-        )}
-        {draft && data && (
-          <form className={styles.form} onSubmit={saveReminder}>
-            <label>Reminder<input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-              maxLength={140} required /></label>
-            <label>Date<input type="date" min={data.today} value={draft.dueDate}
-              onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} required /></label>
-            <div className={styles.actions}>
-              <Button type="submit" disabled={update.isPending}>Save reminder</Button>
-              <Button variant="link" disabled={update.isPending} onClick={() => setDraft(null)}>Cancel</Button>
-            </div>
-          </form>
-        )}
-        {inbox.isPending && <p role="status">Checking reminders…</p>}
-        {inbox.isError && <p role="alert">{inbox.error.message} <Button variant="link" onClick={() => void inbox.refetch()}>Retry</Button></p>}
-        {data?.suggestions_available === false && <p role="status">Suggested checks are temporarily unavailable.</p>}
-        {update.isError && <p role="alert">{update.error.message}</p>}
-        {data && !items.length && <p>{notifications ? "You have no unread notifications." : "You have no reminders."}</p>}
-        {items.map((item) => (
-          <article className={styles.item} key={item.id}>
-            <div className={styles.meta}>
-              {item.source === "suggested" ? "Suggested check" : "Your reminder"}
-              {item.due_date && <> · <time dateTime={item.due_date}>{item.due_date}</time></>}
-              {item.due && !item.read && <strong> · New</strong>}
-            </div>
-            <h3>{item.title}</h3>
-            {item.text && <p>{item.text}</p>}
-            <div className={styles.actions}>
-              {item.booking_ids?.length ? <Link onClick={onClose}
-                to={`/movements?${new URLSearchParams({ ids: item.booking_ids.join(",") })}`}>Show transactions</Link> : null}
-              {item.due && !item.read && <Button variant="link" disabled={update.isPending}
-                onClick={() => update.mutate({ reminder: item.id, action: "read" })}>Mark as read</Button>}
-              {item.source === "suggested" && <Button variant="link" disabled={update.isPending || Boolean(draft)}
-                onClick={() => startDraft(item.title.slice(0, 140))}>Save as reminder</Button>}
-              <Button variant="link" disabled={update.isPending}
-                onClick={() => update.mutate({ reminder: item.id, action: "dismiss" })}>
-                {item.source === "suggested" ? "Dismiss" : "Remove"}
-              </Button>
-            </div>
-          </article>
-        ))}
-      </div>
-    </Modal>
+    <div className={styles.inbox}>
+      {view === "messages" && data && !draft && (
+        <div><Button variant="secondary" onClick={() => startDraft()}>Add reminder</Button></div>
+      )}
+      {draft && data && (
+        <form className={styles.form} onSubmit={saveReminder}>
+          <label>Reminder<input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+            maxLength={140} required /></label>
+          <label>Date<input type="date" min={data.today} value={draft.dueDate}
+            onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} required /></label>
+          <div className={styles.actions}>
+            <Button type="submit" disabled={update.isPending}>Save reminder</Button>
+            <Button variant="link" disabled={update.isPending} onClick={() => setDraft(null)}>Cancel</Button>
+          </div>
+        </form>
+      )}
+      {inbox.isPending && <p role="status">Checking reminders…</p>}
+      {inbox.isError && <p role="alert">{inbox.error.message} <Button variant="link" onClick={() => void inbox.refetch()}>Retry</Button></p>}
+      {data?.suggestions_available === false && <p role="status">Suggested checks are temporarily unavailable.</p>}
+      {data?.payment_notices_available === false && <p role="status">Payment notices are temporarily unavailable.</p>}
+      {update.isError && <p role="alert">{update.error.message}</p>}
+      {data && !items.length && <p>{notifications ? "You have no unread notifications." : "You have no messages yet."}</p>}
+      {items.map((item) => (
+        <article className={styles.item} key={item.id}>
+          <div className={styles.meta}>
+            {item.source === "suggested" ? "Suggested check" : item.source === "payment" ? "Payment notice" : "Your reminder"}
+            {item.due_date && <> · <time dateTime={item.due_date}>{item.due_date}</time></>}
+            {item.due && !item.read && <strong> · New</strong>}
+          </div>
+          <h3>{item.title}</h3>
+          {item.text && <p>{item.text}</p>}
+          <div className={styles.actions}>
+            {item.booking_ids?.length ? <Link onClick={onClose}
+              to={`/movements?${new URLSearchParams({ ids: item.booking_ids.join(",") })}`}>Show transactions</Link> : null}
+            {item.payment_status && <Link onClick={onClose} to={`/payments?tab=${item.payment_status}`}>Open payments</Link>}
+            {item.due && !item.read && <Button variant="link" disabled={update.isPending}
+              onClick={() => update.mutate({ reminder: item.id, action: "read" })}>Mark as read</Button>}
+            {item.source === "suggested" && <Button variant="link" disabled={update.isPending || Boolean(draft)}
+              onClick={() => startDraft(item.title.slice(0, 140))}>Save as reminder</Button>}
+            <Button variant="link" disabled={update.isPending}
+              onClick={() => update.mutate({ reminder: item.id, action: "dismiss" })}>
+              {item.source === "manual" ? "Remove" : "Dismiss"}
+            </Button>
+          </div>
+        </article>
+      ))}
+    </div>
   );
 }

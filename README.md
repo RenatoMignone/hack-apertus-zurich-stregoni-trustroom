@@ -18,7 +18,7 @@ Open [e-banking](http://localhost:8090), sign in with `lukas` / `lukas2026`, and
 
 For a custom chart, try “Make a pie chart of last month’s spending by category” and follow with “Show the top five and group the rest as Other.” For a distribution, try “Show a histogram of last month’s spending amounts.” Histograms count individual bookings by CHF amount range. Click a slice or bar to inspect the bookings, or choose **Save widget** to add the preview to your dashboard.
 
-For reminders, sign in as Daniela (`daniela` / `daniela2026`). Open **Notifications** to check the missing child-support credit and the bookings behind it. Open **Messages** to create a dated reminder. A dedicated Apertus call prioritizes bank-verified candidates at sign-in, independently of chat. [Mock frontend changes](src/banking-frontend/README.md)
+For reminders, sign in as Daniela (`daniela` / `daniela2026`). Open the **Notifications** dropdown to check the missing child-support credit and the bookings behind it. Open **Messages** to see the full inbox and create a dated reminder. A dedicated Apertus call prioritizes bank-verified candidates at sign-in, independently of chat. The inbox also shows a notice when the bank accepts a customer-confirmed one-off payment to an account outside Switzerland. [Mock frontend changes](src/banking-frontend/README.md)
 
 ## What happens when a customer sends a prompt
 
@@ -33,7 +33,7 @@ For reminders, sign in as Daniela (`daniela` / `daniela2026`). Open **Notificati
 
 ## Architecture and stack
 
-Docker Compose runs the app alongside ti&m’s services. The TrustRoom backend handles orchestration in Python with a bounded tool loop. It calls **Apertus v1.5 8B** (`apertus-v1-5-8b`) through the CSCS Keera gateway using the OpenAI-compatible SDK for every chat step, and **Apertus v1.5 70B** to categorise payees the keyword rules do not know. Our LoRA adapter (v1 trained 27.11.2026, v2 in training) can be served through vLLM behind the same interface but is **not** the default runtime.
+Docker Compose runs the app alongside ti&m’s services. The TrustRoom backend handles orchestration in Python with a bounded tool loop. It calls **Apertus v1.5 8B** (`apertus-v1-5-8b`) through the CSCS Keera gateway using the OpenAI-compatible SDK for core chat and reminder ranking. It uses **Apertus v1.5 70B** for unfamiliar payee categories and eligible document questions. Our optional LoRA adapter (v1 trained 27.11.2026, v2 in training) can be served through vLLM behind the same interface.
 
 | Container | Role and technology |
 | --- | --- |
@@ -71,6 +71,7 @@ PYTHONPATH=src python -m pytest src/trustroom/tests -q
 ```
 
 - [Technical report](technical_report.md) covers model choices, evaluations and prototype limitations.
+- [Feature inventory](docs/FEATURES.md) maps the implemented customer flows and safeguards to ti&m’s judging criteria for the presentation.
 - [Source layout](src/README.md) maps the application, voice service and developer tools.
 - [Test and evaluation guide](src/eval/README.md) explains the deterministic tests and live persona evaluations.
 - [Requirements digest](docs/CHALLENGE.md), [workshop notes](docs/WORKSHOP.md), and [submission checklist](docs/SUBMISSION.md) capture the partner context.

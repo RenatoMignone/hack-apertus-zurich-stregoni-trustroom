@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import datetime as dt
 import os
 import re
@@ -120,7 +121,8 @@ def widget_custom(b: dict) -> dict:
         raise HTTPException(400, "this block cannot be pinned")
     spec = _widget_spec(b)
     if b.get("view") in VIEWS:   # bills calendar, subscription tracker: an HTML tile drawn from the same spec
-        html, height = VIEWS[b["view"]](spec)
+        # the tiles format numbers themselves: they get the block's own numbers, not one_line_amounts' «CHF …» texts
+        html, height = VIEWS[b["view"]](dict(b.get("pin_spec") or b.get("spec") or {}))
         return {"format": "html", "created_by": "TrustRoom (Apertus)", "html": html, "height": height, "source": _widget_source(b)}
     return {"format": "declarative", "created_by": "TrustRoom (Apertus)", "spec": spec, "source": _widget_source(b)}
 
@@ -279,6 +281,31 @@ async def pin_block(token: str, cid: str, b: dict, *, live: bool, base_url: str)
 # Always on the customer's default dashboard. Installed (or refreshed) whenever the TrustRoom gets the customer's
 # context, and by src/scripts/setup_dashboards.py at demo start. Each is a live widget: the e-banking re-fetches it
 # from /api/widget-data/{key} on every dashboard load, so it always shows the current bills and subscriptions.
+def _calendar_ledger(led, tool: str):
+    """The bills calendar on the dashboard follows the real date (Swiss time), so it moves on by one day every day
+    like a wall calendar: today is highlighted, past bills drop off, the 30-day window shifts. Never earlier than the
+    bank's own date. Everything else keeps the bank's date."""
+    if tool != "bills_calendar":
+        return led
+    try:
+        from zoneinfo import ZoneInfo
+        real = dt.datetime.now(ZoneInfo("Europe/Zurich")).date()
+    except Exception:
+        real = dt.date.today()
+    return dataclasses.replace(led, today=real) if real > led.today else led
+
+
+def _dashboard_tool(led, tool: str, args: dict):
+    """run_tool for a dashboard tile. The bills calendar follows the real date and gets the day-by-day payments of the
+    last 12 months and the scheduled bills, so the tile can page through months and list the payments of a day."""
+    cal_led = _calendar_ledger(led, tool)
+    res, bl = run_tool(cal_led, tool, args)
+    if tool == "bills_calendar" and bl:
+        from trustroom.tools.widget_cards import calendar_days
+        bl = [{**bl[0], "spec": {**bl[0]["spec"], "history": calendar_days(cal_led)}}] + bl[1:]
+    return res, bl
+
+
 def _last_six_months(led) -> dict:
     """Date range of the last 6 full months (moved forward by the live refresh, persistence/calls.shift_dates)."""
     first_this = led.today.replace(day=1)
@@ -347,7 +374,7 @@ async def setup_dashboard(req: SetupRequest) -> dict:
         installed = []
         for _key, tool, make_args, title, prompt in PERMANENT:
             args = make_args(led)
-            _, bl = run_tool(led, tool, args)
+            _, bl = _dashboard_tool(led, tool, args)
             if not bl:
                 continue
             block_id = f"permanent:{cid}:{tool}"
@@ -394,7 +421,7 @@ async def widget_data(key: str) -> JSONResponse:
         led = await ledger_for(row["live_token"], today.isoformat() if today else None)
         store.apply_overrides(led)
         args = calls.shift_dates(row["args"], row.get("today"), led.today)
-        _, bl = run_tool(led, row["tool"], args)
+        _, bl = _dashboard_tool(led, row["tool"], args)
         same = [b for b in bl if b.get("kind") == row.get("block_kind")]
         b = bl[row["block_index"]] if row.get("block_index") is not None and row["block_index"] < len(bl) else (same[0] if same else None)
         if not b:

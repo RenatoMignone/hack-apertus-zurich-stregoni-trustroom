@@ -4,6 +4,9 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 COPY --from=reminder_overlay /layout/ ./src/layout/
+COPY --from=reminder_overlay /api/payments.ts ./src/api/payments.ts
+COPY --from=reminder_overlay /patches/payment-prefill.patch /tmp/payment-prefill.patch
+RUN apk add --no-cache patch && patch -p1 < /tmp/payment-prefill.patch
 RUN npm run build
 
 FROM nginx:1.29-alpine

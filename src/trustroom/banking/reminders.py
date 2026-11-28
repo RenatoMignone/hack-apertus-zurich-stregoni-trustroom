@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import calendar
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -18,6 +19,7 @@ from .ledger import BANKING_API_URL, _all, _get
 INCOMING = {"salary", "incoming_transfer", "standing_order"}
 OUTGOING = {"domestic", "international", "standing_order", "direct_debit", "ebill", "qr_bill"}
 CADENCES = ((1, 4), (3, 3), (12, 2))  # months between payments, minimum consecutive observations
+PAYMENT_NOTICE_ID = re.compile(r"payment-([A-Za-z0-9_-]{1,64})-([0-9a-f]{32})")
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,44 @@ async def candidates_for(token: str, today: date) -> list[Candidate]:
         )
     own_ibans = {_iban(row.get("iban")) for row in accounts["items"]} - {""}
     return candidates(today, bookings, upcoming["items"], own_ibans)
+
+
+def _payment_notice(payment: dict) -> dict | None:
+    iban = _iban(payment.get("payee_iban"))
+    status = payment.get("status")
+    if (payment.get("origin") != "user" or payment.get("payment_type") not in {"domestic", "qr_bill", "international"}
+            or status not in {"pending", "completed"}
+            or iban.startswith("CH") or not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", iban)):
+        return None
+    # The fixture can reuse a payment ID after deletion. Include its creation timestamp in the notice identity.
+    payment_id = payment["payment_id"]
+    fingerprint = sha256(f"{payment_id}\n{payment.get('created_at', '')}".encode()).hexdigest()[:32]
+    return {"id": f"payment-{payment_id}-{fingerprint}", "source": "payment", "due": True,
+            "title": "Payment to an account outside Switzerland",
+            "text": f"{payment.get('payee_name') or 'Recipient'} · Destination country: {iban[:2]}. "
+                    f"Payment status: {status}.",
+            "payment_status": status}
+
+
+async def payment_notices_for(token: str) -> list[dict]:
+    async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {token}"},
+                                 timeout=5) as client:
+        payments = await _all(client, "/payments")
+    payments.sort(key=lambda payment: payment.get("created_at") or "", reverse=True)
+    return [notice for payment in payments if (notice := _payment_notice(payment))]
+
+
+async def payment_notice_exists(token: str, payment_id: str, notice_id: str) -> bool:
+    async with httpx.AsyncClient(base_url=BANKING_API_URL, headers={"Authorization": f"Bearer {token}"},
+                                 timeout=5) as client:
+        try:
+            payment = await _get(client, f"/payments/{payment_id}")
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                return False
+            raise
+    notice = _payment_notice(payment)
+    return notice is not None and notice["id"] == notice_id
 
 
 def _iban(value: str | None) -> str:
