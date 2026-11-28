@@ -1,6 +1,6 @@
 import json,os,urllib.request,time,concurrent.futures as cf
 TR=os.environ.get("TR_URL","http://localhost:3001")
-OUT=os.environ.get("OUT","/Users/nicholasbunger/hack-apertus/hack-apertus-zurich-stregoni-trustroom/src/eval/reference_questions_run.json")
+OUT=os.environ.get("OUT",os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reference_questions_run.json"))
 COMMON=["How much did I spend at online shops last month?","Did I pay my rent in each of the last 3 months?","Show me my monthly spending over the last 6 months as a chart.","Create a widget listing payments due in the next 30 days."]
 Q={"lukas":["What do I spend on going out compared to last year?","Which of my subscriptions got more expensive?","When is my car insurance due, and how much was it last year?","Will my reserves account cover next year's annual bills?","How much did our holiday in Italy cost in total?","Am I on track for my Japan trip?"],
 "jana":["How has my spending changed since I started working?","What do I spend on eating out and going out per month?","How much do I still owe on instalments, and when are they paid off?","Build me a simple monthly budget based on my last three months.","How much should I put aside for taxes every month?","How long would my savings last if I lost my job?","Show me all subscriptions and recurring payments.","When will I have paid back my parents?"],
