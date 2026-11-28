@@ -70,7 +70,9 @@ def _suggestion(candidate: Candidate, read: bool) -> dict:
 DOCUMENT_ID = re.compile(r"document-([1-9][0-9]{0,17})")
 READY = {"tax_dossier": "Your tax dossier {year} is ready",
          "ech0196_pdf": "Your e-tax statement {year} (preview) is ready",
-         "ech0196_xml": "Your e-tax statement {year} (XML, preview) is ready"}
+         "ech0196_xml": "Your e-tax statement {year} (XML, preview) is ready",
+         "table_export": "Your table export is ready",
+         "letter_draft": "Your letter draft is ready"}
 
 
 def _document(row: dict, states: dict[str, bool]) -> dict:
@@ -121,6 +123,13 @@ async def _bank_meta(token: str, ids: list[str]) -> dict[str, dict | None]:
     return dict(zip(ids, found))
 
 
+def _stale(item: dict, meta: dict) -> bool:
+    """True when the bank's file under this ID is not the one recorded (the demo bank restarts with empty documents and
+    numbers new files from DOC-0001 again)."""
+    recorded, current = item.get("filename"), meta.get("filename")
+    return bool(recorded and current and recorded != current)
+
+
 @router.get("/documents")
 async def documents(response: Response, authorization: str = Header(default="")) -> dict:
     """Messages → archive: every file TrustRoom generated for this customer and every file the customer uploaded in a
@@ -134,11 +143,17 @@ async def documents(response: Response, authorization: str = Header(default=""))
         checked = True
     except httpx.HTTPError:
         live, checked = {}, False
-    out = []
+    out, seen = [], set()
     for item in items:
         meta = live.get(item["document_id"]) if checked else None
         if checked and meta is None:
             continue   # deleted in the e-banking (or a temporary copy): not listed
+        if meta and _stale(item, meta):
+            continue   # the bank was reset and reused this document ID for another file: the entry is outdated
+        if meta and item["origin"] == "uploaded" and meta.get("sha256"):
+            if meta["sha256"] in seen:
+                continue   # the same file uploaded again: listed once (the newest upload)
+            seen.add(meta["sha256"])
         if meta:
             item.update(filename=meta.get("filename") or item["filename"], size_bytes=meta.get("size_bytes") or item["size_bytes"],
                         content_type=meta.get("content_type") or item["content_type"])
@@ -154,6 +169,12 @@ async def document_content(item_id: str, authorization: str = Header(default="")
     match = DOCUMENT_ID.fullmatch(item_id)
     row = store.archive_document(customer_id, int(match.group(1))) if match else None
     if not row:
+        raise HTTPException(404, "Document unavailable.")
+    try:
+        live = (await _bank_meta(token, [row["ref"]])).get(row["ref"])
+    except httpx.HTTPError:
+        live = None
+    if live and _stale(_document(row, {}), live):
         raise HTTPException(404, "Document unavailable.")
     from trustroom.tax import export
     resp = await export._stream(row["ref"], token)
@@ -191,6 +212,12 @@ async def inbox(response: Response, authorization: str = Header(default="")) -> 
               for row in store.list_reminders(customer_id)]
     items = [{**notice, "read": notice["id"] in states} for notice in notices or [] if not states.get(notice["id"])]
     docs = [_document(row, states) for row in store.generated_documents(customer_id, limit=10)]   # uploads: no notice
+    docs = [doc for doc in docs if not doc["dismissed"]]
+    try:   # a file no longer in the bank (deleted, or the demo bank was reset) gets no notice: Download would fail
+        live = await _bank_meta(token, list(dict.fromkeys(doc["document_id"] for doc in docs)))
+        docs = [doc for doc in docs if live.get(doc["document_id"]) and not _stale(doc, live[doc["document_id"]])]
+    except httpx.HTTPError:
+        pass
     items = [_document_notice(doc) for doc in docs if not doc["dismissed"]] + items
     items += [_suggestion(c, c.id in states) for c in selected if not states.get(c.id)] + manual
     return {"today": today, "items": items, "unread": sum(item["due"] and not item["read"] for item in items),

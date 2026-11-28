@@ -83,7 +83,24 @@ function useDocumentArchive(enabled: boolean) {
 
 async function openDocument(id: string, filename: string) {
   const file = await request(`/documents/${encodeURIComponent(id)}/content`);
-  const url = URL.createObjectURL(await file.blob());
+  const blob = await file.blob();
+  // iPhone/iPad (Safari and the iOS app's web view) ignore <a download>: hand the file to the share sheet
+  // (Save to Files, Excel, Word…), else show it in the page; desktop browsers save it.
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios) {
+    const shared = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+    if (navigator.canShare?.({ files: [shared] })) {
+      try {
+        await navigator.share({ files: [shared], title: filename });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;   // closed by the customer
+      }
+    }
+    window.location.assign(URL.createObjectURL(blob));
+    return;
+  }
+  const url = URL.createObjectURL(blob);
   const link = Object.assign(document.createElement("a"), { href: url, download: filename });
   document.body.append(link);
   link.click();
