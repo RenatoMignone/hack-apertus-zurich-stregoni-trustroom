@@ -48,6 +48,17 @@ from .refinement import (
 from .routing import CORE_TOOLS, FOLLOW_UP, PRE_RUN, ROUTE_ACTIONS, TAX_RETURN_RX, forced_hint, hinted_tools, plan_part, replay_args, route_tools, split_questions, system_prompt
 
 
+# «save», «save it», «speichern», «salva», «enregistre»: alone, after a widget answer
+SAVE_ONLY = re.compile(r"^\W*(please |bitte |per favore )?(save|save it|save this|save that|save the (widget|chart|table)|speicher\w*|speichere? (es|das)|abspeichern|"
+                       r"salva\w*|salvalo|salvala|enregistre\w*|sauvegarde\w*|pin it)( (please|bitte|per favore|s'il (te|vous) pla[iî]t))?\W*$", re.I)
+SAVE_CLAIM = re.compile(r"^\W*saved\b|\b(I('ve| have)?|has been|have been|was|is now) (saved|pinned|added)\b.{0,60}\bdashboard|\bsaved\b.{0,60}\b(to|on) your dashboard|"
+                        r"\b(gespeichert|angeheftet|hinzugefügt)\b.{0,40}\b(dashboard|übersicht)|\bdashboard\b.{0,40}\b(gespeichert|hinzugefügt)\b|^\W*gespeichert\b|"
+                        r"\b(salvat[oa]|aggiunt[oa])\b.{0,40}\bdashboard|^\W*salvat[oa]\b|\b(enregistrée?|épinglée?|ajoutée?)\b.{0,40}\btableau de bord|^\W*enregistrée?\b", re.I)
+SAVE_HINT = {"en": "Press «Save widget» below the widget to put it on your dashboard. I never save anything without your click.",
+             "de": "Drücken Sie unter dem Widget auf «Widget speichern», um es auf Ihr Dashboard zu legen. Ohne Ihren Klick speichere ich nichts.",
+             "it": "Prema «Salva widget» sotto il widget per metterlo sulla sua dashboard. Senza il suo clic non salvo nulla.",
+             "fr": "Appuyez sur «Enregistrer le widget» sous le widget pour le placer sur votre tableau de bord. Sans votre clic, je n'enregistre rien."}
+
 EARLIER_DOC = re.compile(r"\b(upload\w*|uploaded|attached earlier|hochgeladen\w*|angehängt\w*|caricat\w*|allegat\w*|téléversé\w*|téléchargé\w*|"
                          r"(the|my|das|mein\w*|il|mio|mia|le|mon|ma) (document|dokument|documento|pdf|file|datei))\b", re.I)
 BILL_CHOICE = re.compile(r"(instal+ments?|in parts|all at once|in one go|in full|\braten\b|ratenzahlung|auf einmal|in einem mal|"
@@ -1081,7 +1092,9 @@ async def chat_turn(req: ChatRequest) -> dict:
     is_refine = bool(req.refine_block_id) or bool(prevs and wants_refinement(last_user))
     target_widget = next((p for p in prevs if p.get("widget_id")), None) if is_refine else None
     live_wanted = bool(MONTHLY_RX.search(last_user)) or bool(target_widget and target_widget.get("live_key"))
-    if DASHBOARD_RX.search(last_user) and PIN_REF_RX.search(last_user) and PIN_VERB_RX.match(last_user) and not NEW_DATA_RX.search(last_user) and not req.refine_block_id:
+    if ((DASHBOARD_RX.search(last_user) and PIN_REF_RX.search(last_user) and PIN_VERB_RX.match(last_user) and not NEW_DATA_RX.search(last_user))
+            or SAVE_ONLY.match(last_user)) and not req.refine_block_id:
+        # also a bare «save» after a widget answer: the preview with the Save button (the customer confirms; chat never saves)
         preview = preview_previous(cid, conv, last_user, live_wanted, lang, t0)
         if preview:
             return preview
@@ -1627,6 +1640,9 @@ async def chat_turn(req: ChatRequest) -> dict:
         if v:
             print(f"period post-check: answer named {off!r} outside {ran}", flush=True)
             reply, code_text = v, True
+    if SAVE_CLAIM.search(reply):
+        # nothing is ever saved from the chat (only the Save button does it): a sentence claiming a save is dropped
+        reply = " ".join(x for x in re.split(r"(?<=[.!?])\s+", reply) if not SAVE_CLAIM.search(x)).strip() or SAVE_HINT.get(lang, SAVE_HINT["en"])
     if DONE_CLAIM.search(reply):
         # the assistant never executes anything: a sentence claiming it did is replaced by the tool's own wording
         vs = [json.loads(x).get("verdict") for x in sources if isinstance(x, str) and x.lstrip().startswith("{") and '"verdict"' in x]
