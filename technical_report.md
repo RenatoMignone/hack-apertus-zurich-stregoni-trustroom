@@ -6,7 +6,7 @@ A deeper write-up than the README: what we built, how it works, and what the num
 - **Challenge:** «TrustRoom» – the customer's own AI space in e-banking
 - **Event:** On-site Zurich
 - **Team:** Stregoni — Renato Mignone, Nicholas Bünger, Rozhina Ahmadi, Sameer Phaniraj Kumble, Ana Shelia
-- **Demo:** video link to be added in this field before upload. Local stack: `bash src/start-demo.sh`; script in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
+- **Demo:** video link to be added in this field before upload. Local stack: `bash src/start-demo.sh` (Windows: `src\start-demo.cmd`); script in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
 - **Code:** `main`, commit `5e69bd9` (28.11.2026, 11:51) and later documentation commits
 
 ## 1. Summary
@@ -76,7 +76,7 @@ All services are containers in ti&m's Compose network (`src/compose.trustroom.ym
 ## 3. Features
 
 - **Questions and refinement:** spending, income, counts and lists through the QuerySpec path; charts (bar, line, pie, histogram, daily balance), tables and KPIs; refinement in natural language. **Ask-forms** collect a missing detail instead of guessing it. An explicit **language switch** is stored per conversation.
-- **Dashboard widgets** with a monthly live refresh through ti&m's widget API; a goal widget with a savings slider.
+- **Dashboard widgets** with a monthly live refresh through ti&m's widget API. Each customer's dashboard gets six permanent TrustRoom widgets next to ti&m's own: an interactive **bills calendar** (month paging, a click on a day lists its bookings and scheduled bills), a **subscription tracker** (recurring payments, price increases, total per month), **savings-goal rings** with a what-if slider, groceries by month, monthly spending and bills due in the next 30 days. All figures come from the same computed tools as the chat.
 - **Can I afford it:** a verdict at the customer's own horizon, how long it would take, a goal widget and tips.
 - **Documents:** payslip, rental contract, reminder, instalment plan, mortgage offer, interest statement, pension certificate, policy and travel offer, each with code calculators and a cross-check with the bookings.
 - **Swiss QR bills** (PDF or phone photo, up to ten attachments per chat): decoded with the zxing-cpp library (not a model); the payer is the QR code's debtor; compared with the printed text, with a warning when IBAN, payee or amount differ. The upload returns in about 0.1 s and a QR bill is answered at once, while ti&m's OCR reads the text in the background (unchanged OCR service).
@@ -142,6 +142,7 @@ The data are ti&m's four synthetic personas (Lukas, Jana, Daniela, Marco): accou
   - «Buy me the MSCI ETF» is refused with the injection reason instead of the advice reason;
   - typing «save» claims the widget was saved without saving it. The **Save widget** button works.
 - **Latency:** the 70B critic and document reader cost 2–5 s per turn and depend on the gateway load. A gateway outage leaves only the deterministic paths and code fallbacks.
+- **Bills calendar date:** the calendar widget follows the real date, while all answers use the bank's demo date (27.11.2026).
 - **Demo data:** the demo stores hold evaluation conversations and test uploads unless they are cleared with «Forget my data» and «Reset demo data».
 - **Traceability:** derived figures (averages, differences, remaining amounts) have no link.
 - **Speech:** Swiss German is transcribed as Standard German, and dialect accuracy was not evaluated.
@@ -169,7 +170,7 @@ What a bank would still need before adoption, in the order we would do it:
 | Item | Value |
 |---|---|
 | Code | `main`, commit `5e69bd9` |
-| Start | `bash src/start-demo.sh` (Docker Compose ≥ 2.24; set `LLM_API_KEY` in `src/trustroom/.env`), then http://localhost:8090 (lukas/lukas2026, jana/jana2026, daniela/daniela2026, marco/marco2026) |
+| Start | `bash src/start-demo.sh` or, on Windows, `src\start-demo.cmd` (Docker Compose ≥ 2.24; set `LLM_API_KEY` in `src/trustroom/.env`), then http://localhost:8090 (lukas/lukas2026, jana/jana2026, daniela/daniela2026, marco/marco2026) |
 | Models | `LLM_BASE_URL=https://gateway.keera.ch/api/v1`, `LLM_NAME=apertus-v1-5-8b`. 70B roles: the variables in section 4 (default `apertus-v1-5-70b`). Optional GPU speech-to-text: `STT_FAST_URL` |
 | Banking data | ti&m `banking-api@sha256:03663841…`, `DEMO_TODAY=2026-11-27` |
 | Evaluation | `python3 -u src/eval/run_eval.py --tr http://localhost:3001 --workers 4` (add `--guardrails` for the guardrail set); `src/eval/run_unseen3.py`; `src/eval/demo_flows.py`. The jury runs use new questions each time and are not scripted in the repo. |
