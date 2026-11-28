@@ -529,6 +529,7 @@ def extract(text: str, led: Ledger, voc: dict[str, str] | None = None) -> dict:
     if (m := TOP_RX.search(t)):
         spec["top_n"] = int(m.group(1) or m.group(2))
         det.add("top_n")
+    spec["trip"] = bool(TRIP_RX.search(t))
     spec["detected"] = sorted(det)
     return spec
 
@@ -935,6 +936,11 @@ def _value(spec: dict, e) -> float | None:
     return -e.amount if _is_refund(e) else None
 
 
+TRIP_RX = re.compile(r"\b(\w*ferien\w*|\w*ferie\b|urlaub\w*|reise\w*|trip|holidays?|vacation\w*|vacanz\w*|viaggio|vacances|voyage|sejour|"
+                     r"week-?end|wochenend\w*|ausflug|gita)\b", re.I)
+TRIP_SKIP_CATS = {"Abos & Telekom", "Versicherungen", "Steuern & Gebühren", "Wohnen", "Kredite & Leasing"}
+
+
 def _run_period(led: Ledger, spec: dict, f: str, t: str) -> tuple[list, int]:
     pred = _matches(spec)
     sel, cents = [], 0
@@ -946,6 +952,20 @@ def _run_period(led: Ledger, spec: dict, f: str, t: str) -> tuple[list, int]:
             continue
         sel.append((e, v))
         cents += A._c(v)
+    if spec.get("trip") and spec.get("merchants") and (spec.get("direction") or "out") == "out":
+        # a trip / holiday at a place: every card purchase made on the spot between the first and the last card purchase
+        # at the place (the supermarket and the restaurant there carry no place name), not only the payees named after it
+        card = [e for e, _v in sel if "card" in (e.type or "")]
+        if card:
+            lo, hi = min(e.date for e in card), max(e.date for e in card)
+            if (dt.date.fromisoformat(hi) - dt.date.fromisoformat(lo)).days <= 21:
+                seen = {e.id for e, _v in sel}
+                for e in A.external(led):
+                    if lo <= e.date <= hi and f <= e.date <= t and e.id not in seen and "card" in (e.type or "") \
+                            and e.amount < 0 and e.category not in TRIP_SKIP_CATS:
+                        sel.append((e, -e.amount))
+                        cents += A._c(-e.amount)
+                sel.sort(key=lambda x: x[0].date)
     return sel, cents
 
 

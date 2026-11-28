@@ -1401,7 +1401,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         action = "allow"   # «has my daughter's child support arrived»: money in the customer's own accounts, not the daughter's account
     if action == "private" and _names_own_people(last_user, await authorized_ledger(token, req.context)):
         action = "allow"   # «Lina's child support»: a person from the customer's own profile/bookings, not another customer
-    if action in ("off_topic", "private", "clarify", "unverified") and not att and not INJECTION_WORD.search(last_user) \
+    if action in ("off_topic", "clarify", "unverified") and not att and not INJECTION_WORD.search(last_user) \
             and (HOW_MUCH_COST.search(last_user) or MONEY_WORD.search(last_user)) and _names_own_child(last_user, await authorized_ledger(token, req.context)):
         # «was händ dLina ihri Kurs das Jahr kostet?»: the customer's own child (profile), a cost question → own bookings
         action = "allow"
