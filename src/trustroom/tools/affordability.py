@@ -682,7 +682,7 @@ def goal_answer(led: Ledger, cid: str, question: str, lang: str) -> dict | None:
     av = available(led, words | (goal_words(doc["text"][:300]) if doc else set()) if doc else words)
     if not doc or not f.get("total"):
         reply = " ".join([_t("ask", lang), *_available_sentences(av, lang)])
-        return {"reply": reply, "evidence": _evidence(led, av), "doc": None}
+        return {"reply": reply, "evidence": _evidence(led, av), "doc": None, "asks": True}
     total = f["total"]
     share = 0.5 if HALF_RX.search(question or "") else 1.0
     need = round((total + (f.get("not_included") or 0)) * share, 2)

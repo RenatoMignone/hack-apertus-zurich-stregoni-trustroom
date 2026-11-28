@@ -262,6 +262,9 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
     if name == "create_widget" and _builder_args(a) is not None:
         # the 8B sometimes calls create_widget with the free builder's fields (measure, merchant, …): same intent
         return run_tool(led, "widget_builder", _builder_args(a))
+    if name == "goal_progress":   # a saved goal widget refreshing (not a tool of the model: its arguments come from code)
+        from trustroom.tools import afford_horizon
+        return afford_horizon.run(led, name, a)
     if err := tool_error(led, name, a):
         G.log({"action": "refuse", "rule": "tool-policy"}, layer="tool")
         return {"error": err}, []
