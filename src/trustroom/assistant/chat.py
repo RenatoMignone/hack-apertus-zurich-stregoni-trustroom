@@ -27,7 +27,7 @@ from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
 from datetime import date as dt_date
 
-from . import askform
+from . import about, askform
 from . import doc70, guardrails as G, leaks, periods, trace
 from . import query as Q
 from .timing import stage
@@ -901,6 +901,10 @@ async def afford_rule_answer(token, context: dict, cid: str, conv: int, question
 REPLAN_EXCLUDE = {"read_document", "search_past_conversations", "standing_orders_manage"}
 
 
+def att_ids_early(req) -> list:
+    return list((req.context or {}).get("attachments") or [])
+
+
 async def chat_turn(req: ChatRequest) -> dict:
     raw = next((m.get("content") for m in reversed(req.messages) if m.get("role") == "user"), None)
     if not isinstance(raw, str) or not raw.strip():
@@ -976,6 +980,11 @@ async def chat_turn(req: ChatRequest) -> dict:
     G.log(decision)
     lang = decision["lang"]
     G.TURN_LANG.set(lang)
+    if not pending and not att_ids_early(req) and decision["action"] in ("allow", "redirect", "clarify") \
+            and (about_ := about.about_reply(raw, lang)):
+        # «tell me your story, Barry»: who the assistant is and what it never does, written in code
+        d_ = {"action": "allow", "rule": "about", "reason": "about the assistant", "lang": lang, "reply_text": about_}
+        return guardrail_answer(identity, cid, conv, d_, last_user, t0)
     advice_part = None
     if decision["action"] == "advisor" and decision.get("reply_text") == G.T["investment"][lang]:
         # «How big should my emergency fund be? And should I invest?»: answer the factual part from the customer's own data,
