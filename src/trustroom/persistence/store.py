@@ -386,6 +386,17 @@ def forget_customer(cid: str) -> dict:
             out[t] = _x(f"DELETE FROM {t} WHERE customer_id=?", (cid,))
     from trustroom.banking import categorizer   # payee categories chosen by Apertus for this customer
     out["payee_categories"] = categorizer.forget(cid)
+    for t in ("document_texts", "document_qr"):   # OCR text and QR-bill data of uploaded documents (documents/uploads.py)
+        try:
+            out[t] = _x(f"DELETE FROM {t} WHERE customer_id=?", (cid,))
+        except sqlite3.OperationalError:   # table not created yet: nothing stored
+            out[t] = 0
+    from trustroom.persistence import calls   # tool-call memory, incl. the stored tokens of live widgets
+    try:
+        out["tool_calls"] = calls.forget(cid)
+    except sqlite3.OperationalError:   # a new database file (tests): the table is created on the next use
+        calls._ready = False
+        out["tool_calls"] = calls.forget(cid)
     return out
 
 

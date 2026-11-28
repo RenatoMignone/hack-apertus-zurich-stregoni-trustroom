@@ -213,7 +213,7 @@ The design fails safe: TrustRoom has no code path that executes a payment, and a
 - **Model variance:** answers vary between runs on the gateway even at temperature 0. The guard removes unsupported numbers but can leave a thinner answer. The adapter was trained on an 8-tool contract and does not cover the QuerySpec path.
 - **Speech:** the STT service accepts de/en/it/fr only, so Swiss German dialect is transcribed as Standard German. Dialect accuracy was not evaluated. Voice depends on the optional STT service being up.
 - **Coverage:** questions outside the QuerySpec path and the tool catalogue fall back to generic search/aggregate tools or a «not found». Usability with non-technical users was not measured.
-- **Privacy operations:** deletion functions exist (`store.forget_customer`, `calls.forget`) but are not exposed in the UI. The guardrail log records decision codes. Identifier redaction covers recognizable structured formats, and the semantic review can make mistakes.
+- **Privacy operations:** the «Your data» panel (shield icon in the header; `GET /api/privacy`, `POST /api/privacy/forget`) shows the customer what TrustRoom stores about them, with counts per category, and «Forget my data» deletes all of it: conversations, documents with OCR text and QR data, settings, feedback and answer-log lines, tool calls with live-widget tokens. On request it also removes the dashboard widgets TrustRoom created. The deletion is audited with a hashed customer ID and counts only. Bank data is never copied to disk; it is cached in memory for up to 60 s. The guardrail log records decision codes. Identifier redaction covers recognizable structured formats, and the semantic review can make mistakes.
 
 ## 7. Reproducibility
 

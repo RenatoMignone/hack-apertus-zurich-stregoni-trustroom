@@ -10,7 +10,7 @@ from .assistant import chat
 from .assistant.model import LLM_BASE_URL, LLM_NAME
 from .documents import uploads
 from .tax import export
-from .web import feedback, reminders, support, widgets
+from .web import feedback, privacy, reminders, support, widgets
 
 
 STATIC = Path(__file__).parent / "web" / "static"
@@ -28,6 +28,7 @@ app.include_router(widgets.router)
 app.include_router(support.router)
 app.include_router(feedback.router)
 app.include_router(reminders.router)
+app.include_router(privacy.router)
 
 
 def _code_version() -> str:
