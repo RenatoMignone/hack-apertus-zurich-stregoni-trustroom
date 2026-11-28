@@ -253,6 +253,8 @@ async def answer(docs: list[dict], question: str, history: list[dict], led, lang
             if d.get("doc_type") == "rental_contract":
                 try:
                     v = analysis.rental(d["text"], led, question).get("verdict")
+                    if not (isinstance(v, str) and re.search(r"\d\d\.\d\d\.\d{4}", v)):   # e.g. the deposit check answered
+                        v = analysis.rental(d["text"], led, "notice").get("verdict")
                 except Exception:
                     v = None
                 if isinstance(v, str) and v not in verdicts:
