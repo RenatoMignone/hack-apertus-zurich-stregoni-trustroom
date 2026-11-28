@@ -777,14 +777,6 @@ def recent_named_document(cid: str, question: str, hours: float = 3.0, conversat
     return None
 
 
-def _today_of(context: dict):
-    import datetime as _d
-    try:
-        return _d.date.fromisoformat(str(context.get("today"))[:10])
-    except ValueError:
-        return _d.date.today()
-
-
 ASK_PREFIX = {lg: AF.T["ask"][lg].split(",")[0] for lg in AF.T["ask"]}
 OFFER_PREFIX = {lg: AH.L["offer"][lg].split(":")[0] for lg in AH.L["offer"]}
 YES_SAVE = re.compile(r"^\W*(yes|yep|ja|jo|gern\w*|sì|si|oui|ok|okay|please|bitte|volentieri|volontiers|save|speicher\w*|salva\w*|enregistre\w*)\b", re.I)
@@ -840,7 +832,7 @@ async def afford_rule_answer(token, context: dict, cid: str, conv: int, question
                     "guardrail": {"action": "allow", "rule": "dashboard:preview", "reason": "confirm in the preview", "lang": lang},
                     "refine": False, "model": "goal widget preview (no LLM)", "seconds": round(time.time() - t0, 2)}
         led = None
-        if not AF.is_fragment(question) and horizon_candidate(question, last_bot, _today_of(context)):
+        if not AF.is_fragment(question) and horizon_candidate(question, last_bot, await _ctx_today(context)):
             led = await authorized_ledger(token, context)
             lang = _asked_lang(last_bot, ASK_PREFIX) or lang
             follow = bool(_asked_lang(last_bot, ASK_PREFIX))
