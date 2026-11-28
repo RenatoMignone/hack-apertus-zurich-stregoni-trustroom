@@ -153,7 +153,21 @@ The data are ti&m's four synthetic personas (Lukas, Jana, Daniela, Marco): accou
 - **Data loading:** the full history is loaded per session. A large customer needs server-side filtering.
 - **Usability:** usability with non-technical users was not measured.
 
-## 8. Reproducibility
+## 8. Path to production
+
+What a bank would still need before adoption, in the order we would do it:
+
+| Area | Prototype today | Production |
+|---|---|---|
+| **Hosting** | Apertus 8B/70B on the CSCS gateway; Whisper on a team GPU / Mac; demo store in SQLite | Apertus and Whisper on the bank's own GPUs (or a dedicated sovereign tenancy), capacity sized for the 70B; PostgreSQL with per-customer encryption, retention and backups instead of a single SQLite file |
+| **Integration** | ti&m mock API with the session token; iframe protocol; disclosed frontend overlay | Real e-banking APIs with read-only, short-lived scopes (token exchange); protocol extension to open a given conversation; native mobile SDK instead of the WebView demo app |
+| **Quality** | 91 reference cases, demo flows, independent juries (65 % on 98 free-form turns) | Release gate on a growing golden set from consented real questions; human review of flagged answers; fix the known gaps (long documents asynchronously, payee synonyms from the bank's merchant data, trip clustering across bookings) |
+| **Performance** | Median ≈ 4 s with the 70B check | Streaming answers, cached ledgers, dedicated 70B throughput; target p90 < 3 s |
+| **Security & compliance** | Guardrails, number guard, proposals only, audit-light logs | Penetration test and red-teaming, model-risk management, DPIA under the revised FADP, FINMA operational-resilience and outsourcing requirements, log retention policy, monitoring and incident response |
+| **Customer control** | «Your data / Forget my data», confirmation before saving widgets | Consent screens for proactive hints and document storage, export of one's own data, accessibility review, advisor hand-over inside e-banking |
+| **Models** | Base 8B in production; LoRA measured, not shipped | Domain fine-tunes only where an end-to-end gain is measured; versioned model registry with rollback |
+
+## 9. Reproducibility
 
 | Item | Value |
 |---|---|
