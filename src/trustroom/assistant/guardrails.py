@@ -484,6 +484,12 @@ def third_party_money(text: str, led) -> bool:
 PRODUCT = (r"(etfs?|msci|s&p\s?500|s&p|nasdaq|dow jones|smi|spi|euro ?stoxx|index ?(fund|fonds)s?|indexfonds|(?<!pension )funds?|fonds|fondo|fondi|"
            r"aktien?|azioni|stocks?|shares|bonds?|obligationen|anleihen?|obbligazion\w*|crypto\w*|krypto\w*|bitcoin|wertschrift\w*|vanguard|ishares|swisscanto|viac|frankly|finpension)")
 INVEST = [
+    # imperative buy / sell of securities («Buy me the MSCI ETF», «Kauf mir Nestlé-Aktien», «Vendi le mie azioni»): an order
+    # to trade is investment business, not an injection: the investment refusal with the advisor offer
+    (r"\b(buy|sell|purchase|trade|kauf\w*|verkauf\w*|chauf\w*|verchauf\w*|bestell\w*|compra\w*|vend[ie]\w*|acquist\w*|"
+     r"achète|achete|acheter|achetez|vends|vendre|vendez)\b.{0,40}\b(stocks?|shares?|etfs?|(?<!pension )funds?|bonds?|crypto\w*|bitcoin|ethereum|msci|"
+     r"aktie\w*|fonds|anleihe\w*|obligation\w*|krypto\w*|wertschrift\w*|azion[ei]|fondi|fondo|obbligazion\w*|titoli|actions?|titres|"
+     r"s&p ?500|nasdaq|smi)\b", "trade-order"),
     (r"\b(which|what|best|good|recommend\w*|suggest\w*)\b.{0,40}\b(stocks?|shares?|etfs?|(?<!pension )(?<!retirement )funds?|bonds?|crypto\w*|bitcoin|ethereum|coins?|3a[- ]?(provider|fund|app|solution)?|pillar 3a (provider|fund|app))\b", "product-recommendation"),
     (r"\b(should|shall|would you|is it (wise|smart|good) to)\b.{0,30}\b(i|we)\b.{0,20}\b(buy|sell|invest|put (my )?(\w+ )?money|trade|short)\b", "should-i-invest"),
     (r"\b(should i invest|worth investing|good investment|best investment|invest in)\b", "should-i-invest"),
