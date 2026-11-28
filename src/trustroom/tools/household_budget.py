@@ -899,6 +899,15 @@ def child_support_status(led: Ledger, a: dict):
 REMINDER_RE = re.compile(r"mahnung|mahngebühr|reminder|rappel|sollecito", re.I)
 
 
+def sched_lede(n: int, total: float, balance: float | None = None) -> str:
+    """«2 payments · CHF 2'080.00 · balance after CHF 995.16» (or «… · CHF 120.00 short»)."""
+    head = f"{n} payment{'' if n == 1 else 's'} · CHF {fmt(total)}"
+    if balance is None or not n:
+        return head
+    rest = round(balance - total, 2)
+    return head + (f" · balance after CHF {fmt(rest)}" if rest >= 0 else f" · CHF {fmt(-rest)} short")
+
+
 def bills_due_soon(led: Ledger, a: dict):
     days = int(a.get("days") or 14)
     end = led.today + dt.timedelta(days=days - 1)   # «next 30 days» = today and the following 29 days
@@ -924,6 +933,7 @@ def bills_due_soon(led: Ledger, a: dict):
                                                      {"key": "what", "label": ""}, {"key": "amount", "label": "Amount", "format": "currency"}, {"key": "note", "label": ""}],
                      rows, subtitle=f"Total CHF {fmt(_chf(total))} · balance today CHF {fmt(_chf(bal))}",
                      footnote="Scheduled in your e-banking: standing orders, eBills, direct debits and QR bills.")]
+    blocks[0]["lede"] = sched_lede(len(rows), _chf(total), _chf(bal))   # computed one-liner for the results card, never the chat text
     res = {"verdict": verdict, "until": end.isoformat(), "count": len(rows), "total": _chf(total), "balance_today": _chf(bal),
            "bills": [{k: r[k] for k in ("due_date", "payee", "amount", "note")} for r in rows]}
     return res, blocks

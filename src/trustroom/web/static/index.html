@@ -174,6 +174,14 @@
   .fig-pop b { display: block; margin-bottom: 2px; }
   .fig-pop .sec { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
   .fig-pop q { display: block; border-left: 3px solid var(--teal-line); padding-left: 8px; font-style: italic; }
+  .fig-pop dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 0; }
+  .fig-pop dt { color: var(--muted); font-size: 12px; } .fig-pop dd { margin: 0; overflow-wrap: anywhere; }
+  .fig-pop .sch-item + .sch-item { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+  .fig-pop .calc { width: 100%; border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .fig-pop .calc td { padding: 2px 0; vertical-align: baseline; } .fig-pop .calc td.r { text-align: right; white-space: nowrap; padding-left: 10px; }
+  .fig-pop .calc tr.sum td { border-top: 1px solid var(--line); font-weight: 600; padding-top: 4px; }
+  .fig-pop .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .fig-pop .link { font-size: 12.5px; } .fig-pop .calc .link { text-align: left; }
   .msg.error { background: var(--red-soft); color: var(--red); margin-top: var(--s3); border: 1px solid #f2c9c6; }
   .msg.note { background: transparent; color: var(--muted); font-size: 12px; padding: var(--s1) 2px; }
   .guard-note {
@@ -341,6 +349,9 @@
   .tbl tfoot td { font-weight: 600; border-top: 1px solid #cfd7dc; border-bottom: 0; }
   .tbl .r { text-align: right; white-space: nowrap; overflow-wrap: normal; font-variant-numeric: tabular-nums; } .tbl .c { text-align: center; }
   .tbl .nw { white-space: nowrap; }
+  .tbl td.txt { max-width: 26ch; }
+  .tbl td.txt .clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .tbl td.txt.open .clamp { -webkit-line-clamp: unset; display: block; }
   .tbl td.r .link { font-size: 12.5px; white-space: nowrap; }
   .tbl .badge { display: inline-block; white-space: nowrap; font-size: 11.5px; line-height: 16px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: #eef1f3; color: var(--muted-2); }
   .tbl .badge.ok { background: var(--teal-soft); color: var(--teal); }
@@ -355,6 +366,7 @@
     .tbl td:first-child::before, .tbl td.nolabel::before { content: none; }
     .tbl td:empty { display: none; }
     .tbl td.r .link { margin-left: auto; }
+    .tbl td.txt { max-width: none; } .tbl td.txt .clamp { text-align: right; -webkit-line-clamp: 2; }
     .tbl tfoot tr { border-top: 1px solid #cfd7dc; border-bottom: 0; }
   }
   .kpi .val { font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -.015em; color: var(--navy); font-variant-numeric: tabular-nums; }
@@ -778,7 +790,7 @@ function navigate(path) {
 function replyParts(t) {
   const text = plain(t.reply);
   const links = (Array.isArray(t.figureLinks) ? t.figureLinks : [])
-    .filter((l) => l && typeof l.text === "string" && l.text && ((Array.isArray(l.ids) && l.ids.length) || l.source === "document"))
+    .filter((l) => l && typeof l.text === "string" && l.text && ((Array.isArray(l.ids) && l.ids.length) || l.source === "document" || (l.source === "balance" && l.account_id)))
     .sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
   const out = [];
   let pos = 0;
@@ -792,21 +804,77 @@ function replyParts(t) {
   out.push(text.slice(pos));
   return out;
 }
+const SCHED_SOURCES = ["scheduled", "balance", "computation"];
 function figureLink(l) {
   const n = (l.ids || []).length;
   const label = l.source === "document"
     ? `${l.text}: from your document ${l.document || ""}${l.section ? ", section " + l.section : ""}`
+    : l.source === "scheduled" ? `${l.text}: ${n} scheduled payment${n === 1 ? "" : "s"}`
+    : l.source === "balance" ? `${l.text}: balance of ${l.account || "the account"} on ${fmtDate(l.as_of)}`
+    : l.source === "computation" ? `${l.text}: how it is computed`
     : `${l.text}: ${n} transaction${n === 1 ? "" : "s"}`;
-  const open = (e) => { e.preventDefault(); e.stopPropagation(); l.source === "document" ? docPopover(e.currentTarget, l) : showBookings(l.ids, `${l.text}${l.label ? " · " + l.label : ""}`); };
-  return h("span", { class: "fig-link", role: "button", tabindex: "0", "aria-label": label, title: l.source === "document" ? "Show the passage in your document" : `Show the ${n} transaction${n === 1 ? "" : "s"} behind this figure`,
+  const tip = { document: "Show the passage in your document", scheduled: `Show the scheduled payment${n === 1 ? "" : "s"} behind this figure`,
+    balance: "Show where this balance comes from", computation: "Show how this figure is computed" }[l.source] || `Show the ${n} transaction${n === 1 ? "" : "s"} behind this figure`;
+  const open = (e) => { e.preventDefault(); e.stopPropagation();
+    if (l.source === "document") docPopover(e.currentTarget, l);
+    else if (SCHED_SOURCES.includes(l.source)) schedPopover(e.currentTarget, l);
+    else showBookings(l.ids, `${l.text}${l.label ? " · " + l.label : ""}`); };
+  return h("span", { class: "fig-link", role: "button", tabindex: "0", "aria-label": label, title: tip,
     onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") open(e); }, text: l.text });
 }
 function docPopover(anchor, l) {
-  document.querySelectorAll(".fig-pop").forEach((x) => x.remove());
-  const pop = h("div", { class: "fig-pop", role: "dialog", "aria-label": "Source of " + l.text, tabindex: "-1" },
+  showPop(anchor, "Source of " + l.text,
     h("b", { text: l.document || "Your document" }),
     l.section ? h("div", { class: "sec", text: "Section «" + l.section + "»" }) : null,
     l.passage ? h("q", { text: l.passage }) : null);
+}
+
+// Scheduled payments (standing orders, eBills, QR bills, direct debits) are not bookings yet: their figures open the
+// scheduled item itself (POST /api/scheduled), the balance opens the account's bookings as of today, and «… remain»
+// shows the computation (balance − the listed items), every line again a link.
+const FREQ = { monthly: "every month", quarterly: "every quarter", yearly: "every year", annually: "every year", weekly: "every week", semiannually: "every 6 months", half_yearly: "every 6 months" };
+async function fetchScheduled(ids) {
+  if (DEMO || !(ids || []).length) return [];
+  try {
+    const r = await fetch("/api/scheduled", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: currentContext(), ids }) });
+    return r.ok ? ((await r.json()).items || []) : [];
+  } catch (_) { return []; }
+}
+function schedItem(x) {
+  const rec = x.recurrence ? (FREQ[x.recurrence.frequency] || x.recurrence.frequency || "") + (x.recurrence.end_date ? ` until ${fmtDate(x.recurrence.end_date)}` : ", no end date") : "once";
+  const row = (k, v) => v ? [h("dt", { text: k }), h("dd", { text: v })] : [];
+  return h("div", { class: "sch-item" },
+    h("b", { text: x.payee || "Scheduled payment" }),
+    h("dl", {}, ...row(x.type === "standing_order" ? "Execution" : "Due", fmtDate(x.date)), ...row("Amount", fmtMoney(Math.abs(x.amount), x.currency || "CHF")),
+      ...row("Type", x.type_label), ...row("Message", x.message), ...row("Reference", x.reference), ...row("To IBAN", x.payee_iban),
+      ...row("From", x.account), ...row("Recurrence", rec)),
+    h("div", { class: "acts" }, h("button", { class: "link", type: "button", text: x.type === "standing_order" ? "Open standing orders" : "Open payments", onclick: () => navigate(x.path) })));
+}
+async function schedPopover(anchor, l) {
+  if (l.source === "balance") {
+    return showPop(anchor, "Source of " + l.text, h("b", { text: `Balance of ${l.account || "your account"}` }),
+      h("div", { class: "sec", text: `Today, ${fmtDate(l.as_of)}: ${fmtMoney(Math.abs(l.value), "CHF")}, after all bookings up to today.` }),
+      h("div", { class: "acts" }, h("button", { class: "link", type: "button", text: "Open the account's bookings", onclick: () => navigate(`/movements?account=${encodeURIComponent(l.account_id)}&to=${encodeURIComponent(l.as_of || "")}`) })));
+  }
+  const items = await fetchScheduled(l.ids || []);
+  if (!items.length) return toast("The scheduled payment is no longer in your e-banking.");
+  if (l.source === "computation") {
+    const line = (label, v, onclick) => h("tr", {}, h("td", {}, onclick ? h("button", { class: "link", type: "button", text: label, onclick }) : label), h("td", { class: "r", text: v }));
+    return showPop(anchor, "How " + l.text + " is computed", h("b", { text: "How this figure is computed" }),
+      h("table", { class: "calc" }, h("tbody", {},
+        line(`Balance today, ${l.account || "account"}`, fmtMoney(l.balance, "CHF"), () => navigate(`/movements?account=${encodeURIComponent(l.account_id)}&to=${encodeURIComponent(l.as_of || "")}`)),
+        ...items.map((x) => line(`− ${fmtDate(x.date)} ${x.payee}`, fmtMoney(Math.abs(x.amount), "CHF"), (e) => { e.stopPropagation(); showPop(anchor, x.payee, schedItem(x)); })),
+        h("tr", { class: "sum" }, h("td", { text: "Remains" }), h("td", { class: "r", text: fmtMoney(Math.abs(l.value), "CHF") })))));
+  }
+  const total = items.reduce((s, x) => s + Math.abs(x.amount), 0);
+  showPop(anchor, "Source of " + l.text,
+    items.length > 1 ? h("div", { class: "sec", text: `${items.length} scheduled payments · ${fmtMoney(total, "CHF")} in total` }) : null,
+    ...items.map(schedItem));
+}
+function showPop(anchor, ariaLabel, ...children) {
+  document.querySelectorAll(".fig-pop").forEach((x) => x.remove());
+  const pop = h("div", { class: "fig-pop", role: "dialog", "aria-label": ariaLabel, tabindex: "-1" }, ...children);
+  if (children.filter(Boolean).length > 3) pop.style.maxHeight = "70vh", pop.style.overflow = "auto";
   document.body.append(pop);
   const r = anchor.getBoundingClientRect();
   pop.style.left = Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8)) + "px";
@@ -1186,15 +1254,20 @@ function drawTable(spec) {
   };
   const align = (col) => ({ left: "", right: "r", center: "c" })[col.align] ?? (["number", "currency", "percent"].includes(col.format) ? "r" : "");
   const rows = spec.rows || [];
-  const anyIds = rows.some((r) => r._booking_ids?.length);
+  const anyIds = rows.some((r) => r._booking_ids?.length || r._sched_ids?.length);
+  // text columns: at most 3 lines (full text in the tooltip, a click shows it all); dates and amounts never wrap
+  const cellCls = (c) => [align(c), c.format === "date" ? "nw" : "", !c.format || c.format === "text" ? "txt" : ""].filter(Boolean).join(" ");
   const thead = h("thead", {}, h("tr", {}, cols.map((c) => h("th", { class: align(c), text: c.label ?? c.key })), anyIds ? h("th", { class: "r", text: "" }) : null));
   const tbody = h("tbody", {}, rows.map((row) => {
-    const ids = row._booking_ids || [];
+    const ids = row._booking_ids || [], sids = row._sched_ids || [];
     const tr = h("tr", { class: ids.length ? "clickable" : null, title: ids.length ? `Show ${ids.length} transaction${ids.length === 1 ? "" : "s"}` : null },
       cols.map((c) => c.format === "badge"
         ? h("td", { class: "nw", "data-label": c.label || "" }, row[c.key] ? h("span", { class: "badge " + (c.tones?.[row[c.key]] || ""), text: String(row[c.key]) }) : null)
-        : h("td", { class: align(c), "data-label": c.label ?? c.key, text: fmtCell(row[c.key], c) })),
-      anyIds ? h("td", { class: "r nolabel" }, ids.length ? h("button", { class: "link", type: "button", text: "Show", onclick: (e) => { e.stopPropagation(); showBookings(ids); } }) : null) : null);
+        : cellCls(c).includes("txt") && fmtCell(row[c.key], c).length > 40
+          ? h("td", { class: cellCls(c), "data-label": c.label ?? c.key, title: fmtCell(row[c.key], c), onclick: (e) => { e.stopPropagation(); e.currentTarget.classList.toggle("open"); } }, h("div", { class: "clamp", text: fmtCell(row[c.key], c) }))
+          : h("td", { class: cellCls(c), "data-label": c.label ?? c.key, text: fmtCell(row[c.key], c) })),
+      anyIds ? h("td", { class: "r nolabel" }, ids.length ? h("button", { class: "link", type: "button", text: "Show", onclick: (e) => { e.stopPropagation(); showBookings(ids); } })
+        : sids.length ? h("button", { class: "link", type: "button", text: "Show", title: "Show the scheduled payment", onclick: (e) => { e.stopPropagation(); schedPopover(e.currentTarget, { source: "scheduled", ids: sids, text: fmtMoney(Number(row.amount || 0), spec.currency || "CHF") }); } }) : null) : null);
     if (ids.length) tr.addEventListener("click", () => showBookings(ids));
     return tr;
   }));
@@ -2131,7 +2204,11 @@ function trustSeal(t) {
 }
 // First sentence of the answer, shown as the subtitle of the hero result (skips the demo disclaimer).
 function heroLede(reply) {
-  const sents = plain(reply || "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/);
+  // only the first line, and only when it is a sentence: a line introducing a list or a table («… in total:», «| Category |»)
+  // would be squashed into «- … - …» on the card, so then no lede (the card's own subtitle/lede says it)
+  const line = plain(reply || "").split(/\n/).map((x) => x.trim()).find(Boolean) || "";
+  if (/[:|]\s*$/.test(line) || /^\s*[-*|•]|\|.*\|/.test(line)) return "";
+  const sents = line.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/);
   const first = sents.find((x) => x && !/^demo answer/i.test(x)) || "";
   return first.length > 200 ? first.slice(0, 199) + "…" : first;
 }
