@@ -302,13 +302,13 @@ def merchants_in(text: str, voc: dict[str, str]) -> list[str]:
 NAMED_RX = re.compile(r"\b(?:bei|at|to|an|chez|da|presso|from|von|aus)\s+([A-ZÄÖÜ][\w&'.-]{2,}(?:\s+[A-ZÄÖÜ][\w&'.-]+)?)")
 
 
-def named_unknown(text: str, voc: dict[str, str]) -> list[str]:
+def named_unknown(text: str, voc: dict[str, str], today: dt.date) -> list[str]:
     """Capitalised names after «bei / at / to / chez / da …» that are no counterparty of this customer: a named slot
     that cannot be found (answered as «no payments to X», never as a total of everything)."""
     out = []
     for m in NAMED_RX.finditer(text or ""):
         name = m.group(1)
-        if merchants_in(name, voc) or any(re.search(rx, norm(name)) for _n, rx, _s in CATEGORY_MAP) or period_of(name, dt.date.today()):
+        if merchants_in(name, voc) or any(re.search(rx, norm(name)) for _n, rx, _s in CATEGORY_MAP) or period_of(name, today):
             continue
         if norm(name) in {"mir", "me", "mich", "uns", "us", "moi", "me", "march", "marz", "may", "mai", "june", "juni", "july", "juli"}:
             continue
@@ -432,7 +432,7 @@ def extract(text: str, led: Ledger, voc: dict[str, str] | None = None) -> dict:
         det.add("merchants")
         if not ms and spec["slots"]:
             spec["slots"], spec["categories"], spec["counterparty_text"], spec["types"] = [], [], [], []
-    spec["unknown"] = named_unknown(text, voc) if not ms else []
+    spec["unknown"] = named_unknown(text, voc, led.today) if not ms else []
     if spec["unknown"]:
         det.add("merchants")
     per = period_of(text, led.today)

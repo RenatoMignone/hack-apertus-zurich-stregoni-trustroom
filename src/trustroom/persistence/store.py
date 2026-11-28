@@ -169,8 +169,8 @@ def _month_add(d: dt.date, months: int) -> dt.date:
 
 
 def add_goal(cid: str, name: str, target_chf: float, months: int, account_id: str | None = None,
-             start_date: str | None = None) -> dict:
-    start = dt.date.fromisoformat(start_date) if start_date else dt.date.today()
+             *, start_date: str) -> dict:
+    start = dt.date.fromisoformat(start_date)   # the bank's demo date from the caller, never the computer's clock
     target_date = _month_add(start, int(months)).isoformat()
     gid = _ins("INSERT INTO goals (customer_id, name, target_chf, months, start_date, target_date, account_id, created_at) "
              "VALUES (?,?,?,?,?,?,?,?)", (cid, name, _chf(_c(target_chf)), int(months), start.isoformat(),

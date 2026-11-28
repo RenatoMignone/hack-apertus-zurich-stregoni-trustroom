@@ -15,7 +15,7 @@ from openai import OpenAIError
 from pydantic import BaseModel
 
 from trustroom.banking import core as L
-from trustroom.banking.ledger import Ledger
+from trustroom.banking.ledger import Ledger, bank_today
 from trustroom.documents import analysis, ask, uploads
 from trustroom.persistence import calls, store
 from trustroom.tools.charts import requested_chart
@@ -1112,7 +1112,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         chosen = list(dict.fromkeys(strong + (chosen or []) + CORE_TOOLS))
         forced = None
     dplan = None if att or is_refine or requested_chart(last_user) or requested_view(last_user) or WIDGET_WORD.search(last_user) \
-        else default_plan(last_user, prevs, _ctx_today(req.context))
+        else default_plan(last_user, prevs, await _ctx_today(req.context))
     if dplan and (action in ("clarify", "off_topic", "unverified", "advisor") or dplan[0][0] != "spending_by_category"
                   or (action == "allow" and not hinted_tools(last_user, strong_only=True))):
         # a recognised spending / overview intent: the router's «clarify» never stops it (default assumptions instead)
@@ -1851,12 +1851,12 @@ REFINE_OFFER = {"en": "Shall I break it down by account, show another period or 
 WIDGET_WORD = re.compile(r"\b(widget|chart|graph|grafik|diagramm\w*|grafico|graphique|dashboard|histogram\w*)\b", re.I)
 
 
-def _ctx_today(context: dict):
+async def _ctx_today(context: dict):
     import datetime as _dt
     try:
         return _dt.date.fromisoformat(str(context.get("today"))[:10])
     except (TypeError, ValueError):
-        return _dt.date.today()
+        return _dt.date.fromisoformat(await bank_today())   # GET /system/info, never the computer's clock
 
 
 def _month_before(d_from: str) -> tuple[str, str]:
@@ -1929,7 +1929,7 @@ def widget_fallback(led, args: dict, question: str):
 async def refine_in_code(req, token, cid: str, conv: int, prev: dict, question: str, lang: str, decision: dict,
                          live_wanted: bool, target_widget: dict | None, t0: float, led=None) -> dict | None:
     block = store.result_block(cid, prev["block_id"]) if prev.get("block_id") else None
-    plan = code_refine_call(prev, block, question, _ctx_today(req.context))
+    plan = code_refine_call(prev, block, question, await _ctx_today(req.context))
     if not plan:
         return None
     led = led or await authorized_ledger(token, req.context)
