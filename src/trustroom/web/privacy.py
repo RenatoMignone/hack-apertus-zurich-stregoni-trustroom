@@ -180,6 +180,7 @@ def summary(cid: str) -> dict:
     langs = _count("SELECT COUNT(*) n FROM conversations WHERE customer_id=? AND lang_pref IS NOT NULL AND lang_pref<>''", (cid,))
     fb, ans = _log_lines("feedback.jsonl", cid), _log_lines("answers.jsonl", cid)
     live = _count("SELECT COUNT(*) n FROM tool_calls WHERE customer_id=? AND live_key IS NOT NULL", (cid,))
+    gen = _rows("SELECT title, created_at FROM artifacts WHERE customer_id=? AND kind=? ORDER BY id DESC", (cid, store.GENERATED_KIND))
     cats = {
         "conversations": {"count": _count("SELECT COUNT(*) n FROM conversations WHERE customer_id=?", (cid,)),
                           **_span("SELECT MIN(created_at) a, MAX(updated_at) b FROM conversations WHERE customer_id=?", (cid,))},
@@ -213,7 +214,10 @@ def summary(cid: str) -> dict:
                  "sync_marker": _count("SELECT COUNT(*) n FROM sync_marker WHERE customer_id=?", (cid,)),
                  "last": max((r.get("ts") or "" for r in ans), default=None) or None},
         "widget_records": {"count": _count("SELECT COUNT(*) n FROM pinned_widgets WHERE customer_id=?", (cid,))
-                           + _count("SELECT COUNT(*) n FROM artifacts WHERE customer_id=?", (cid,))},
+                           + _count("SELECT COUNT(*) n FROM artifacts WHERE customer_id=? AND kind<>?", (cid, store.GENERATED_KIND))},
+        # Messages → «Documents from TrustRoom»: the archive entries (bank document ID + metadata); the files stay in the bank
+        "generated_documents": {"count": len(gen), "titles": list(dict.fromkeys(g["title"] for g in gen))[:20],
+                                "first": gen[-1]["created_at"] if gen else None, "last": gen[0]["created_at"] if gen else None},
     }
     return {
         "categories": cats,

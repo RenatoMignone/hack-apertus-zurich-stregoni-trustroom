@@ -120,6 +120,9 @@ FLOWS = [
         ("bravo", "text", {"must": r"^Grazie a lei!"})]),
     ("language_short_it", "marco", None, [
         ("Bene, molto bene, bravo.", "text", {"must": r"^Grazie a lei!", "not": r"Hong Kong|CHF"})]),
+    # the tax dossier generated in a chat appears in the e-banking archive (Messages → Documents from TrustRoom) with its
+    # conversation and question, its file is served with the customer's own token only, and an inbox notice announces it
+    ("archive_tax_dossier", "lukas", None, [("Prepare my tax dossier for 2026", "download", {"archive": True})]),
 ]
 
 
@@ -128,6 +131,8 @@ def matches(blocks: list[dict], want: str) -> bool:
         return True
     if want == "block":
         return bool(blocks)
+    if want == "download":
+        return any(b.get("kind") == "download" for b in blocks)
     if want == "ask_form":
         return any(b.get("type") == "ask_form" and b.get("fields") for b in blocks)
     for b in blocks:
@@ -137,6 +142,28 @@ def matches(blocks: list[dict], want: str) -> bool:
         if want == kind or (kind == "chart" and ctype == {"pie": "donut"}.get(want, want)):
             return True
     return False
+
+
+def archived(c: httpx.Client, tr: str, bank: str, ctx: dict, conv, blocks: list[dict], question: str, out: list[str]) -> bool:
+    """Generate the PDF dossier from the answer's download block, then find it in the archive API of the bank inbox."""
+    files = next(((b.get("spec") or {}).get("files") or [] for b in blocks if b.get("kind") == "download"), [])
+    if not files:
+        out.append("      [archive: no download block]")
+        return False
+    made = c.post(tr + files[0]["endpoint"], json={"context": ctx, "format": "json", "conversation_id": conv, **files[0].get("body", {})}).json()
+    auth = {"Authorization": "Bearer " + ctx["access_token"]}
+    items = c.get(f"{tr}/api/reminders/documents", headers=auth).json().get("items", [])
+    item = next((i for i in items if i["document_id"] == made.get("document_id")), None)
+    other = c.post(f"{bank}/auth/login", json={"username": "daniela", "password": "daniela2026"}).json()["token"]
+    ok = bool(item) and items[0] is item and item["conversation_id"] == conv and item["question"] == question
+    if item:
+        mine = c.get(f"{tr}/api/reminders/documents/{item['id']}/content", headers=auth)
+        theirs = c.get(f"{tr}/api/reminders/documents/{item['id']}/content", headers={"Authorization": "Bearer " + other})
+        inbox = c.get(f"{tr}/api/reminders", headers=auth).json().get("items", [])
+        ok &= mine.status_code == 200 and mine.content.startswith(b"%PDF") and theirs.status_code == 404
+        ok &= any(i["id"] == item["id"] and i["source"] == "document" for i in inbox)
+    out.append(f"      [archive: {made.get('document_id')} {'listed' if item else 'MISSING'}]")
+    return ok
 
 
 def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
@@ -179,6 +206,8 @@ def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
                 saved = pr.json() if pr is not None and pr.status_code == 200 else {}
                 good &= bool(saved.get("widget_id")) and bool(saved.get("live"))
                 reply += f"  [saved: {saved.get('widget_id')} live={saved.get('live')}]"
+            if chk.get("archive"):
+                good &= archived(c, tr, bank, ctx, conv, blocks, q, out)
             if chk.get("linked"):
                 linked = {l.get("text") for l in body.get("figure_links") or []}
                 unlinked = [x for x in re.findall(r"CHF\s*([\d'’]+(?:\.\d{2})?)", reply) if not any(x in (t or "") for t in linked)]

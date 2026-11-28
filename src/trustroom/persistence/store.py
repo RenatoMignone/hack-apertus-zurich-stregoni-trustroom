@@ -376,6 +376,9 @@ def forget_customer(cid: str) -> dict:
     Returns rows deleted per table."""
     out = {}
     with _lock:
+        # archive entries of generated files (Messages → «Documents from TrustRoom»); the files stay in the bank
+        out["generated_documents"] = _x("DELETE FROM artifacts WHERE kind=? AND (customer_id=? OR conversation_id IN "
+                                        "(SELECT id FROM conversations WHERE customer_id=?))", (GENERATED_KIND, cid, cid))
         out["artifacts"] = _x("DELETE FROM artifacts WHERE customer_id=? OR conversation_id IN "
                               "(SELECT id FROM conversations WHERE customer_id=?)", (cid, cid))
         out["messages"] = _x("DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE customer_id=?)", (cid,))
@@ -530,6 +533,76 @@ def list_artifacts(cid: str, kind: str | None = None, limit: int = 200) -> list[
     for r in rows:
         r["meta"] = _loads(r.pop("meta_json"))
     return rows
+
+
+GENERATED_KIND = "dossier"   # documents TrustRoom generated for the customer (tax dossier, E-Steuerauszug), stored in the bank
+
+
+def last_question(cid: str, conv_id: int | None) -> str | None:
+    """The customer's latest question in their own conversation (None if the conversation is not theirs)."""
+    if not conv_id:
+        return None
+    rows = _q("SELECT m.content FROM messages m JOIN conversations c ON c.id=m.conversation_id "
+              "WHERE c.id=? AND c.customer_id=? AND m.role='user' ORDER BY m.id DESC LIMIT 1", (conv_id, cid))
+    return rows[0]["content"][:300] if rows else None
+
+
+def add_generated_document(cid: str, document_id: str, title: str, meta: dict, conversation_id: int | None = None) -> int:
+    """Archive entry for a file TrustRoom generated and stored in the customer's e-banking documents (`document_id`
+    = the bank's ID; the bytes stay in the bank, no copy here). A conversation of another customer is dropped."""
+    conv = conversation_id if conversation_id and _owns(cid, int(conversation_id)) else None
+    meta = {**meta, "question": last_question(cid, conv)}
+    if conv:
+        rows = _q("SELECT title FROM conversations WHERE id=?", (conv,))
+        meta["conversation_title"] = rows[0]["title"] if rows else None
+    return add_artifact(cid, GENERATED_KIND, title, document_id, conversation_id=conv, meta=meta)
+
+
+def generated_documents(cid: str, limit: int = 100) -> list[dict]:
+    """This customer's generated documents, newest first."""
+    return list_artifacts(cid, GENERATED_KIND, limit)
+
+
+UPLOADED_KIND = "file"       # files the customer uploaded in a chat (documents/uploads.py), also stored in the bank
+
+
+def archive_documents(cid: str, limit: int = 200) -> list[dict]:
+    """Messages → archive: generated and uploaded files of this customer, newest first. An upload recorded more than
+    once (same bank document) is listed once. Uploads get the question asked right after them in their conversation."""
+    rows = _q("SELECT * FROM artifacts WHERE customer_id=? AND kind IN (?,?) ORDER BY id DESC LIMIT ?",
+              (cid, GENERATED_KIND, UPLOADED_KIND, int(limit)))
+    out, seen = [], set()
+    for r in rows:
+        r["meta"] = _loads(r.pop("meta_json")) or {}
+        if r["kind"] == UPLOADED_KIND:
+            if r["ref"] in seen:
+                continue
+            seen.add(r["ref"])
+            if r["conversation_id"] and "question" not in r["meta"]:
+                q = _q("SELECT content FROM messages WHERE conversation_id=? AND role='user' AND created_at>=? "
+                       "ORDER BY id LIMIT 1", (r["conversation_id"], r["created_at"]))
+                r["meta"]["question"] = q[0]["content"][:300] if q else None
+        if r["conversation_id"] and not r["meta"].get("conversation_title"):
+            t = _q("SELECT title FROM conversations WHERE id=? AND customer_id=?", (r["conversation_id"], cid))
+            r["meta"]["conversation_title"] = t[0]["title"] if t else None
+        out.append(r)
+    return out
+
+
+def archive_document(cid: str, artifact_id: int) -> dict | None:
+    """One archive entry (generated or uploaded) of this customer, or None."""
+    rows = _q("SELECT * FROM artifacts WHERE id=? AND customer_id=? AND kind IN (?,?)",
+              (int(artifact_id), cid, GENERATED_KIND, UPLOADED_KIND))
+    for r in rows:
+        r["meta"] = _loads(r.pop("meta_json"))
+    return rows[0] if rows else None
+
+
+def generated_document(cid: str, artifact_id: int) -> dict | None:
+    rows = _q("SELECT * FROM artifacts WHERE id=? AND customer_id=? AND kind=?", (int(artifact_id), cid, GENERATED_KIND))
+    for r in rows:
+        r["meta"] = _loads(r.pop("meta_json"))
+    return rows[0] if rows else None
 
 
 def search_history(cid: str, query: str, limit: int = 10) -> list[dict]:
