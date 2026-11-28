@@ -131,3 +131,11 @@ def test_cost_path_does_not_count_the_tax_reserve():
     res, _ = AF.afford_cashflow(ledger(), 3000.0, "an e-bike", "Kann ich mir ein E-Bike für 3000 leisten?")
     assert "Sparkonto Steuern (set aside for taxes)" in res["verdict"]
     assert all(r["account"] != "Sparkonto Steuern" for r in res["reserves"] if r["usable"] and r["account"] in res["verdict"].split("Not counted")[0])
+
+
+def test_cancel_follow_up_keeps_the_language_of_the_answer(monkeypatch):
+    from trustroom.persistence import store
+    monkeypatch.setattr(store, "_q", lambda sql, args: [DOC])
+    bot = "La sua offerta di viaggio «Reiseofferte_Japan_2027.pdf» costa CHF 9'055.00."
+    r = AF.cancel_answer(ledger(), "CUST-T", "e se annulliamo 20 giorni prima?", "en", bot)["reply"]
+    assert r.startswith("Se annulla") and "5'433.00" in r

@@ -18,10 +18,13 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[2]
 TODAY = "2026-11-27"
+JAPAN = "starter/resources/Demodaten/Dokumente/P1_Lukas_Meier/Reiseofferte_Japan_2027_Fernweh_Atelier.pdf"
 DENTIST = "starter/resources/Demodaten/Dokumente/P3_Daniela_Ruegg/Mahnung_Zahnarzt_Lina_Daniela_Rueegg.pdf"
 BAD = re.compile(r"could not answer|rephrase|needs a few more parameters|\btool\b|\bwhich account\b|welches konto|quale conto|quel compte", re.I)
 
-# (name, persona, upload, [(question, expected)]) — expected: "pie"/"bar"/"line"/"table"/"kpi"/"block"/"text"
+# (name, persona, upload, [(question, expected[, checks])]) — expected: "pie"/"bar"/"line"/"table"/"kpi"/"block"/"text";
+# upload "library:<path>" = uploaded to the customer's documents but not attached to the question; checks: {"must": regex
+# the reply must match, "linked": every CHF figure of the reply is a figure link}
 FLOWS = [
     ("readme_groceries", "lukas", None, [("How much did I spend on groceries in October?", "text")]),
     ("readme_pie_top5", "lukas", None, [("Make a pie chart of last month’s spending by category", "pie"),
@@ -49,6 +52,17 @@ FLOWS = [
     ("demo_lukas_subscriptions", "lukas", None, [("Which of my subscriptions got more expensive?", "text")]),
     ("widget_due_30", "lukas", None, [("Make me a widget of payments due in the next 30 days", "block"),
                                       ("as a bar chart", "bar")]),
+    # «can I go to Japan?» without a cost: the Japan offer in Lukas's documents (uploaded, not attached to the question) gives
+    # total, deposit, rest and due date; available money with the reserve named separately; every CHF figure is a link
+    ("afford_japan_en", "lukas", "library:" + JAPAN, [
+        ("Can I go to Japan with the budget I have?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bYes\b.*Sparkonto Rücklagen", "linked": True}),
+        ("and if we cancel 20 days before?", "text", {"must": r"^If you cancel.*60 %.*5'433\.00", "linked": True})]),
+    ("afford_japan_de", "lukas", "library:" + JAPAN, [
+        ("Kann ich mit meinem Budget nach Japan reisen?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bJa\b.*Sparkonto Rücklagen", "linked": True}),
+        ("und wenn wir 20 Tage vorher annullieren?", "text", {"must": r"^Wenn Sie.*60 %.*5'433\.00", "linked": True})]),
+    ("afford_japan_it", "lukas", "library:" + JAPAN, [
+        ("Posso andare in Giappone con il budget che ho?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bSì\b.*Sparkonto Rücklagen", "linked": True}),
+        ("e se annulliamo 20 giorni prima?", "text", {"must": r"^Se annulla.*60 %.*5'433\.00", "linked": True})]),
 ]
 
 
@@ -73,11 +87,15 @@ def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
         tok = c.post(f"{bank}/auth/login", json={"username": persona, "password": persona + "2026"}).json()["token"]
         ctx = {"access_token": tok, "today": TODAY, "page": {"id": "trustroom"}}
         if upload:
-            with open(ROOT / upload, "rb") as f:
-                r = c.post(f"{tr}/api/documents", files={"file": (Path(upload).name, f, "application/pdf")}, data={"access_token": tok})
-            ctx["attachments"] = [r.json()["doc_id"]]
+            library = upload.startswith("library:")
+            path = upload.removeprefix("library:")
+            with open(ROOT / path, "rb") as f:
+                r = c.post(f"{tr}/api/documents", files={"file": (Path(path).name, f, "application/pdf")}, data={"access_token": tok})
+            if not library:
+                ctx["attachments"] = [r.json()["doc_id"]]
         msgs, conv = [], None
-        for q, want in turns:
+        for q, want, *chk in turns:
+            chk = chk[0] if chk else {}
             msgs.append({"role": "user", "content": q})
             r = c.post(f"{tr}/api/chat", json={"messages": msgs, "context": ctx, "conversation_id": conv})
             body = r.json() if r.status_code == 200 else {"reply": f"HTTP {r.status_code}", "blocks": []}
@@ -86,6 +104,14 @@ def run(flow, tr: str, bank: str) -> tuple[str, bool, list[str]]:
             reply, blocks = body.get("reply") or "", body.get("blocks") or []
             msgs.append({"role": "assistant", "content": reply})
             good = r.status_code == 200 and bool(reply.strip()) and not BAD.search(reply) and matches(blocks, want)
+            if chk.get("must") and not re.search(chk["must"], reply, re.S):
+                good = False
+            if chk.get("linked"):
+                linked = {l.get("text") for l in body.get("figure_links") or []}
+                unlinked = [x for x in re.findall(r"CHF\s*([\d'’]+(?:\.\d{2})?)", reply) if not any(x in (t or "") for t in linked)]
+                if unlinked:
+                    good = False
+                    reply += f"  [unlinked: {unlinked}]"
             ok &= good
             kinds = ",".join(f"{b.get('kind')}:{(b.get('spec') or {}).get('type') or ''}" for b in blocks)
             out.append(f"  {'ok ' if good else 'BAD'} [{want}] {q}\n      -> {reply[:160]!r} [{kinds}]")

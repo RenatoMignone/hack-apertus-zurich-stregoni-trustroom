@@ -754,6 +754,8 @@ def cancel_answer(led: Ledger, cid: str, question: str, lang: str, last_bot: str
     fact = ask.cancellation_fact(doc["text"], question)
     if not fact:
         return None
+    if lang == "en":   # a short follow-up is easily misread as English: keep the language of the answer it follows
+        lang = next((lg for lg in ("de", "it", "fr") if (last_bot or "").startswith(tuple(T[k][lg].split("{")[0] for k in ("offer", "cancel", "ask")))), lang)
     days = int(re.search(r"Cancelling (\d+) days", fact).group(1))
     f = offer_figures(doc["text"])
     m = re.search(r"→ ([\d.,]+) % of the total price CHF ([\d'.,]+) = CHF ([\d'.,]+)", fact)
