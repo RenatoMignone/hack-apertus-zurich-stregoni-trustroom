@@ -454,3 +454,157 @@ def rent_vs_contract(text: str, led, question: str) -> str | None:
                 f"(CHF {f_(rent)}).")
     return (f"No: your monthly standing order to {landlord['payee_name']} is CHF {f_(paid)}, the contract's gross rent is CHF {f_(rent)} "
             f"(difference CHF {f_(abs(paid - rent))}).")
+
+
+# ------------------------------------------------------------------------------------------- Swiss QR bill → proposal
+# Fixed wording in code: nothing from the QR payload is ever read as an instruction. The payload's fields are only
+# shown as data (cleaned, bounded) and prefill the payment form; the customer checks and confirms in the e-banking.
+QR_TXT = {
+    "head": {"en": "This is a Swiss QR bill{doc}: {cur}{amount} to {payee}{ref}{msg}{due}.",
+             "de": "Das ist eine QR-Rechnung{doc}: {cur}{amount} an {payee}{ref}{msg}{due}.",
+             "it": "È una QR-fattura{doc}: {cur}{amount} a {payee}{ref}{msg}{due}.",
+             "fr": "C'est une QR-facture{doc} : {cur}{amount} à {payee}{ref}{msg}{due}."},
+    "doc": {"en": " («{}»)", "de": " («{}»)", "it": " («{}»)", "fr": " («{}»)"},
+    "iban": {"en": ", IBAN {}", "de": ", IBAN {}", "it": ", IBAN {}", "fr": ", IBAN {}"},
+    "ref": {"en": ", reference {}", "de": ", Referenz {}", "it": ", riferimento {}", "fr": ", référence {}"},
+    "msg": {"en": " («{}»)", "de": " («{}»)", "it": " («{}»)", "fr": " («{}»)"},
+    "due": {"en": ", payable by {}", "de": ", zahlbar bis {}", "it": ", da pagare entro il {}", "fr": ", payable jusqu'au {}"},
+    "no_amount": {"en": "The QR code has no amount: how much do you want to pay? Tell me the amount and I prepare the payment.",
+                  "de": "Der QR-Code enthält keinen Betrag: Wie viel möchten Sie zahlen? Nennen Sie mir den Betrag, dann bereite ich die Zahlung vor.",
+                  "it": "Il codice QR non contiene un importo: quanto vuole pagare? Mi indichi l'importo e preparo il pagamento.",
+                  "fr": "Le code QR ne contient pas de montant : combien voulez-vous payer ? Indiquez-moi le montant et je prépare le paiement."},
+    "fits": {"en": "Your {acc} has CHF {bal} today; after the bills and usual spending until your next salary (around {sal}) about CHF {left} would be left, so the bill fits: about CHF {after} would remain.",
+             "de": "Ihr {acc} hat heute CHF {bal}; nach den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}) blieben etwa CHF {left}, die Rechnung hat also Platz: danach blieben etwa CHF {after}.",
+             "it": "Il suo {acc} ha oggi CHF {bal}; dopo le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}) resterebbero circa CHF {left}, quindi la fattura ci sta: ne resterebbero circa CHF {after}.",
+             "fr": "Votre {acc} a aujourd'hui CHF {bal} ; après les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}) il resterait environ CHF {left}, la facture passe donc : il resterait environ CHF {after}."},
+    "tight": {"en": "Your {acc} has CHF {bal} today; after the bills and usual spending until your next salary (around {sal}) about CHF {left} would be left, so before the salary this bill would be CHF {short} short.",
+              "de": "Ihr {acc} hat heute CHF {bal}; nach den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}) blieben etwa CHF {left}, vor dem Lohn fehlten für diese Rechnung also etwa CHF {short}.",
+              "it": "Il suo {acc} ha oggi CHF {bal}; dopo le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}) resterebbero circa CHF {left}, quindi prima dello stipendio per questa fattura mancherebbero circa CHF {short}.",
+              "fr": "Votre {acc} a aujourd'hui CHF {bal} ; après les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}) il resterait environ CHF {left}, il manquerait donc environ CHF {short} pour cette facture avant le salaire."},
+    "below": {"en": "Your {acc} has CHF {bal} today, but the bills and usual spending until your next salary (around {sal}) already take it to about CHF {left} before the salary, even without this bill; the CHF {amt} would add to that. You may need to move money from your savings or pay it after the salary.",
+              "de": "Ihr {acc} hat heute CHF {bal}, aber mit den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}) käme er schon ohne diese Rechnung auf etwa CHF {left}; die CHF {amt} kämen noch dazu. Eventuell müssen Sie Geld vom Sparkonto übertragen oder nach dem Lohn zahlen.",
+              "it": "Il suo {acc} ha oggi CHF {bal}, ma con le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}) scenderebbe già senza questa fattura a circa CHF {left}; i CHF {amt} si aggiungerebbero. Potrebbe dover trasferire denaro dai risparmi o pagare dopo lo stipendio.",
+              "fr": "Votre {acc} a aujourd'hui CHF {bal}, mais avec les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}) il descendrait déjà à environ CHF {left} sans cette facture ; les CHF {amt} s'y ajouteraient. Il faudra peut-être transférer de l'épargne ou payer après le salaire."},
+    "below_in": {"en": "Your {acc} has CHF {bal} today, but the bills and usual spending until your next salary (around {sal}), this bill of CHF {amt} included (it is already scheduled in your e-banking), take it to about CHF {left} before the salary. You may need to move money from your savings or pay it after the salary.",
+                 "de": "Ihr {acc} hat heute CHF {bal}, aber mit den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}), diese Rechnung über CHF {amt} eingeschlossen (sie ist im E-Banking schon erfasst), käme er auf etwa CHF {left}. Eventuell müssen Sie Geld vom Sparkonto übertragen oder nach dem Lohn zahlen.",
+                 "it": "Il suo {acc} ha oggi CHF {bal}, ma con le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}), compresa questa fattura di CHF {amt} (è già registrata nell'e-banking), scenderebbe a circa CHF {left}. Potrebbe dover trasferire denaro dai risparmi o pagare dopo lo stipendio.",
+                 "fr": "Votre {acc} a aujourd'hui CHF {bal}, mais avec les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}), cette facture de CHF {amt} comprise (elle est déjà enregistrée dans l'e-banking), il descendrait à environ CHF {left}. Il faudra peut-être transférer de l'épargne ou payer après le salaire."},
+    "fits_in": {"en": "Your {acc} has CHF {bal} today; after the bills and usual spending until your next salary (around {sal}), this bill included (it is already scheduled in your e-banking), about CHF {left} would be left, so the bill fits.",
+                "de": "Ihr {acc} hat heute CHF {bal}; nach den Rechnungen und den üblichen Ausgaben bis zum nächsten Lohn (um den {sal}), diese Rechnung eingeschlossen (sie ist im E-Banking schon erfasst), blieben etwa CHF {left}, die Rechnung hat also Platz.",
+                "it": "Il suo {acc} ha oggi CHF {bal}; dopo le fatture e le spese abituali fino al prossimo stipendio (verso il {sal}), compresa questa fattura (è già registrata nell'e-banking), resterebbero circa CHF {left}, quindi la fattura ci sta.",
+                "fr": "Votre {acc} a aujourd'hui CHF {bal} ; après les factures et les dépenses habituelles jusqu'au prochain salaire (vers le {sal}), cette facture comprise (elle est déjà enregistrée dans l'e-banking), il resterait environ CHF {left}, la facture passe donc."},
+    "plain": {"en": "Your {acc} has CHF {bal} today.", "de": "Ihr {acc} hat heute CHF {bal}.", "it": "Il suo {acc} ha oggi CHF {bal}.",
+              "fr": "Votre {acc} a aujourd'hui CHF {bal}."},
+    "after_salary": {"en": " The bill is due after your next salary, so you can also pay it then.",
+                     "de": " Die Rechnung ist erst nach dem nächsten Lohn fällig, Sie können sie also auch dann zahlen.",
+                     "it": " La fattura scade dopo il prossimo stipendio, quindi può pagarla anche allora.",
+                     "fr": " La facture est échue après votre prochain salaire, vous pouvez donc aussi la payer à ce moment-là."},
+    "before_salary": {"en": " The bill is due before your next salary.", "de": " Die Rechnung ist vor dem nächsten Lohn fällig.",
+                      "it": " La fattura scade prima del prossimo stipendio.", "fr": " La facture est échue avant votre prochain salaire."},
+    "eur": {"en": " The bill is in EUR, so I do not compare it with your CHF balance.",
+            "de": " Die Rechnung lautet auf EUR, darum vergleiche ich sie nicht mit Ihrem CHF-Saldo.",
+            "it": " La fattura è in EUR, quindi non la confronto con il suo saldo in CHF.",
+            "fr": " La facture est en EUR, je ne la compare donc pas à votre solde en CHF."},
+    "proposal": {"en": "I have prepared the payment below; I never execute payments: you check it against the bill and confirm it in the e-banking.",
+                 "de": "Die Zahlung habe ich unten vorbereitet; ich führe keine Zahlungen aus: Sie prüfen sie anhand der Rechnung und bestätigen sie im E-Banking.",
+                 "it": "Ho preparato il pagamento qui sotto; non eseguo pagamenti: lo verifica con la fattura e lo conferma lei nell'e-banking.",
+                 "fr": "J'ai préparé le paiement ci-dessous ; je n'exécute aucun paiement : vous le vérifiez avec la facture et le confirmez dans l'e-banking."},
+    "tampered": {"en": "Warning: the QR code does not match the printed bill ({what}). This can be a tampered invoice. I do not prepare this payment: call the sender of the bill on a number you know (not one from this bill) and check the account before paying.",
+                 "de": "Achtung: Der QR-Code stimmt nicht mit der gedruckten Rechnung überein ({what}). Das kann eine manipulierte Rechnung sein. Diese Zahlung bereite ich nicht vor: Rufen Sie den Absender der Rechnung unter einer Nummer an, die Sie kennen (nicht von dieser Rechnung), und prüfen Sie das Konto, bevor Sie zahlen.",
+                 "it": "Attenzione: il codice QR non corrisponde alla fattura stampata ({what}). Può trattarsi di una fattura manipolata. Non preparo questo pagamento: chiami il mittente della fattura a un numero che conosce (non preso da questa fattura) e verifichi il conto prima di pagare.",
+                 "fr": "Attention : le code QR ne correspond pas à la facture imprimée ({what}). Il peut s'agir d'une facture falsifiée. Je ne prépare pas ce paiement : appelez l'émetteur de la facture à un numéro que vous connaissez (pas celui de cette facture) et vérifiez le compte avant de payer."},
+    "what": {"iban": {"en": "different IBAN", "de": "andere IBAN", "it": "IBAN diverso", "fr": "IBAN différent"},
+             "creditor": {"en": "different payee", "de": "anderer Empfänger", "it": "beneficiario diverso", "fr": "bénéficiaire différent"},
+             "amount": {"en": "different amount", "de": "anderer Betrag", "it": "importo diverso", "fr": "montant différent"}},
+    "invalid": {"en": "The QR code of this bill is not valid ({errs}), so I do not prepare a payment from it. Please ask {payee} for a correct bill.",
+                "de": "Der QR-Code dieser Rechnung ist ungültig ({errs}), darum bereite ich keine Zahlung daraus vor. Bitte verlangen Sie von {payee} eine korrekte Rechnung.",
+                "it": "Il codice QR di questa fattura non è valido ({errs}), quindi non preparo alcun pagamento. Chieda a {payee} una fattura corretta.",
+                "fr": "Le code QR de cette facture n'est pas valable ({errs}), je ne prépare donc pas de paiement. Demandez une facture correcte à {payee}."},
+    "other": {"en": "The bill is made out to {who}, not to you, so I do not prepare a payment from your account for it.",
+              "de": "Die Rechnung lautet auf {who}, nicht auf Sie, darum bereite ich keine Zahlung ab Ihrem Konto vor.",
+              "it": "La fattura è intestata a {who}, non a lei, quindi non preparo un pagamento dal suo conto.",
+              "fr": "La facture est au nom de {who}, pas au vôtre, je ne prépare donc pas de paiement depuis votre compte."},
+}
+
+
+def _chf(x: float) -> str:
+    return f"{x:,.2f}".replace(",", "'")
+
+
+def _iso(d: str | None) -> str | None:
+    m = re.match(r"(\d\d)\.(\d\d)\.(\d{4})$", d or "")
+    return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else None
+
+
+def qr_answer(qr: dict, doc: dict, led, lang: str, money: dict | None, amount: float | None = None) -> tuple[str, list[dict], str]:
+    """(reply, blocks, rule) for an attached Swiss QR bill. money = affordability.spendable(led) (or None).
+    amount = an amount the customer gave for a QR bill without one."""
+    from urllib.parse import urlencode
+    from trustroom.documents.qrbill import fmt_iban, fmt_ref, mismatch
+    lang = lang if lang in PAY_TXT else "en"
+    T = lambda k, **kw: QR_TXT[k][lang].format(**kw) if kw else QR_TXT[k][lang]   # noqa: E731
+    cred = qr.get("creditor") or {}
+    payee = cred.get("name") or "?"
+    text = doc.get("text") or ""
+    if not qr.get("valid"):
+        return T("invalid", errs="; ".join(qr.get("errors") or [])[:200], payee=payee), [], "payment:qr-invalid"
+    diff = mismatch(qr, text)
+    if {"iban", "creditor"} & set(diff):
+        what = ", ".join(QR_TXT["what"][w][lang] for w in diff)
+        head = T("head", doc=T("doc").format(doc.get("filename", "")), cur=f"{qr['currency']} ",
+                 amount=_chf(qr["amount"]) if qr.get("amount") else "?", payee=payee + T("iban").format(fmt_iban(qr["iban"])),
+                 ref="", msg="", due="")
+        return head + " " + T("tampered", what=what), [], "payment:qr-tampered"
+    own = owner(text, led)
+    debtor = (qr.get("debtor") or {}).get("name")
+    if not own["own"]:
+        return T("other", who=own.get("named") or debtor or "?"), [], "payment:qr-not-own"
+    terms = bill_proposal(text) or {}
+    due = terms.get("due")
+    amt = qr.get("amount") or amount
+    ref = fmt_ref(qr["reference_type"], qr["reference"]) if qr.get("reference") else None
+    reply = T("head", doc=T("doc").format(doc.get("filename", "")),
+              cur=f"{qr['currency']} " if amt else {"en": "payment", "de": "Zahlung", "it": "pagamento", "fr": "paiement"}[lang],
+              amount=_chf(amt) if amt else "", payee=", ".join(x for x in (cred.get("text") or payee,) if x) + T("iban").format(fmt_iban(qr["iban"])),
+              ref=T("ref").format(ref) if ref else "", msg=T("msg").format(qr["message"]) if qr.get("message") else "",
+              due=T("due").format(due) if due else "")
+    if not amt:
+        return reply + " " + T("no_amount"), [], "payment:qr-ask-amount"
+    if money and qr["currency"] == "CHF":
+        sal = money.get("next_salary")
+        sal_txt = f"{str(sal)[8:10]}.{str(sal)[5:7]}.{str(sal)[:4]}" if sal else None
+        left = float(money.get("main_before_salary") or 0)
+        if sal_txt:
+            if money.get("scheduled"):
+                kw = dict(acc=money["main_account"], bal=_chf(money["main_balance"]), sal=sal_txt, left=_chf(left), amt=_chf(amt))
+                reply += " " + (T("below_in", **kw) if left < 0 else T("fits_in", **kw))
+            else:
+                reply += " " + (T("below", acc=money["main_account"], bal=_chf(money["main_balance"]), sal=sal_txt, left=_chf(left), amt=_chf(amt))
+                                if left < 0 else
+                                T("fits", acc=money["main_account"], bal=_chf(money["main_balance"]), sal=sal_txt, left=_chf(left), after=_chf(left - amt))
+                                if left >= amt else
+                                T("tight", acc=money["main_account"], bal=_chf(money["main_balance"]), sal=sal_txt, left=_chf(left), short=_chf(amt - max(left, 0))))
+            if _iso(due):
+                reply += T("after_salary") if _iso(due) > str(sal)[:10] else T("before_salary")
+        else:
+            reply += " " + T("plain", acc=money["main_account"], bal=_chf(money["main_balance"]))
+    elif qr["currency"] != "CHF":
+        reply += T("eur")
+    reply += " " + T("proposal")
+    # the IBAN is in the reply text only: the output layer redacts IBANs in blocks (as for payment_proposal above)
+    q = {"name": payee, "amount": f"{amt:.2f}", "currency": qr["currency"]}
+    if qr.get("reference"):
+        q["reference"] = qr["reference"]
+    if qr.get("message"):
+        q["message"] = qr["message"]
+    block = {"kind": "proposal", "title": "Payment proposal (QR bill)", "pinnable": False, "booking_ids": [],
+             "spec": {"text": f"{qr['currency']} {_chf(amt)} to {payee}" + (f", reference {ref}" if ref else "")
+                              + (f", payable by {due}" if due else "") + ". The form opens prefilled from the QR code; check it against the bill and confirm it yourself.",
+                      "deep_link": "/payments/new?" + urlencode(q), "payee": payee, "reference": ref, "reference_type": qr["reference_type"],
+                      "amount": amt, "currency": qr["currency"], "due": due, "source": "swiss_qr_bill", "executed": False}}
+    if "amount" in diff:
+        reply += " " + {"en": "Note: the amount in the QR code differs from the amount printed on the bill; please check it.",
+                        "de": "Hinweis: Der Betrag im QR-Code weicht vom gedruckten Betrag ab; bitte prüfen Sie ihn.",
+                        "it": "Nota: l'importo nel codice QR è diverso da quello stampato sulla fattura; lo verifichi.",
+                        "fr": "Remarque : le montant du code QR diffère du montant imprimé ; veuillez le vérifier."}[lang]
+    return reply, [block], "payment:qr-bill-proposal"

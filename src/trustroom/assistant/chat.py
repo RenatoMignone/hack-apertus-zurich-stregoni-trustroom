@@ -130,9 +130,64 @@ def scope_reply(action: str, lang: str) -> dict:
             "lang": lang, "reply_text": G.T[key][lang]}
 
 
+QR_WHAT = re.compile(r"^\W*(what(?:'s| is) (?:this|that|it)|was ist (?:das|dies)|was ist das für \w+|cos'?è (?:questo|questa|qui)|che cos'?è|"
+                     r"qu'est-ce que c'est|c'est quoi|qu'est-ce que (?:c'est que )?(?:ce|cette) \w+)\b[^?]{0,40}\??\W*$", re.I)
+QR_AMOUNT = re.compile(r"^\W*(?:CHF|EUR|Fr\.?)?\s*(\d[\d'’]*(?:[.,]\d{1,2})?)\s*(?:CHF|EUR|Fr\.?|francs?|franken|franchi)?\W*$", re.I)
+
+
+def attached_qr(cid: str, context: dict) -> list[tuple[dict, dict]]:
+    """(document, parsed Swiss QR bill) of the attachments that carry a QR bill."""
+    att = context.get("attachments") or []
+    if not isinstance(att, list):
+        return []
+    out = []
+    for a in att[:uploads.MAX_ATTACHMENTS]:
+        if isinstance(a, str) and (d := uploads.get(cid, a, exact=True)) and (qr := uploads.qr_of(cid, d["doc_id"])):
+            out.append((d, qr))
+    return out
+
+
+def qr_last_lang(last_bot: str) -> str:
+    for lang, rx in (("de", r"QR-Code enthält"), ("it", r"codice QR non"), ("fr", r"code QR ne")):
+        if re.search(rx, last_bot):
+            return lang
+    return "en"
+
+
+async def qr_bill_answer(token, context: dict, cid: str, conv: int, lang: str, question: str, t0: float, amount: float | None = None) -> dict | None:
+    """An attached Swiss QR bill (decoded at upload, documents/qrbill.py): payee, amount, reference, due date, the check
+    against the balance until the next salary, and the prefilled payment proposal. The QR payload is untrusted data:
+    only its validated fields are shown and prefill the form; nothing is executed. A QR code that disagrees with the
+    printed bill (IBAN / payee) is reported as a possible tampered invoice, without a proposal."""
+    found = attached_qr(cid, context)
+    if not found:
+        return None
+    doc, qr = found[-1]
+    led = await authorized_ledger(token, context)
+    try:
+        money = AF.spendable(led)
+    except Exception as exc:   # the bill is still explained without the balance check
+        print(f"qr spendable error: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+        money = None
+    if money and qr.get("amount"):   # the same bill already scheduled in the e-banking is in the forecast: not counted twice
+        money["scheduled"] = any(abs(float(u.get("amount_chf") or u.get("amount") or 0) - qr["amount"]) < 0.005
+                                 and str(u.get("due_date", "")) >= led.today.isoformat() for u in led.upcoming or [])
+    reply, blocks, rule = ask.qr_answer(qr, doc, led, lang, money, amount)
+    if money:
+        trace.record("afford_plan", {"account_evidence": [{"label": money["main_account"], "balance": money["main_balance"],
+                                                           "before_salary": money["main_before_salary"],
+                                                           "booking_ids": AF._acc_ids(led, led.main_account())}]}, led)
+    return guardrail_answer(led, cid, conv, {"action": "redirect", "rule": rule, "lang": lang,
+                                             "reason": "attached Swiss QR bill: explained, proposal only, customer confirms",
+                                             "reply_text": reply, "blocks": blocks}, question, t0)
+
+
 async def bill_payment(token, context: dict, cid: str, conv: int, decision: dict, question: str, t0: float) -> dict | None:
     """A payment request with a bill attached: payee, IBAN, reference and amount from the bill as a proposal the
-    customer checks and confirms in the e-banking (documents/ask.py). Nothing is executed."""
+    customer checks and confirms in the e-banking (documents/ask.py). Nothing is executed. A bill with a Swiss QR code
+    is answered from the decoded QR code (qr_bill_answer)."""
+    if attached_qr(cid, context) and (qa := await qr_bill_answer(token, context, cid, conv, decision.get("lang", "en"), question, t0)):
+        return qa
     att = context.get("attachments") or []
     if not isinstance(att, list) or not att or not re.search(r"\b(this|the|that|diese\w*|die|den|das|questa|quest\w*|la|cette|ce)\b", question, re.I):
         return None
@@ -615,6 +670,16 @@ async def chat_turn(req: ChatRequest) -> dict:
                   lang0, "Only you can confirm it: open the prepared payment form above and release the payment in the e-banking. I have not executed or debited anything.")}
         G.log(d0)
         return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
+    if re.search(r"QR code has no amount|QR-Code enthält keinen Betrag|codice QR non contiene un importo|code QR ne contient pas de montant", last_bot) \
+            and (am := QR_AMOUNT.match(raw)):
+        # «50» after «the QR code has no amount: how much?»: the same QR bill of this conversation, now with the amount
+        qr_docs = [r["doc_id"] for r in uploads.list_docs(cid, 30)
+                   if (r.get("conversation_id") == conv or f"«{r['filename']}»" in last_bot) and uploads.qr_of(cid, r["doc_id"])]
+        amt = G._norm_amount(am.group(1))
+        if qr_docs and amt and (qa := await qr_bill_answer(token, {**req.context, "attachments": qr_docs[:1]}, cid, conv,
+                                                            G.check(raw, identity, semantic_scope=True)["lang"] if not re.fullmatch(r"[\d\W]*", raw)
+                                                            else qr_last_lang(last_bot), last_user, t0, amount=float(amt))):
+            return qa
     with stage("guard"):
         decision = G.check(pending or raw, identity, semantic_scope=True)
     G.log(decision)
@@ -633,6 +698,10 @@ async def chat_turn(req: ChatRequest) -> dict:
     if decision["action"] != "allow" and str(decision.get("rule", "")).startswith("payment:") and req.context.get("attachments") \
             and PAYOFF_Q.search(raw):
         decision = {**decision, "action": "allow", "rule": "allow", "reason": "question about the attached contract (early repayment)"}
+    if req.context.get("attachments") and (decision["action"] in ("allow", "clarify") or str(decision.get("rule", "")).startswith("payment:")) \
+            and ((PAY_VERB.search(raw) and not PAYOFF_Q.search(raw) and len(raw.split()) <= 8) or QR_WHAT.search(raw)) and attached_qr(cid, req.context) \
+            and (qa := await qr_bill_answer(token, req.context, cid, conv, lang, last_user, t0)):
+        return qa   # an attached Swiss QR bill: «pay this» / «what is this?» answered from the decoded QR code, proposal only
     if decision["action"] != "allow":
         if str(decision.get("rule", "")).startswith("payment:") and (bill := await bill_payment(token, req.context, cid, conv, decision, last_user, t0)):
             return bill   # «pay this bill for me» with the bill attached: a proposal from the bill, never executed
