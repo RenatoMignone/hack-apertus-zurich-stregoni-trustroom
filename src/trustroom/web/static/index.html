@@ -612,6 +612,36 @@
     .card.hero { padding: var(--s5) var(--s5) var(--s4); }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+  /* ---- «Your data» privacy dialog (self-contained: .priv-*, #privDlg) ---- */
+  #privDlg { border: 0; padding: 0; border-radius: var(--radius); width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+    color: var(--text); background: var(--card); box-shadow: var(--float); }
+  #privDlg::backdrop { background: rgba(16,32,43,.38); }
+  #privDlg .priv-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; background: var(--navy); color: #fff; position: sticky; top: 0; }
+  #privDlg .priv-head h2 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; display: flex; align-items: center; gap: 8px; }
+  #privDlg .priv-body { padding: 14px 16px 18px; font-size: 13.5px; line-height: 1.45; }
+  #privDlg .priv-lead { margin: 0 0 12px; color: var(--muted-2); }
+  #privDlg .priv-list { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+  #privDlg .priv-list li { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px; border-top: 1px solid var(--line); }
+  #privDlg .priv-list li:first-child { border-top: 0; }
+  #privDlg .priv-n { min-width: 2.2em; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #privDlg .priv-l { flex: 1; min-width: 0; }
+  #privDlg .priv-sub { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  #privDlg h3 { font-size: 12.5px; margin: 14px 0 4px; color: var(--navy-2); font-weight: 600; }
+  #privDlg p.priv-t { margin: 0 0 6px; }
+  #privDlg .priv-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  #privDlg .priv-actions button { flex: 1 1 140px; justify-content: center; }
+  #privDlg .priv-danger { background: var(--red); color: #fff; border: 0; border-radius: var(--r-ctl); padding: 9px 14px; font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; }
+  #privDlg .priv-danger:hover { filter: brightness(.92); }
+  #privDlg .priv-sec { background: #fff; color: var(--text); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 9px 14px; font: inherit; cursor: pointer; display: inline-flex; }
+  #privDlg .priv-sec:hover { background: var(--bg); }
+  #privDlg button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  #privDlg .priv-warn { background: var(--red-soft); border-radius: var(--r-ctl); padding: 10px 12px; margin: 0 0 12px; }
+  #privDlg .priv-check { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; cursor: pointer; }
+  #privDlg .priv-check input { margin-top: 3px; width: 16px; height: 16px; flex: none; }
+  #privDlg .priv-ok { background: var(--teal-soft); border-radius: var(--r-ctl); padding: 10px 12px; margin: 0 0 12px; }
+  #privDlg .priv-status { color: var(--muted); padding: 6px 0; }
+  #privDlg .priv-status.err { color: var(--red); }
 </style>
 </head>
 <body>
@@ -633,6 +663,9 @@
       </button>
       <button class="icon-btn" id="newBtn" type="button" title="New conversation" aria-label="New conversation">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+      </button>
+      <button class="icon-btn" id="privacyBtn" type="button" title="Your data" aria-label="Your data: what TrustRoom stores about me" aria-haspopup="dialog">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
       </button>
       <button class="icon-btn" id="historyBtn" type="button" title="History" aria-label="Conversation history" aria-haspopup="dialog" aria-expanded="false" aria-controls="drawer">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
@@ -713,6 +746,15 @@
   <div class="drawer-body" id="drawerBody" aria-live="polite"></div>
 </aside>
 
+<dialog id="privDlg" aria-labelledby="privTitle">
+  <div class="priv-head">
+    <h2 id="privTitle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></svg><span id="privTitleT">Your data</span></h2>
+    <button class="icon-btn" id="privClose" type="button" title="Close (Esc)" aria-label="Close">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="priv-body" id="privBody" aria-live="polite"></div>
+</dialog>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -3260,6 +3302,204 @@ updateWhere();
 renderWelcome();
 applyLayout();
 if (DEMO) ask(params.get("fixture") ? (params.get("q") || "Show me my account day by day") : "Will my money last until the next salary?");
+</script>
+<script>
+"use strict";
+// ---------------------------------------------------------------- «Your data» (GET /api/privacy, POST /api/privacy/forget)
+// Self-contained: own dialog (#privDlg), own strings, uses only $, h, toast, currentContext, resetConversation, send.
+const PRIV_T = {
+  en: { title: "Your data", lead: "What TrustRoom stores about you. Only your own data is shown.", loading: "Loading…",
+    conversations: "Conversations", messages: "Messages", documents: "Documents (read text and QR-bill data)", goals: "Savings goals",
+    preferences: "Settings and choices (category fixes, reply language, reminders, tax checks)", feedback: "Answer ratings",
+    logs: "Log entries (answer log, tool calls, sync marker)", widget_records: "Records of widgets you pinned",
+    last: "last", qr: "with QR bill", where: "Where it is stored", notStored: "What is not stored", retention: "How long it is kept",
+    training: "Training", widgets: "Widgets TrustRoom created on your dashboard", noWidgets: "None.", widgetsUnknown: "The e-banking could not be reached, so they cannot be listed right now.",
+    std: "standard", forget: "Forget my data", close: "Close", confirmTitle: "Delete your TrustRoom data?",
+    confirm: "This deletes your TrustRoom conversations, documents and settings. Your bank accounts are not affected.",
+    alsoWidgets: "Also remove the widgets TrustRoom created on my dashboard", widgetsNote: "The standard widgets come back the next time you sign in.",
+    cancel: "Cancel", del: "Delete now", deleting: "Deleting…", done: "Your TrustRoom data has been deleted.", items: "items deleted",
+    removedWidgets: "widgets removed from your dashboard", widgetFail: "Some widgets could not be removed; please remove them in the e-banking.",
+    err: "Your data could not be loaded.", retry: "Try again", noSession: "Not connected to the e-banking yet. Please try again in a moment.",
+    demo: "In demo mode nothing is stored." },
+  de: { title: "Ihre Daten", lead: "Was TrustRoom über Sie speichert. Angezeigt werden nur Ihre eigenen Daten.", loading: "Wird geladen…",
+    conversations: "Gespräche", messages: "Nachrichten", documents: "Dokumente (gelesener Text und QR-Rechnungsdaten)", goals: "Sparziele",
+    preferences: "Einstellungen und Entscheide (Kategorien, Antwortsprache, Erinnerungen, Steuer-Prüfungen)", feedback: "Bewertungen von Antworten",
+    logs: "Protokolleinträge (Antwortprotokoll, Werkzeugaufrufe, Sync-Marke)", widget_records: "Einträge zu angehefteten Widgets",
+    last: "zuletzt", qr: "mit QR-Rechnung", where: "Wo es gespeichert ist", notStored: "Was nicht gespeichert wird", retention: "Wie lange es aufbewahrt wird",
+    training: "Training", widgets: "Widgets von TrustRoom auf Ihrem Dashboard", noWidgets: "Keine.", widgetsUnknown: "Das E-Banking ist gerade nicht erreichbar; die Widgets können nicht aufgelistet werden.",
+    std: "Standard", forget: "Meine Daten vergessen", close: "Schliessen", confirmTitle: "TrustRoom-Daten löschen?",
+    confirm: "Damit werden Ihre TrustRoom-Gespräche, Dokumente und Einstellungen gelöscht. Ihre Bankkonten sind nicht betroffen.",
+    alsoWidgets: "Auch die Widgets entfernen, die TrustRoom auf meinem Dashboard erstellt hat", widgetsNote: "Die Standard-Widgets erscheinen bei der nächsten Anmeldung wieder.",
+    cancel: "Abbrechen", del: "Jetzt löschen", deleting: "Wird gelöscht…", done: "Ihre TrustRoom-Daten wurden gelöscht.", items: "Einträge gelöscht",
+    removedWidgets: "Widgets vom Dashboard entfernt", widgetFail: "Einige Widgets konnten nicht entfernt werden; bitte im E-Banking entfernen.",
+    err: "Ihre Daten konnten nicht geladen werden.", retry: "Erneut versuchen", noSession: "Noch nicht mit dem E-Banking verbunden. Bitte gleich nochmals versuchen.",
+    demo: "Im Demo-Modus wird nichts gespeichert." },
+  it: { title: "I tuoi dati", lead: "Che cosa TrustRoom conserva su di te. Sono mostrati solo i tuoi dati.", loading: "Caricamento…",
+    conversations: "Conversazioni", messages: "Messaggi", documents: "Documenti (testo letto e dati della fattura QR)", goals: "Obiettivi di risparmio",
+    preferences: "Impostazioni e scelte (categorie, lingua delle risposte, promemoria, verifiche fiscali)", feedback: "Valutazioni delle risposte",
+    logs: "Voci di registro (registro risposte, chiamate agli strumenti, marcatore di sincronizzazione)", widget_records: "Record dei widget fissati",
+    last: "ultimo", qr: "con fattura QR", where: "Dove sono conservati", notStored: "Che cosa non viene conservato", retention: "Per quanto tempo",
+    training: "Addestramento", widgets: "Widget creati da TrustRoom sulla tua dashboard", noWidgets: "Nessuno.", widgetsUnknown: "L'e-banking non è raggiungibile: i widget non possono essere elencati ora.",
+    std: "standard", forget: "Dimentica i miei dati", close: "Chiudi", confirmTitle: "Eliminare i tuoi dati TrustRoom?",
+    confirm: "Vengono eliminati conversazioni, documenti e impostazioni di TrustRoom. I tuoi conti bancari non sono toccati.",
+    alsoWidgets: "Rimuovi anche i widget creati da TrustRoom sulla mia dashboard", widgetsNote: "I widget standard ricompaiono al prossimo accesso.",
+    cancel: "Annulla", del: "Elimina ora", deleting: "Eliminazione…", done: "I tuoi dati TrustRoom sono stati eliminati.", items: "voci eliminate",
+    removedWidgets: "widget rimossi dalla dashboard", widgetFail: "Alcuni widget non sono stati rimossi; rimuovili nell'e-banking.",
+    err: "Non è stato possibile caricare i tuoi dati.", retry: "Riprova", noSession: "Non ancora connesso all'e-banking. Riprova tra un attimo.",
+    demo: "In modalità demo non viene conservato nulla." },
+  fr: { title: "Vos données", lead: "Ce que TrustRoom conserve à votre sujet. Seules vos propres données sont affichées.", loading: "Chargement…",
+    conversations: "Conversations", messages: "Messages", documents: "Documents (texte lu et données de facture QR)", goals: "Objectifs d'épargne",
+    preferences: "Réglages et choix (catégories, langue des réponses, rappels, contrôles fiscaux)", feedback: "Évaluations des réponses",
+    logs: "Entrées de journal (journal des réponses, appels d'outils, marqueur de synchronisation)", widget_records: "Enregistrements des widgets épinglés",
+    last: "dernier", qr: "avec facture QR", where: "Où elles sont conservées", notStored: "Ce qui n'est pas conservé", retention: "Durée de conservation",
+    training: "Entraînement", widgets: "Widgets créés par TrustRoom sur votre tableau de bord", noWidgets: "Aucun.", widgetsUnknown: "L'e-banking est injoignable : les widgets ne peuvent pas être listés pour l'instant.",
+    std: "standard", forget: "Oublier mes données", close: "Fermer", confirmTitle: "Supprimer vos données TrustRoom ?",
+    confirm: "Cela supprime vos conversations, documents et réglages TrustRoom. Vos comptes bancaires ne sont pas touchés.",
+    alsoWidgets: "Supprimer aussi les widgets que TrustRoom a créés sur mon tableau de bord", widgetsNote: "Les widgets standard reviennent à la prochaine connexion.",
+    cancel: "Annuler", del: "Supprimer", deleting: "Suppression…", done: "Vos données TrustRoom ont été supprimées.", items: "éléments supprimés",
+    removedWidgets: "widgets retirés du tableau de bord", widgetFail: "Certains widgets n'ont pas pu être retirés ; retirez-les dans l'e-banking.",
+    err: "Vos données n'ont pas pu être chargées.", retry: "Réessayer", noSession: "Pas encore connecté à l'e-banking. Réessayez dans un instant.",
+    demo: "En mode démo, rien n'est conservé." },
+};
+// The server texts (where/what/retention/training) are English; the panel shows its own translation of the same facts.
+const PRIV_FACTS = {
+  de: { where: "TrustRoom-Speicher auf dem Server der Bank (SQLite-Datenbank und Protokolldateien).",
+    not: "Ihre Bankdaten bleiben im E-Banking: TrustRoom liest Konten, Buchungen und Karten live mit Ihrer Sitzung. Auf der Festplatte hält es keine Kopie Ihrer Buchungen, nur das hier Aufgeführte (Ihre Gespräche und die darin genannten Zahlen, Buchungs-IDs Ihrer Kategorie-Korrekturen und Steuer-Prüfungen, eine Buchungs-ID als Sync-Marke). Während der Nutzung liegen die geladenen Bankdaten höchstens 60 Sekunden im Arbeitsspeicher.",
+    orig: "Die Originaldateien Ihrer Anhänge liegen in Ihren E-Banking-Dokumenten, nicht in TrustRoom; löschen Sie sie dort.",
+    guard: "Das Sicherheitsprotokoll speichert nur Regel und Sprache jedes Entscheids, nichts über Sie.",
+    ret: "Bis Sie es hier löschen. Ohne Löschung bleibt der Verlauf, damit TrustRoom sich an frühere Gespräche erinnern kann.",
+    train: "Nichts wird zum Training oder Feintuning eines Modells verwendet. Apertus läuft auf Schweizer Infrastruktur (CSCS)." },
+  it: { where: "Archivio TrustRoom sul server della banca (database SQLite e file di registro).",
+    not: "I tuoi dati bancari restano nell'e-banking: TrustRoom legge conti, movimenti e carte in tempo reale con la tua sessione. Sul disco non tiene alcuna copia dei tuoi movimenti, solo quanto elencato qui (le conversazioni e le cifre citate, gli ID dei movimenti delle correzioni di categoria e delle verifiche fiscali, un ID di movimento come marcatore). Durante l'uso i dati bancari caricati restano in memoria al massimo 60 secondi.",
+    orig: "I file originali che alleghi sono salvati nei documenti dell'e-banking, non in TrustRoom; eliminali lì.",
+    guard: "Il registro di sicurezza conserva solo la regola e la lingua di ogni decisione, nulla su di te.",
+    ret: "Finché non li elimini qui. Senza eliminazione la cronologia resta, così TrustRoom ricorda le conversazioni precedenti.",
+    train: "Nulla viene usato per addestrare o perfezionare alcun modello. Apertus gira su infrastruttura svizzera (CSCS)." },
+  fr: { where: "Stockage TrustRoom sur le serveur de la banque (base SQLite et fichiers de journal).",
+    not: "Vos données bancaires restent dans l'e-banking : TrustRoom lit comptes, écritures et cartes en direct avec votre session. Sur disque, il ne garde aucune copie de vos écritures, seulement ce qui est listé ici (vos conversations et les montants cités, les ID d'écritures de vos corrections de catégorie et contrôles fiscaux, un ID d'écriture comme marqueur). Pendant l'utilisation, les données chargées restent au plus 60 secondes en mémoire.",
+    orig: "Les fichiers originaux joints sont enregistrés dans vos documents e-banking, pas dans TrustRoom ; supprimez-les là.",
+    guard: "Le journal de sécurité ne garde que la règle et la langue de chaque décision, rien sur vous.",
+    ret: "Jusqu'à ce que vous les supprimiez ici. Sans suppression, l'historique reste pour que TrustRoom se souvienne des conversations.",
+    train: "Rien n'est utilisé pour entraîner ou affiner un modèle. Apertus tourne sur une infrastructure suisse (CSCS)." },
+};
+function privLang() {
+  const c = (window.__trLangPref || currentContext()?.customer?.language || navigator.language || "en").slice(0, 2).toLowerCase();
+  return PRIV_T[c] ? c : "en";
+}
+let privReturn = null, privData = null;
+function privToken() { return currentContext()?.access_token || ""; }
+function privDate(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "")); return m ? `${m[3]}.${m[2]}.${m[1]}` : ""; }
+
+function privOpen() {
+  const dlg = $("privDlg");
+  if (dlg.open) return;
+  privReturn = document.activeElement;
+  const T = PRIV_T[privLang()];
+  $("privTitleT").textContent = T.title;
+  $("privClose").setAttribute("aria-label", T.close);
+  dlg.showModal();
+  privLoad();
+}
+function privClose() {
+  const dlg = $("privDlg");
+  if (dlg.open) dlg.close();
+}
+$("privDlg").addEventListener("close", () => {
+  const back = privReturn && document.contains(privReturn) ? privReturn : $("privacyBtn");
+  privReturn = null; back.focus();
+});
+$("privDlg").addEventListener("click", (e) => { if (e.target === $("privDlg")) privClose(); });   // click on the backdrop
+$("privClose").addEventListener("click", privClose);
+$("privacyBtn").addEventListener("click", privOpen);
+
+async function privLoad() {
+  const T = PRIV_T[privLang()], body = $("privBody");
+  body.replaceChildren(h("div", { class: "priv-status", text: T.loading }));
+  if (DEMO) return body.replaceChildren(h("p", { class: "priv-status", text: T.demo }));
+  try {
+    if (!privToken()) throw new Error(T.noSession);
+    const r = await fetch("/api/privacy", { headers: { Authorization: "Bearer " + privToken() } });
+    if (!r.ok) throw new Error(T.err);
+    privData = await r.json();
+    privRender();
+  } catch (err) {
+    body.replaceChildren(h("p", { class: "priv-status err", text: err.message || T.err }),
+      h("button", { class: "priv-sec", type: "button", text: T.retry, onclick: privLoad }));
+  }
+}
+
+function privRender() {
+  const lg = privLang(), T = PRIV_T[lg], F = PRIV_FACTS[lg], d = privData || {}, c = d.categories || {};
+  const row = (key, sub) => h("li", {}, h("span", { class: "priv-n", text: String(c[key]?.count ?? 0) }),
+    h("span", { class: "priv-l" }, T[key], sub ? h("span", { class: "priv-sub", text: sub }) : null));
+  const last = (k) => (c[k]?.last ? `${T.last} ${privDate(c[k].last)}` : "");
+  const docs = c.documents || {};
+  const docSub = [(docs.files || []).slice(0, 4).join(", ") + ((docs.files || []).length > 4 ? " …" : ""), docs.qr_bills ? `${docs.qr_bills} ${T.qr}` : ""].filter(Boolean).join(" · ");
+  const widgets = d.bank_widgets;
+  const fact = (k, en) => h("p", { class: "priv-t", text: F ? F[k] : en });
+  $("privBody").replaceChildren(
+    h("p", { class: "priv-lead", text: T.lead }),
+    h("ul", { class: "priv-list", "aria-label": T.title },
+      row("conversations", last("conversations")), row("messages", last("messages")), row("documents", docSub),
+      row("goals", (c.goals?.names || []).join(", ")), row("preferences"), row("feedback", last("feedback")),
+      row("logs", last("logs")), row("widget_records")),
+    h("h3", { text: T.widgets }),
+    widgets == null ? h("p", { class: "priv-t priv-sub", text: T.widgetsUnknown })
+      : !widgets.length ? h("p", { class: "priv-t", text: T.noWidgets })
+      : h("ul", { class: "priv-list" }, widgets.map((w) => h("li", {}, h("span", { class: "priv-l" }, w.title || "Widget",
+          w.permanent ? h("span", { class: "priv-sub", text: T.std }) : null)))),
+    h("h3", { text: T.where }), fact("where", d.stored_where),
+    h("h3", { text: T.notStored }), fact("not", d.not_stored), fact("orig", d.originals), fact("guard", d.guardrail_log),
+    h("h3", { text: T.retention }), fact("ret", d.retention),
+    h("h3", { text: T.training }), fact("train", d.training),
+    h("div", { class: "priv-actions" },
+      h("button", { class: "priv-danger", type: "button", id: "privForgetBtn", text: T.forget, onclick: privConfirm }),
+      h("button", { class: "priv-sec", type: "button", text: T.close, onclick: privClose })));
+}
+
+function privConfirm() {
+  const T = PRIV_T[privLang()], widgets = privData?.bank_widgets || [];
+  const head = h("h3", { id: "privConfirmT", tabindex: "-1", text: T.confirmTitle });
+  const box = h("input", { type: "checkbox", id: "privWidgets" });
+  $("privBody").replaceChildren(
+    h("div", { role: "alertdialog", "aria-labelledby": "privConfirmT", "aria-describedby": "privConfirmD" },
+      head,
+      h("p", { class: "priv-warn", id: "privConfirmD", text: T.confirm }),
+      widgets.length ? h("label", { class: "priv-check", for: "privWidgets" }, box,
+        h("span", {}, `${T.alsoWidgets} (${widgets.length})`, h("span", { class: "priv-sub", text: T.widgetsNote }))) : null,
+      h("div", { class: "priv-actions" },
+        h("button", { class: "priv-danger", type: "button", id: "privDoBtn", text: T.del, onclick: () => privForget(box.checked) }),
+        h("button", { class: "priv-sec", type: "button", text: T.cancel, onclick: privRender }))));
+  head.focus();
+}
+
+async function privForget(removeWidgets) {
+  const T = PRIV_T[privLang()], btn = $("privDoBtn");
+  if (typeof busy !== "undefined" && (busy || uploading)) return toast("Wait until the current answer or upload is ready.");
+  btn.disabled = true; btn.textContent = T.deleting;
+  try {
+    const r = await fetch("/api/privacy/forget", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + privToken() },
+      body: JSON.stringify({ confirm: "FORGET", remove_widgets: !!removeWidgets }) });
+    const res = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof res.detail === "string" ? res.detail : T.err);
+    resetConversation();
+    const w = res.bank_widgets;
+    if (w) {
+      if (typeof dashboardSetupFor !== "undefined") dashboardSetupFor = privToken();   // no reinstall in this session
+      send("widgets-changed", { dashboard_id: currentContext()?.dashboard_id || null });
+    }
+    const head = h("h3", { tabindex: "-1", text: T.done });
+    $("privBody").replaceChildren(
+      h("div", { class: "priv-ok", role: "status" }, head, h("p", { class: "priv-t", text: `${res.total || 0} ${T.items}.` }),
+        w ? h("p", { class: "priv-t", text: `${(w.deleted || []).length} ${T.removedWidgets}.` }) : null,
+        w && w.failed ? h("p", { class: "priv-t", text: T.widgetFail }) : null),
+      h("div", { class: "priv-actions" }, h("button", { class: "priv-sec", type: "button", text: T.close, onclick: privClose })));
+    head.focus();
+  } catch (err) {
+    btn.disabled = false; btn.textContent = T.del;
+    toast(err.message || T.err);
+  }
+}
 </script>
 </body>
 </html>
