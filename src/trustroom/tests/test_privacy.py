@@ -147,3 +147,39 @@ async def test_our_widgets_filters_by_created_by_marker(monkeypatch):
     monkeypatch.setattr(privacy.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
     items = await privacy._our_widgets("tok")
     assert [w["id"] for w in items] == ["w1"]
+
+
+def test_export_is_complete_machine_readable_and_only_the_callers(client):
+    """nFADP Art. 25/28: the customer downloads all their TrustRoom data as JSON; no bank tokens, nothing of others."""
+    c, tmp = client
+    _fill("CUST-A", tmp, "a")
+    _fill("CUST-B", tmp, "b")
+    r = c.get("/api/privacy/export", headers={"Authorization": "Bearer tok-a"})
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    body = r.json()
+    d = body["data"]
+    assert body["customer_id"] == "CUST-A"
+    assert len(d["messages"]) == 2 and len(d["conversations"]) == 1 and len(d["document_texts"]) == 1
+    assert len(d["goals"]) == 1 and len(d["tool_calls"]) == 1 and len(d["answer_log"]) == 1
+    text = json.dumps(body)
+    assert "live-token-a" not in text and "invoice-b.pdf" not in text and "CUST-B" not in text
+    assert c.get("/api/privacy/export").status_code == 401
+
+
+def test_log_retention_drops_only_old_records(client):
+    """nFADP Art. 6(4): feedback / answer-log lines older than the retention period are deleted."""
+    c, tmp = client
+    path = feedback.data_dir() / "answers.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"customer_id": "CUST-A", "ts": "2020-01-01T00:00:00+01:00"}) + "\n"
+                    + json.dumps({"customer_id": "CUST-A", "ts": "2099-01-01T00:00:00+01:00"}) + "\n", encoding="utf-8")
+    assert feedback.prune_logs(180) == 1
+    assert [json.loads(x)["ts"][:4] for x in path.read_text().splitlines()] == ["2099"]
+    assert feedback.prune_logs(0) == 0
+
+
+def test_summary_states_no_automated_decision_and_no_disclosure_abroad(client):
+    c, _ = client
+    body = c.get("/api/privacy", headers={"Authorization": "Bearer tok-a"}).json()
+    assert "Art. 21" in body["automated_decisions"] and "Art. 16" in body["cross_border"]
+    assert body["export"] == "/api/privacy/export"

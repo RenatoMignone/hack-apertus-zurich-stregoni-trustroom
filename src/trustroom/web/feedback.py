@@ -61,8 +61,57 @@ def _red(x):
     return x
 
 
+# nFADP Art. 6(4) storage limitation: log records older than this are deleted (env TRUSTROOM_LOG_RETENTION_DAYS, 0 = keep)
+LOG_RETENTION_DAYS = int(os.getenv("TRUSTROOM_LOG_RETENTION_DAYS", "180") or 0)
+_last_prune = 0.0
+
+
+def prune_logs(days: int | None = None) -> int:
+    """Drop feedback/answer log lines whose `ts` is older than the retention period (atomic rewrite). Returns lines removed."""
+    days = LOG_RETENTION_DAYS if days is None else days
+    if days <= 0:
+        return 0
+    cutoff = (dt.datetime.now().astimezone() - dt.timedelta(days=days)).isoformat(timespec="seconds")
+    removed = 0
+    for name in ("feedback.jsonl", "answers.jsonl"):
+        path = data_dir() / name
+        with _lock:
+            try:
+                lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+            except OSError:
+                continue
+            keep = []
+            for line in lines:
+                try:
+                    old = str(json.loads(line).get("ts") or "9999")[:19] < cutoff[:19]
+                except (ValueError, AttributeError):
+                    old = False
+                if old:
+                    removed += 1
+                else:
+                    keep.append(line)
+            if len(keep) != len(lines):
+                tmp = path.with_suffix(path.suffix + ".tmp")
+                tmp.write_text("".join(keep), encoding="utf-8")
+                os.replace(tmp, path)
+    return removed
+
+
+def _maybe_prune() -> None:
+    global _last_prune
+    import time
+    if time.monotonic() - _last_prune < 3600:   # at most once an hour, on the write path
+        return
+    _last_prune = time.monotonic()
+    try:
+        prune_logs()
+    except OSError:
+        pass
+
+
 def _append(name: str, record: dict) -> None:
     line = json.dumps(record, ensure_ascii=False, default=str)
+    _maybe_prune()
     try:
         d = data_dir()
         d.mkdir(parents=True, exist_ok=True)

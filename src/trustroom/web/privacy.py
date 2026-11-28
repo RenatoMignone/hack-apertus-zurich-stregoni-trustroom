@@ -24,6 +24,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from trustroom.banking.ledger import BANKING_API_URL
@@ -229,8 +230,21 @@ def summary(cid: str) -> dict:
         "originals": "The original files you attach are saved in your e-banking documents, not in TrustRoom; delete them there.",
         "guardrail_log": "The safety log records only the rule and language of each decision, nothing about you.",
         "retention": ("Kept until you delete it here (or the bank removes the TrustRoom service). Without a deletion the "
+                      "chat history is kept so TrustRoom can recall earlier conversations. Feedback and answer-log records "
+                      f"are deleted automatically after {feedback.LOG_RETENTION_DAYS} days."
+                      if feedback.LOG_RETENTION_DAYS > 0 else
+                      "Kept until you delete it here (or the bank removes the TrustRoom service). Without a deletion the "
                       "chat history is kept so TrustRoom can recall earlier conversations."),
-        "training": "Nothing is used to train or fine-tune any model. Apertus runs on Swiss infrastructure (CSCS).",
+        "training": ("Nothing is used to train or fine-tune any model. Apertus runs on Swiss infrastructure (CSCS), speech "
+                     "is transcribed on our own machines: nothing is sent to an AI provider abroad. TrustRoom takes no "
+                     "automated decision about you: it explains and proposes, and every payment or change needs your "
+                     "confirmation in the e-banking. You can download all your TrustRoom data (machine-readable JSON)."),
+        # nFADP notices (Art. 19-21, 28) for API clients; the panel shows the texts above
+        "purpose": "Answering your questions about your own finances, and the features you use (goals, reminders, documents).",
+        "automated_decisions": ("None (nFADP Art. 21): TrustRoom gives explanations and proposals; it never approves, "
+                                "refuses or executes anything on its own. Payments and changes are confirmed by you."),
+        "cross_border": "No disclosure abroad (nFADP Art. 16): the language model runs in Switzerland (CSCS), speech recognition on our own machines.",
+        "export": "/api/privacy/export",
     }
 
 
@@ -281,6 +295,35 @@ async def privacy(request: Request, access_token: str | None = None) -> dict:
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         body["bank_widgets"] = None   # e-banking not reachable: the panel says so
     return body
+
+
+# ------------------------------------------------------------------------------------------- export (Art. 25/28)
+_EXPORT_TABLES = ("conversations", "goals", "category_overrides", "splits", "tax_checks", "pinned_widgets", "sync_marker",
+                  "reminders", "reminder_suggestion_state", "artifacts", "payee_categories", "document_texts",
+                  "document_status", "document_qr", "tool_calls")
+_SECRET_COLUMNS = {"live_token"}   # server-side bank tokens of live widgets: never handed out
+
+
+def export_all(cid: str) -> dict:
+    """Everything the TrustRoom store holds for this customer, with content, as JSON (data portability)."""
+    def clean(rows):
+        return [{k: v for k, v in r.items() if k not in _SECRET_COLUMNS} for r in rows]
+    data = {t: clean(_rows(f"SELECT * FROM {t} WHERE customer_id=?", (cid,))) for t in _EXPORT_TABLES}
+    data["messages"] = _rows("SELECT * FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE "
+                             "customer_id=?) ORDER BY id", (cid,))
+    data["goal_progress"] = _rows("SELECT * FROM goal_progress WHERE goal_id IN (SELECT id FROM goals WHERE customer_id=?)", (cid,))
+    data["feedback_log"] = _log_lines("feedback.jsonl", cid)
+    data["answer_log"] = _log_lines("answers.jsonl", cid)
+    return {"customer_id": cid, "exported_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+            "format": "TrustRoom data export v1 (JSON, one key per stored category)", "data": data}
+
+
+@router.get("/api/privacy/export")
+async def export(request: Request):
+    """nFADP Art. 25 (access) and Art. 28 (portability): the caller's own data as a JSON download.
+    Token only in the Authorization: Bearer header (never in the URL)."""
+    cid = str((await authenticated_customer(_token(request, None)))["customer_id"])
+    return JSONResponse(export_all(cid), headers={"Content-Disposition": f'attachment; filename="trustroom-data-{cid}.json"'})
 
 
 class ForgetRequest(BaseModel):
