@@ -1195,8 +1195,8 @@ def _rent_share(led, rent_text: str | None, pay_text: str | None) -> dict:
     gross_rent = amt(rent_text, r"Bruttomietzins") if rent_text else None
     net_rent = amt(rent_text, r"Nettomietzins") if rent_text else None
     charges = amt(rent_text, r"Akontozahlung|Nebenkosten") if rent_text else None
-    rent_bk = [e for e in led.entries if e.amount < 0 and e.category.startswith("Wohnen") and e.type in ("standing_order", "ebill", "qr_bill", "domestic")
-               and e.date >= (led.today - dt.timedelta(days=100)).isoformat() and (not gross_rent or abs(-e.amount - gross_rent) < 0.011)]
+    rent_bk = [e for e in __import__("trustroom.assistant.resolver", fromlist=["x"]).rent_bookings(led)   # the recurring rent, never a one-off invoice
+               if e.date >= (led.today - dt.timedelta(days=100)).isoformat() and (not gross_rent or abs(-e.amount - gross_rent) < 0.011)]
     if gross_rent is None and rent_bk:
         gross_rent = -rent_bk[-1].amount
     gross = net = payout = None

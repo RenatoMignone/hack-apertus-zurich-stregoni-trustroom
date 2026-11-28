@@ -315,7 +315,7 @@ def named_unknown(text: str, voc: dict[str, str]) -> list[str]:
 def empty_spec() -> dict:
     return {"measure": "spend", "merchants": [], "categories": [], "types": [], "slots": [], "counterparty_text": [], "direction": "out",
             "period": None, "compare_period": None, "group_by": "none", "top_n": None, "chart": "none", "unknown": [], "avg": False,
-            "compare_merchants": False, "text_terms": [], "weekpart": None, "aliases": []}
+            "compare_merchants": False, "text_terms": [], "weekpart": None, "aliases": [], "resolved_words": []}
 
 
 EXAMPLES_RX = re.compile(r"\.\.\.|…|\betc\b|\bz\.\s?b\.|\bzb\b|\be\.g\.|\bsuch as\b|\bad esempio\b|\bper esempio\b|\bpar exemple\b|\bzum beispiel\b|\bu\.a\.", re.I)
@@ -502,8 +502,89 @@ def extract(text: str, led: Ledger, voc: dict[str, str] | None = None) -> dict:
     return spec
 
 
+# ------------------------------------------------------------------------------------------------ resolver (70B)
+# words that never name a payee: question / measure / period / shape words (the rest of a question is its «thing»)
+FILLER = set("""wie viel vill viele vil wieviel wiviel wievil wiefil much many how what was wer wann when where wo which welche welcher
+welches insgesamt total totale totals sum summe im in am an um fur für for of de di da du des del della per pro par au aux mir mich mi me my
+mein meine meinen meiner ich i io je hab habe han hani hat hast have has had did do does dis dises diss ha ho hai abbiamo ai
+ausgegeben ausgaben bezahlt gezahlt zahlt zalt kostet kosten koste cost costs costa coute paid pay spent spend spending usgah usgeh
+usgeh usgaeh usgaebe ausgeben geld money soldi argent chf franken franchi francs fr jahr jahre jar johr year years anno anni annee ans
+monat monet monate month months mese mesi mois woche weeks week settimana semaine heute today oggi aujourd hui jetzt bis now ora
+letzte letzten letzter letztes letscht last scorso scorsa dernier derniere passe dieses diesem dieser this questo questa ce cette
+seit since da depuis gesamt alles all tutto tout bisher far so etwa ungefahr circa im schnitt durchschnitt average media moyenne
+gerechnet aufs aufs auf rechnet calcolato compte zusammen und and e et oder or o ou mal times volte fois zahlung zahlungen payments
+buchungen transactions zeig zeige show mostra montre list liste gib give dammi donne kriege krieg bekommen erhalten received
+eingegangen income einnahmen entrate revenu revenus bitte please grazie merci danke noch still ancora encore schon already gia deja
+nur only solo seulement mehr more piu plus weniger less meno moins jedes jeden ogni chaque each every hast hatten gemacht""".split())
+
+
+def _thing_words(text: str, spec: dict) -> list[str]:
+    """Content words of the question that no period / measure / shape / category word covers: what it is about."""
+    t = norm(text)
+    for rx in (HOW_MUCH, SPEND_VERB, INCOME_VERB, COUNT_WORD, LIST_WORD, AVG_RX, COMPARE_RX, TOP_RX, WEEKEND_RX, WEEKDAY_RX):
+        t = rx.sub(" ", t)
+    for _n, rx in CHART_WORDS + GROUP_WORDS:
+        t = re.sub(rx, " ", t)
+    for n_, rx, _s in CATEGORY_MAP:
+        if n_ in spec.get("slots", []):
+            t = re.sub(rx, " ", t)
+    months = set("januar februar marz maerz april mai juni juli august september oktober november dezember january february march may june "
+                 "july october december gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre dicembre janvier fevrier "
+                 "mars avril juin juillet aout septembre octobre novembre decembre jan feb mar apr jun jul aug sep sept oct okt nov dec dez".split())
+    return [w for w in re.findall(r"[a-z0-9]+", t) if len(w) >= 3 and not w.isdigit() and w not in GENERIC and w not in FILLER and w not in months]
+
+
+GENERIC_SLOTS = {"children", "health", "insurance", "holidays", "shopping", "transport", "telecom", "subscriptions"}
+SPECIFIC_WORD = re.compile(r"\b(kita|krippe|hort|mittagstisch|creche|garderie|daycare|asilo nido|physio\w*|garage|werkstatt|steuer\w*|"
+                           r"depot|tierarzt|vet|optiker|coiffeur|friseur|musikschul\w*|musigschuel)\b")
+
+
+def needs_resolver(text: str, spec: dict) -> bool:
+    """No payee found by the code, but the question asks about money spent / received for a specific thing."""
+    if spec["merchants"] or spec.get("text_terms") or spec.get("unknown"):
+        return False
+    t = norm(text)
+    if not (HOW_MUCH.search(t) or SPEND_VERB.search(t) or COUNT_WORD.search(t) or INCOME_VERB.search(t)):
+        return False
+    if EXCLUDE.search(t) or RENT_CHECK.search(t) or SALARY_ARRIVED.search(t) or RECURRING.search(t):
+        return False
+    if spec["slots"]:   # a category word was found: only a generic one with a more specific word in the question
+        return set(spec["slots"]) <= GENERIC_SLOTS and bool(SPECIFIC_WORD.search(t) or _thing_words(text, spec))
+    return bool(_thing_words(text, spec))
+
+
+async def resolve_extract(text: str, led: Ledger, voc: dict[str, str] | None = None, resolve=None) -> dict:
+    """extract(), plus the 70B payee resolver when the code found no payee for a question about a specific thing: the
+    resolved payees (exact names of this customer's counterparties) become the spec's merchants."""
+    voc = voc if voc is not None else vocabulary(led)
+    spec = extract(text, led, voc)
+    try:
+        if not needs_resolver(text, spec):
+            return spec
+        from . import resolver as RS
+        r = await (resolve or RS.resolve)(text, led)
+    except Exception as exc:
+        print(f"resolver skipped: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+        return spec
+    spread = lambda w: len({e.counterparty for e in led.entries if w[:5] in norm(f"{e.counterparty} {e.text}")})   # noqa: E731
+    words = "/".join(list(dict.fromkeys(w.capitalize() for w in _thing_words(text, spec) if spread(w) <= 2))[:3])
+    det = set(spec["detected"])
+    if r.get("payees"):
+        spec["merchants"] = list(r["payees"])
+        spec["slots"], spec["categories"], spec["counterparty_text"], spec["types"] = [], [], [], []
+        spec["resolved_words"] = words
+        if len(spec["merchants"]) >= 2 and spec["group_by"] == "none" and not spec["avg"]:
+            spec["group_by"] = "merchant"
+        det.add("merchants")
+    elif r.get("categories") and not spec["slots"]:
+        spec["categories"] = list(r["categories"])
+        det.add("categories")
+    spec["detected"] = sorted(det)
+    return spec
+
+
 def has_filter(spec: dict) -> bool:
-    return bool(spec["merchants"] or spec["slots"] or spec["unknown"] or spec.get("text_terms"))
+    return bool(spec["merchants"] or spec["slots"] or spec["unknown"] or spec.get("text_terms") or spec.get("categories"))
 
 
 def is_query_question(text: str, spec: dict) -> bool:
@@ -828,6 +909,11 @@ WEEKDAY_RX = re.compile(r"\b(weekdays?|unter der woche|under de wuche|unter de w
 def describe(spec: dict, lang: str) -> str:
     parts = [CAT_LABEL[s].get(lang, CAT_LABEL[s]["en"]) for s in spec.get("slots", [])]
     names = list(spec.get("merchants") or []) + list(spec.get("text_terms") or []) + list(spec.get("unknown") or [])
+    if names and spec.get("resolved_words") and spec.get("merchants"):   # «Stadt Winterthur, Betreuung Schule (Hort/Mittagstisch)»
+        i = len(spec["merchants"]) - 1
+        names = names[:i] + [f"{names[i]} ({spec['resolved_words']})"] + names[i + 1:]
+    if not parts and not names and spec.get("categories"):
+        parts = list(spec["categories"])
     if names:
         joiner = {"de": " und ", "it": " e ", "fr": " et "}.get(lang, " and ")
         parts.insert(0, joiner.join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0])

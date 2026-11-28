@@ -1280,7 +1280,7 @@ async def query_answer(req, token, cid: str, conv: int, question: str, lang: str
     names the filters and the period applied. None when the question is not one of these (the general path answers)."""
     led = led or await authorized_ledger(token, req.context)
     voc = Q.vocabulary(led)
-    code = Q.extract(question, led, voc)
+    code = await Q.resolve_extract(question, led, voc)   # extract() + the 70B payee resolver when no payee was found
     base = next((b for b in (Q.spec_from_tool(p) for p in prevs[:1]) if b), None)
     if base is not None and prevs and prevs[0].get("tool") == "query":
         # the newest query of the conversation, also when it found nothing and left no block («und 2026 bis jetzt?» → 0)
