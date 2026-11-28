@@ -299,7 +299,7 @@ async def answer(docs: list[dict], question: str, history: list[dict], led, lang
                     verdicts.append(v)
                     code_dates.append(v)
     facts = banking_facts(led, " ".join(d["text"][:DOC_MAX_CHARS] for d in docs), question)
-    state.update(facts=facts, verdicts=list(verdicts), results=[], drafts=[])
+    state.update(facts=facts, verdicts=list(verdicts), results=[], drafts=[], code_dates=list(code_dates))
     focus = ""
     if os.getenv("DOC70_DEBUG"):
         print("doc70 facts " + " | ".join(x for x in facts.splitlines() if re.search(r"miet|rent", x, re.I))[:600], flush=True)

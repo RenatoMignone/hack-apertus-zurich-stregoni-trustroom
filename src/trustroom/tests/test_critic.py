@@ -24,8 +24,10 @@ def test_should_check_skips_deterministic_texts_and_documents(monkeypatch):
     assert not CR.should_check(m, "q", ["doc1"])
     q = {"reply": "Manor, 01.09.2026–30.09.2026: CHF 312.40", "model": "query", "guardrail": {"rule": "allow"}}
     assert not CR.should_check(q, "wie viel bei manor im september?", [])
-    # a QuerySpec verdict is never re-planned (jury 6: the re-plan never changed one), also with measure words
-    assert not CR.should_check(q, "und pro monat im schnitt, oder?", [])
+    # a plain named QuerySpec verdict is not checked, also in a comparison («oder»); another measure is (M06)
+    assert not CR.should_check(q, "manor oder globus im september, wie viel?", [])
+    lq = {"reply": "Leasing, 01.12.2023–27.11.2026: CHF 21'681.00 ausgegeben in 30 Zahlungen.", "model": "query", "guardrail": {"rule": "allow"}}
+    assert CR.should_check(lq, "Wie viele Leasingraten für den Skoda sind noch offen und wieviel ist das noch?", [])
 
 
 def test_better_prefers_proposal_and_non_refusal():

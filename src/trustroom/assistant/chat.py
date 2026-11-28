@@ -25,6 +25,8 @@ from trustroom.tools.registry import TOOL_DEFS, tool_error
 from trustroom.web import feedback
 from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
+from datetime import date as dt_date
+
 from . import doc70, guardrails as G, leaks, periods, trace
 from . import query as Q
 from .timing import stage
@@ -1122,6 +1124,7 @@ async def chat_turn(req: ChatRequest) -> dict:
         else:
             msgs[0]["content"] += "\nAnswer from the tool result above with its exact figures and dates; do not ask for a contract number or account."
     document_result = {}
+    d70_state, d70_cut = {}, False
     doc_reply = ""   # the 70B whole-document answer (assistant/doc70.py), when it succeeded
     if att:
         doc_args = {"doc_id": att[-1], "doc_ids": att, "question": last_user}
@@ -1151,6 +1154,7 @@ async def chat_turn(req: ChatRequest) -> dict:
             ddocs += [d for r in uploads.list_docs(cid, 20) if r.get("conversation_id") == conv and r["doc_id"] not in att
                       and (d := uploads.get(cid, r["doc_id"], exact=True))]
             d70_state: dict = {}
+            d70_cut = True
             try:
                 # the 70B gets a time budget; when it is used up, what it understood so far (calculations, draft) goes to the 8B
                 d70 = await asyncio.wait_for(doc70.answer(ddocs[:4], last_user, history, led, lang,
@@ -1160,6 +1164,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                 d70 = None
                 print(f"doc70 budget {DOC70_BUDGET_S}s used up: partial notes to the 8B", flush=True)
             if d70:
+                d70_cut = False
                 doc_reply, reply, tools = d70["reply"], d70["reply"], []
                 sources += d70["sources"]   # calculator results of this turn and the banking facts count as verified
             elif (notes := doc70.partial_notes(d70_state)):
@@ -1370,6 +1375,26 @@ async def chat_turn(req: ChatRequest) -> dict:
         reply = G.T["credit"][lang].split(". ")[0].rstrip(".") + ". " + reply.strip() + "\n\n" + G.T["credit_hardship"][lang].strip()
     if reply.strip() and document_result.get("must_mention") and document_result.get("must_mention_key", "") not in reply:
         reply = reply.rstrip() + "\n\n" + document_result["must_mention"]
+    if d70_cut and (cds := d70_state.get("code_dates")) and reply.strip():
+        # the 70B was cut by its budget and the 8B answered: a date computed in code (earliest notice date) must not be
+        # replaced by the 8B's own (often already past) date: the code sentence goes first, past-date sentences are dropped
+        key = next((k for v in cds for k in re.findall(r"\d\d\.\d\d\.\d{4}", v)[:1]), None)
+        today_ = led.today
+
+        def _past_notice(sent):   # «Sie können frühestens per 31.10.2026 kündigen» with today 27.11.2026
+            if not doc70.NOTICE_Q.search(sent):
+                return False
+            for d_, m_, y_ in re.findall(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b", sent):
+                try:
+                    if dt_date(int(y_), int(m_), int(d_)) < today_:
+                        return True
+                except ValueError:
+                    pass
+            return False
+        sents_ = re.split(r"(?<=[.!?])\s+", reply.strip())
+        if key and (key not in reply or any(_past_notice(x) for x in sents_)):
+            kept_ = [x for x in sents_ if not _past_notice(x) and key not in x]
+            reply = " ".join(cds[:1]) + ("\n\n" + " ".join(kept_) if kept_ else "")
     for key, note in document_result.get("must_mention_more", []):
         if reply.strip() and not analysis.mentions(reply, key) and not analysis.mentions(reply, note):
             reply = reply.rstrip() + "\n\n" + note

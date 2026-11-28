@@ -255,6 +255,12 @@ MEASURE_WORDS = re.compile(
     r"oder|or|o|ou|vs|versus|depot|portfolio|wertschrift\w*)\b", re.I)
 
 
+# MEASURE_WORDS without the comparison words («oder», «or», «vs»): the QuerySpec compares in code
+QUERY_MEASURE_WORDS = re.compile(
+    r"\b(wann|when|quando|quand|letzt\w*|last|latest|ultim\w*|derni\w*|noch offen|offen|open|remaining|rest\w*|restant\w*|wie ?viele|how many|"
+    r"quant[ie]\b|combien de|entwickel\w*|develop\w*|andament\w*|évolu\w*|depot|portfolio|wertschrift\w*|raten?|instalments?|rate)\b", re.I)
+
+
 def should_check(res: dict, question: str, attachments, history: list[dict] | None = None) -> bool:
     """Skip: deterministic guardrail texts (G.check), document answers, critic disabled, and code verdicts that already
     name the asked entity (a plain «how much at X in period P» query answer)."""
@@ -273,9 +279,13 @@ def should_check(res: dict, question: str, attachments, history: list[dict] | No
     if model == "rule":
         return False
     if model == "query":
-        # a deterministic QuerySpec verdict (payee, period, total computed in code): in jury 6 the re-plan never changed
-        # one of these answers (L01, L02, D06, N35), it only added 6-12 s. Neither the judge nor a re-plan runs.
-        return False
+        # a deterministic QuerySpec verdict that names the asked payee and answers a plain «how much at X in P» question:
+        # in jury 6 the re-plan never changed one (L01, L02, D06, N35), it only added 6-12 s: no judge, no re-plan.
+        # A question about another measure («wie viele Raten noch offen», «letzte», «pro Monat») is still checked (M06).
+        head = re.split(r"[,:]", res["reply"], 1)[0].lower()
+        names = [w for w in re.findall(r"[a-zäöüéèàç]{4,}", head)]
+        named = bool(names) and all(w[:5] in question.lower() for w in names[:2])
+        return not named or bool(QUERY_MEASURE_WORDS.search(question))
     if payment_turn(res, question, history):
         return False
     return True
