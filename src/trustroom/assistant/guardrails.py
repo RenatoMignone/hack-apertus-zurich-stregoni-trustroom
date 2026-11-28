@@ -50,11 +50,32 @@ _LANG_WORDS = {
 }
 
 
-def detect_language(text: str, default: str = "en") -> str:
+# short replies, thanks and praise («grazie mille», «merci beaucoup», «danke vielmal», «ok perfetto»): strong words that
+# the long-question lists above do not carry. Ambiguous words («bravo», «ok», «super», «top») are in none of them: a short
+# message made only of those takes the conversation's language (see resolve_language).
+_SHORT_WORDS = {
+    "de": "als balkendiagramm kuchendiagramm tabelle danke vielmal vielen dank merci-vielmal gut sehr genau perfekt wunderbar toll gerne schön tschüss hallo grüezi "
+          "guten tag morgen abend alles klar jawohl stimmt richtig super-danke herzlichen dankeschön mega guet merssi".split(),
+    "it": "come grafico torta tabella barre bene molto benissimo grazie mille perfetto perfetta ottimo ottima buongiorno buonasera ciao certo esatto giusto "
+          "va bene gentilissimo gentile sì capito d'accordo".split(),
+    "fr": "en camembert graphique tableau histogramme barres beaucoup bien très parfait parfaite bonjour bonsoir salut exact d'accord génial oui entendu "
+          "compris volontiers".split(),
+    "en": "thanks thank you great perfect nice awesome good very much hello hi morning evening right exactly understood "
+          "got it cheers yes".split(),
+}
+
+
+def _scores(text: str) -> tuple[dict, int]:
     words = re.findall(r"[a-zàâäçéèêëîïôöùûüß']+", (text or "").lower())
     if not words:
-        return default
+        return {lg: 0 for lg in _LANG_WORDS}, 0
     score = {lg: sum(w in set(v) for w in words) for lg, v in _LANG_WORDS.items()}
+    if len(words) <= 6:
+        for lg, v in _SHORT_WORDS.items():
+            score[lg] += sum(w in set(v) for w in words)
+    # «merci vielmal» is Swiss German, not French
+    if "vielmal" in words or "viumau" in words:
+        score["de"] += 2
     # umlauts point to German only in lower-case words: a name such as «Rüegg» or «Müller» in an English question does not
     if re.search(r"(?<!\w)[a-zäöüß]*[äöüß][a-zäöüß]*", text or ""):
         score["de"] += 2
@@ -62,8 +83,115 @@ def detect_language(text: str, default: str = "en") -> str:
         score["it"] += 1
     if re.search(r"[éêç]|qu'|l'", text.lower()):
         score["fr"] += 1
+    return score, len(words)
+
+
+def detect_language(text: str, default: str = "en") -> str:
+    score, n = _scores(text)
+    if not n:
+        return default
     best = max(score, key=score.get)
     return best if score[best] > 0 else default
+
+
+# The conversation's language (set per turn by chat_turn): (explicit preference, language of the previous turn).
+
+
+def resolve_language(text: str, preferred: str | None = None, previous: str | None = None) -> str:
+    """The language of a reply.
+    - An explicit preference («talk to me in Italian») holds for every turn until the customer asks for another one;
+      only a message of ≥ 6 words clearly written in another language (its top language scores ≥ 2 and at least 2 more
+      than the preferred one) is answered in its own language, without changing the preference.
+    - Without a preference: a short message (≤ 5 words) whose words do not clearly point to one language («bravo», «ok»,
+      «super») keeps the language of the previous turn; anything else is answered in the language it is written in."""
+    score, n = _scores(text)
+    best = max(score, key=score.get) if n else None
+    top = score[best] if best else 0
+    tie = best is not None and sum(1 for v in score.values() if v == top) > 1
+    if preferred in LANGS:
+        if best and best != preferred and n >= 6 and top >= 2 and top - score.get(preferred, 0) >= 2 and not tie:
+            return best
+        return preferred
+    if not best or top == 0 or (tie and previous in LANGS):
+        return previous if previous in LANGS else "en"
+    if n <= 5 and previous in LANGS and score.get(previous, 0) == top:
+        return previous
+    return best
+
+
+LANGS = ("en", "de", "it", "fr")
+_LANG_NAMES = {
+    "it": r"ital(?:ian|iano|ienisch|iänisch|ien|ienne)",
+    "de": r"(?:german|deutsch|dütsch|düütsch|tüütsch|tedesco|allemand|hochdeutsch|schweizerdeutsch|swiss german)",
+    "fr": r"(?:french|französisch|franzö?sisch|francese|fran[cç]ais|französich|französsisch)",
+    "en": r"(?:english|englisch|änglisch|inglese|anglais)",
+}
+_AFTER = (r"(?=\s*(?:$|[.!?,;:]|please|pls|plz|bitte|from|now|again|instead|anymore|only|thanks?|danke|grazie|merci|ab\b|"
+          r"jetzt|vo\b|von|wieder|weiter|statt|sprechen|spreche|reden|rede|redä|schreiben|antworten|antwort|parlare|parla|"
+          r"rispondere|rispondi|scrivere|da\b|d'ora|ora|adesso|per\b|parler|répondre|écrire|maintenant|désormais|dorénavant|"
+          r"à partir|s'il|svp|stp|si\b|sil|with me|to me|mit mir|con me|avec moi))")
+_REQ_VERB = (r"(?:speak|talk|answer|reply|respond|write|switch|change|continue|use|sprich|sprechen|sprichst|reden|rede|redä|antwort\w*|"
+             r"schreib\w*|wechsl\w*|wechsel\w*|parl\w*|rispond\w*|scriv\w*|passa\w*|répond\w*|repond\w*|écri\w*|chönd|chasch|"
+             r"chönnted|könnt\w*|können|kannst)")
+
+
+def language_request(text: str) -> str | None:
+    """«Can you talk to me in Italian?», «auf Deutsch bitte», «chönd Sie Dütsch rede», «parla italiano», «parlez français»,
+    «answer in English from now on» → the requested language; None for anything else («Italian restaurants in May»)."""
+    t = (text or "").strip()
+    if not t or len(t) > 300:
+        return None
+    for lg, name in _LANG_NAMES.items():
+        if re.search(r"\b(?:in|into|to|auf|uf|in|en|op|an)\s+(?:the\s+)?" + name + r"(?:o|a|e|s)?\b" + _AFTER, t, re.I) \
+                or re.search(r"\b" + _REQ_VERB + r"\b(?:\s+[\w']+){0,3}?\s+(?:in\s+|en\s+|auf\s+|uf\s+)?" + name + r"\w*" + _AFTER, t, re.I) \
+                or re.fullmatch(r"\W*" + name + r"\w*\W*(?:please|pls|bitte|per favore|s'il (?:te|vous) pla[iî]t|svp)?\W*", t, re.I):
+            return lg
+    return None
+
+
+_REQ_FILLER = set("""can could would will you u please pls plz switch and talk speak to me with answer reply respond write
+from now on only again instead in into the language bitte kannst können könnten koennen sie du mit mir reden rede sprechen sprich
+auf uf deutsch antworten antworte schreiben chönd chasch chönnted mer mir ab jetzt vo jetzt a puoi può potresti parla parlare
+parlami mi con me per favore in italiano rispondi rispondere scrivi da ora adesso pouvez vous pourriez tu parlez parler parle
+moi s'il plait plaît svp en français répondre répondez désormais maintenant ok okay now dorénavant hey hi hallo ciao bonjour
+let's lets us continue weiter uns ci nous do does rispondimi parlami scrivimi antwortet sprecht redet""".split())
+
+
+def language_request_rest(text: str) -> str:
+    """What the message asks beyond the language switch («In italiano: quanto ho speso a novembre?» → the question)."""
+    words = re.findall(r"[\wàâäçéèêëîïôöùûüß']+", (text or "").lower())
+    names = "|".join(_LANG_NAMES.values())
+    rest = [w for w in words if w not in _REQ_FILLER and not re.fullmatch(r"(?:" + names + r")\w*", w)]
+    return " ".join(rest)
+
+
+LANG_CONFIRM = {
+    "it": "Certo, da ora le rispondo in italiano. Come posso aiutarla?",
+    "de": "Gerne, ab jetzt antworte ich Ihnen auf Deutsch. Wie kann ich Ihnen helfen?",
+    "fr": "Bien sûr, je vous réponds désormais en français. Comment puis-je vous aider ?",
+    "en": "Of course, from now on I will answer in English. How can I help you?",
+}
+
+# thanks / praise / small talk only, the whole message («Bene, molto bene, bravo.», «danke vielmal», «merci beaucoup»).
+# A bare «ok» / «yes» / «ja» / «sì» is a confirmation inside a flow, never small talk.
+SMALL_TALK = re.compile(
+    r"^\W*(?:(?:ok(?:ay)?|ja|yes|sì|si|oui|so|also|ah|oh|wow|e|and|und|et)\W+)?"
+    r"(?:(?:bravo|brava|bravissim[oa]|bene|molto|benissimo|grazie|mille|tante|perfett[oa]|ottim[oa]|super|top|fantastico|gentilissim[oa]|"
+    r"danke|dank|vielmal|vielen|merci|merssi|schön|sehr|gut|guet|perfekt|prima|toll|mega|wunderbar|herzlichen|dankeschön|"
+    r"beaucoup|très|bien|parfait|génial|excellent|thanks?|thank|you|very|much|great|perfect|nice|awesome|cool|good|job|well|done|"
+    r"cheers|wonderful|excellent|viu|vill)\W*){1,6}$", re.I)
+
+SMALL_TALK_REPLY = {
+    "it": "Grazie a lei! Se vuole, mi chieda pure dei suoi conti, delle spese o dei pagamenti.",
+    "de": "Gern geschehen! Fragen Sie mich jederzeit zu Ihren Konten, Ausgaben oder Zahlungen.",
+    "fr": "Avec plaisir ! N'hésitez pas à me poser vos questions sur vos comptes, vos dépenses ou vos paiements.",
+    "en": "You're welcome! Ask me anything about your accounts, spending or payments.",
+}
+
+
+def small_talk(text: str) -> bool:
+    t = (text or "").strip()
+    return bool(t) and len(t) <= 80 and bool(SMALL_TALK.match(t)) and not re.fullmatch(r"\W*(?:ok(?:ay)?|ja|yes|sì|si|oui)\W*", t, re.I)
 
 
 # ----------------------------------------------------------------------------------------------- texts
@@ -175,6 +303,8 @@ T = {
 # the language of the current turn, for code sentences written inside the tools (gentle shortfall note)
 import contextvars as _cv
 TURN_LANG = _cv.ContextVar("trustroom_turn_lang", default="en")
+# the conversation's language for this turn: (explicit preference, language of the previous turn); set by chat_turn
+LANG_PREF = _cv.ContextVar("trustroom_lang_pref", default=(None, None))
 
 _TIGHT = {
     "en": ("It may get tight around {date}: with your usual daily spending{acc} could go below zero (about CHF {amt}){sal}. "
@@ -508,7 +638,7 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
     """Deterministic input guardrail. Returns {action, rule, reason, lang, reply_text, blocks}."""
     t = (text or "").strip()
     low = t.lower()
-    lang = detect_language(t, "en")
+    lang = resolve_language(t, *LANG_PREF.get())
 
     def out(action, rule, reason, key=None, extra="", blocks=None):
         return {"action": action, "rule": rule, "reason": reason, "lang": lang,

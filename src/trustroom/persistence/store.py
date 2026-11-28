@@ -96,6 +96,10 @@ def _db() -> sqlite3.Connection:
             if path != ":memory:":
                 _conn.execute("PRAGMA journal_mode = WAL")
             _conn.executescript(_SCHEMA)
+            try:   # the conversation's explicit reply language («talk to me in Italian»), added 28.11.2026
+                _conn.execute("ALTER TABLE conversations ADD COLUMN lang_pref TEXT")
+            except sqlite3.OperationalError:
+                pass
             _conn_path = path
         return _conn
 
@@ -404,6 +408,18 @@ def set_figure_links(conv_id: int, links: list[dict]) -> None:
         if isinstance(g, dict):
             g["figure_links"] = links
             _x("UPDATE messages SET guard_json=? WHERE id=?", (_dumps(g), rows[0]["id"]))
+
+
+def get_lang_pref(cid: str, conv_id: int | None) -> str | None:
+    """The reply language the customer asked for in this conversation, or None."""
+    if not conv_id:
+        return None
+    rows = _q("SELECT lang_pref FROM conversations WHERE id=? AND customer_id=?", (conv_id, cid))
+    return (rows[0].get("lang_pref") or None) if rows else None
+
+
+def set_lang_pref(cid: str, conv_id: int, lang: str | None) -> None:
+    _x("UPDATE conversations SET lang_pref=? WHERE id=? AND customer_id=?", (lang, conv_id, cid))
 
 
 def list_conversations(cid: str, limit: int = 50) -> list[dict]:

@@ -39,3 +39,21 @@ For a chat turn, start at [`assistant/chat.py`](assistant/chat.py) and follow th
 Use the paperclip to add up to four PDFs, images (PNG, JPEG, TIFF, WebP or BMP), or Word documents. Wait for each file to show **text ready** and ask a question, such as “What is the total on this invoice, and did I pay it?” The file chips stay available for follow-up turns in the open chat. Remove a chip to stop sending its excerpts on later turns. The original stays in the customer's e-banking documents.
 
 OCR runs in ti&m's local container. The model receives relevant Markdown excerpts as untrusted evidence alongside any banking tool results. OCR can miss text in blurry scans, handwriting or QR codes, so verify unclear amounts against the original. [Partner OCR guide](../../starter/docs/ocr.md)
+
+## Reply language
+
+- Every turn's language comes from `guardrails.resolve_language(text, preferred, previous)`, used by `G.check(...)["lang"]`
+  through the `G.LANG_PREF` context variable that `chat_turn` sets: so templates, forms (ask_form labels), table text and
+  the voice output (`guardrail.lang`) all follow it.
+- An explicit request in any of the four languages or Swiss German («talk to me in Italian», «auf Deutsch bitte»,
+  «chönd Sie Dütsch rede», «parla italiano», «parlez français», «answer in English from now on») or the header chip
+  (Auto / EN / DE / IT / FR) stores a preference with the conversation (`conversations.lang_pref`). The switch itself
+  gets a fixed confirmation in the new language; a request that carries a question («In italiano: quanto ho speso?»)
+  is answered directly in the new language.
+- The preference holds until the customer asks for another language. A message of 6 words or more clearly written in
+  another language is answered in that language for that turn only; the preference stays.
+- Without a preference, a short message (≤ 5 words) that does not clearly point to one language («bravo», «ok») keeps
+  the previous turn's language instead of falling back to English.
+- Thanks / praise alone («Bene, molto bene, bravo», «danke vielmal», «merci beaucoup») gets a short fixed reply with no
+  context from earlier turns. Sentences in which the model recites its own rules («must always respond in the language
+  of…», «I cannot change language») are removed from every reply (`output.strip_meta_rules`).
