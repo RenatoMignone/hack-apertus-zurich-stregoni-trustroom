@@ -2123,18 +2123,18 @@ function expandState() {
 }
 $("expandBtn").addEventListener("click", async () => {
   if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (_) {} return expandState(); }
-  if (document.body.classList.contains("focus-mode")) { document.body.classList.remove("focus-mode"); renderAll(); return expandState(); }
+  if (document.body.classList.contains("focus-mode")) { document.body.classList.remove("focus-mode"); try { send("expand", { on: false }); } catch (_) {} renderAll(); return expandState(); }
   let full = false;
   if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
     try { await document.documentElement.requestFullscreen(); full = true; } catch (_) {}
   }
-  if (!full) { document.body.classList.add("focus-mode"); renderAll(); toast("Focus mode. Press Esc to leave."); }
+  if (!full) { document.body.classList.add("focus-mode"); try { send("expand", { on: true }); } catch (_) {} renderAll(); toast("Full screen. Tap the button again to leave."); }
   expandState();
 });
 document.addEventListener("fullscreenchange", () => { expandState(); setTimeout(renderAll, 120); });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !$("drawer").hidden || !document.body.classList.contains("focus-mode")) return;
-  document.body.classList.remove("focus-mode"); renderAll(); expandState();
+  document.body.classList.remove("focus-mode"); try { send("expand", { on: false }); } catch (_) {} renderAll(); expandState();
 });
 
 // ---------------------------------------------------------------- clarification forms («ask_form» blocks)

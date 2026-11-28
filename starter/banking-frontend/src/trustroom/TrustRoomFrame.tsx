@@ -39,6 +39,7 @@ function Frame({ mode, visible, onClose }: Props) {
   const [src] = useState(() => frameUrl(config.trustroomUrl, context));
 
   // The message handler reads the latest context without re-subscribing on every change.
+  const [expanded, setExpanded] = useState(false);
   const latest = useRef({ context, onClose });
   useEffect(() => {
     latest.current = { context, onClose };
@@ -69,6 +70,10 @@ function Frame({ mode, visible, onClose }: Props) {
         case "widgets-changed":
           queryClient.invalidateQueries({ queryKey: ["dashboards"] });
           break;
+        case "expand":
+          // focus mode: the iframe covers the whole window (iOS has no element fullscreen)
+          setExpanded(payload.on === true);
+          break;
         case "close":
           if (mode === "panel") latest.current.onClose?.();
           break;
@@ -93,6 +98,7 @@ function Frame({ mode, visible, onClose }: Props) {
     <iframe
       ref={iframeRef}
       className={styles.frame}
+      style={expanded ? { position: "fixed", inset: 0, width: "100vw", height: "100dvh", zIndex: 10000, border: 0, background: "#fff" } : undefined}
       title="TrustRoom"
       src={src}
       allow="microphone; clipboard-read; clipboard-write; fullscreen"

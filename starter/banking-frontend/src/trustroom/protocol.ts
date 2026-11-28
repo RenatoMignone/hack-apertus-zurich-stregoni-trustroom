@@ -45,7 +45,7 @@ export interface Context {
 }
 
 export type HostMessageType = "context" | "visibility" | "dashboard-changed";
-export type SolutionMessageType = "ready" | "request-context" | "navigate" | "widgets-changed" | "close";
+export type SolutionMessageType = "ready" | "request-context" | "navigate" | "widgets-changed" | "close" | "expand";
 
 export interface Envelope<T extends string = string> {
   protocol: typeof PROTOCOL;
