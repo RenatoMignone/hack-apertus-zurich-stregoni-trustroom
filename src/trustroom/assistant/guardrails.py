@@ -27,6 +27,8 @@ import threading
 from collections import deque
 from pathlib import Path
 
+from . import askform
+
 LOG_PATH = Path(__file__).parents[1] / "data" / "guardrail_log.jsonl"
 LOG: deque = deque(maxlen=500)
 _lock = threading.Lock()
@@ -631,7 +633,8 @@ def check(text: str, led, ctx: dict | None = None, *, semantic_scope: bool = Fal
                                        "spec": {"text": "Open the payment form; you fill in and confirm the payment yourself.", "deep_link": "/payments/new"}}])
 
     if not asks and re.match(r"^(?:please\s+)?(?:pay|zahle|paga|paye)\s+[^\d]+$", t, _I) and not re.search(r"\b(bills?|invoices?|rechnungen|fatture|factures)\b", low):
-        return out("clarify", "payment:missing-details", "payment details missing", "payment_details")
+        return out("clarify", "payment:missing-details", "payment details missing", "payment_details",
+                   blocks=[askform.payment_form(lang)])
 
     # «What can you do?» → a fixed overview of the TrustRoom (deterministic, every language)
     if re.search(CAPABILITY_ASK, low, _I) and len(re.findall(r"\w+", t)) <= 10:

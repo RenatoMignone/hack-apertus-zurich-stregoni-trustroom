@@ -10,6 +10,7 @@ from openai import OpenAIError
 
 from trustroom.banking import core as L
 
+from . import askform
 from . import guardrails as G
 from .model import LLM_NAME, llm
 
@@ -452,6 +453,9 @@ async def output_allowed(question: str, answer: str, lang: str, model: str | Non
 def checked_blocks(blocks: list[dict]) -> list[dict]:
     checked = []
     for block in blocks:
+        if askform.is_ask_form(block):   # a clarification form: labels and a message template, no figures
+            checked.append(block)
+            continue
         kind, spec = block.get("kind"), block.get("spec")
         if kind not in PINNABLE_KINDS | {"proposal", "download", "advisor"} or not isinstance(spec, dict):
             continue

@@ -27,6 +27,7 @@ from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
 from datetime import date as dt_date
 
+from . import askform
 from . import doc70, guardrails as G, leaks, periods, trace
 from . import query as Q
 from .timing import stage
@@ -132,7 +133,7 @@ def _names_own_payee(text: str, led) -> bool:
 def scope_reply(action: str, lang: str) -> dict:
     result, key = ROUTE_ACTIONS.get(action, ("clarify", "clarify"))
     return {"action": result, "rule": f"semantic:{action}", "reason": action,
-            "lang": lang, "reply_text": G.T[key][lang]}
+            "lang": lang, "reply_text": G.T[key][lang], "blocks": [askform.payment_form(lang)] if key == "payment_details" else []}
 
 
 QR_WHAT = re.compile(r"^\W*(what(?:'s| is) (?:this|that|it)|was ist (?:das|dies)|was ist das für \w+|cos'?è (?:questo|questa|qui)|che cos'?è|"
@@ -339,8 +340,10 @@ def payment_followup(question: str, messages: list[dict]) -> str | None:
         if not n and re.fullmatch(r"\s*[A-Za-zÄÖÜäöüéèàç][\w .'’-]{1,40}\s*", t) and not re.search(r"\b(pay|zahl|paga|paye|bill|rechnung)\w*", t, re.I):
             n = t.strip()   # a bare name as the answer to «who should it go to?»
         name, amount = n or name, a or amount
-    if name and amount:
-        return f"Pay CHF {amount:.2f} to {name}"
+    if name and amount:   # in the language of the question asked, so the answer stays in the customer's language
+        lg = G.detect_language(messages[asked_i].get("content") or "", "en")
+        return {"de": "Zahle CHF {a:.2f} an {n}", "it": "Paga CHF {a:.2f} a {n}", "fr": "Je veux payer CHF {a:.2f} à {n}"}.get(
+            lg, "Pay CHF {a:.2f} to {n}").format(a=amount, n=name)
     if name:
         return f"__ask_amount__{name}"
     return None
@@ -456,6 +459,7 @@ STOP_UPCOMING = {"the", "and", "for", "how", "much", "when", "what", "will", "ne
                  "prochaine", "prime", "paiement", "facture", "mon", "est", "ist", "sera", "will", "my", "be", "con", "von", "vom", "zum", "ich",
                  "januar", "february", "monat", "month", "mois", "mese", "year", "jahr", "anno", "année", "zahle", "bezahlen", "pay", "paid", "due",
                  "fällig", "scadenza", "échéance", "auto", "kasse"}
+STOP_UPCOMING |= {"chf", "eur", "usd", "costs", "kostet", "costa", "coûte", "need", "money", "geld", "soldi", "argent", "afford"}   # «It costs CHF 600»: no payee
 BIGGEST_RX = re.compile(r"\b(?:biggest|largest|highest|top|grösst\w*|größt\w*|höchst\w*|grööscht\w*|maggior\w*|più (?:grandi|alte|grosse)|plus (?:grosses|grandes|grands|importantes)|principales)\s+"
                         r"(\d{1,2})?\s*(?:single\s+)?(?:expenses|payments|spendings?|purchases|ausgaben|zahlungen|uusgabe|usgabe|spese|uscite|pagamenti|dépenses|paiements|achats)\b|"
                         r"\b(\d{1,2})\s+(?:biggest|largest|highest|grösste\w*|größte\w*|höchste\w*|maggiori|plus grosses|plus grandes)\b", re.I)
@@ -923,7 +927,7 @@ async def chat_turn(req: ChatRequest) -> dict:
                    "it": f"Quale importo per {name}? Potrà verificare la bozza nell’e-banking.",
                    "fr": f"Quel montant pour {name} ? Vous pourrez vérifier le brouillon dans l’e-banking."}.get(lang0)
         d0 = {"action": "clarify", "rule": "payment:missing-amount", "reason": "payee given, amount missing", "lang": lang0,
-              "reply_text": ask_txt or f"How much should go to {name}?", "blocks": []}
+              "reply_text": ask_txt or f"How much should go to {name}?", "blocks": [askform.payment_form(lang0, name)]}
         G.log(d0)
         return guardrail_answer(identity, cid, conv, d0, last_user, time.time())
     last_bot = next((m.get("content") or "" for m in reversed((saved or {}).get("messages", [])) if m.get("role") == "assistant"), "")
@@ -1801,11 +1805,12 @@ async def query_answer(req, token, cid: str, conv: int, question: str, lang: str
         return None
     if not spec.get("period") and (vague := periods.unresolved_period(question, led.today)):
         # a named period the code cannot read («sit Augstä»): ask for it, never answer for all time instead
-        d0 = {"action": "clarify", "rule": "period:unresolved", "reason": f"period word not understood: {vague}", "lang": lang, "blocks": [],
+        d0 = {"action": "clarify", "rule": "period:unresolved", "reason": f"period word not understood: {vague}", "lang": lang,
               "reply_text": {"de": f"Ab wann genau meinen Sie («{vague}»)? Nennen Sie bitte den Monat oder ein Datum, z. B. «seit 1. August».",
                              "it": f"Da quando esattamente («{vague}»)? Mi indichi il mese o una data, ad es. «dal 1° agosto».",
                              "fr": f"Depuis quand exactement («{vague}») ? Indiquez le mois ou une date, p. ex. «depuis le 1er août».",
-                             }.get(lang, f"From when exactly («{vague}»)? Please name the month or a date, e.g. «since 1 August».")}
+                             }.get(lang, f"From when exactly («{vague}»)? Please name the month or a date, e.g. «since 1 August»."),
+              "blocks": [askform.period_form(lang, question, vague)]}
         G.log(d0)
         return guardrail_answer(led, cid, conv, d0, question, t0)
     res, bl = Q.execute(led, spec, lang)
