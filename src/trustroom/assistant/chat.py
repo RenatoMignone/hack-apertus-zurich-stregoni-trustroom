@@ -788,6 +788,66 @@ DISTRESS_T = {
 }
 
 
+LETTER_T = {
+    "termination": {"de": "Hier ist der Entwurf Ihres Kündigungsschreibens. Frühestmöglicher Termin laut Ihrem Mietvertrag: {t}; die Kündigung muss spätestens am {n} bei der Vermieterschaft eintreffen (am besten eingeschrieben).",
+                    "en": "Here is the draft of your termination letter. Earliest possible date according to your rental contract: {t}; the notice must reach the landlord by {n} at the latest (best by registered mail).",
+                    "it": "Ecco la bozza della sua lettera di disdetta. Prima data possibile secondo il contratto: {t}; la disdetta deve arrivare al locatore entro il {n} (meglio per raccomandata).",
+                    "fr": "Voici le projet de votre lettre de résiliation. Première date possible selon votre bail : {t} ; la résiliation doit parvenir au bailleur au plus tard le {n} (de préférence en recommandé)."},
+    "instalments": {"de": "Hier ist der Entwurf Ihres Briefs an {c}: Bitte um Ratenzahlung für {a} (Rechnung {i}).",
+                    "en": "Here is the draft of your letter to {c} asking to pay {a} (invoice {i}) in instalments.",
+                    "it": "Ecco la bozza della sua lettera a {c} per chiedere di pagare {a} (fattura {i}) a rate.",
+                    "fr": "Voici le projet de votre lettre à {c} pour demander de payer {a} (facture {i}) en mensualités."},
+    "dispute": {"de": "Hier ist der Entwurf Ihrer Beanstandung der Belastung vom {d} über {a} an {p}.",
+                "en": "Here is the draft disputing the charge of {d} for {a} to {p}.",
+                "it": "Ecco la bozza di contestazione dell'addebito del {d} di {a} a favore di {p}.",
+                "fr": "Voici le projet de contestation du débit du {d} de {a} en faveur de {p}."},
+    "missing": {"de": "Für diesen Brief brauche ich das Dokument: bitte laden Sie es mit der Büroklammer hoch.",
+                "en": "For this letter I need the document: please upload it with the paperclip.",
+                "it": "Per questa lettera mi serve il documento: lo carichi con la graffetta.",
+                "fr": "Pour cette lettre, j'ai besoin du document : veuillez le téléverser avec le trombone."},
+    "check": {"de": " Es ist ein Entwurf: bitte prüfen und unterschreiben. Keine Rechtsberatung.",
+              "en": " It is a draft: please check and sign it. This is not legal advice.",
+              "it": " È una bozza: la controlli e la firmi. Non è una consulenza legale.",
+              "fr": " C'est un projet : veuillez le vérifier et le signer. Ce n'est pas un conseil juridique."},
+}
+
+
+async def letter_answer(token, context: dict, cid: str, conv: int, question: str, lang: str, decision: dict, t0: float) -> dict | None:
+    """«Kündigungsschreiben für meine Wohnung», «write a letter to the dentist asking for instalments», «dispute the X charge»:
+    a Word draft whose figures, dates and addresses come from code (tax/letters.py); the chat reply is written in code."""
+    from trustroom.tax import letters as LT
+    kind = LT.detect(question)
+    if not kind:
+        return None
+    lg = lang if lang in ("de", "en", "it", "fr") else "en"
+    T_ = lambda k, **kw: LETTER_T[k][lg].format(**kw)
+    led = await authorized_ledger(token, context)
+    facts = LT.facts_for(led, cid, kind, question, list(context.get("attachments") or []))
+    blocks = []
+    if not facts:
+        reply = T_("missing")
+    else:
+        if kind == "termination":
+            reply = T_("termination", t=facts["termination_date"], n=facts["notice_must_arrive_by"])
+        elif kind == "instalments":
+            reply = T_("instalments", c=facts.get("creditor") or "", a=LT.chf(facts["amount"]), i=facts.get("invoice_no") or "")
+        else:
+            reply = T_("dispute", d=facts["date"], a=LT.chf(facts["amount"]), p=facts["payee"])
+        reply += T_("check")
+        body = {"kind": kind, "question": question, "lang": lg, "doc_id": (context.get("attachments") or [None])[0],
+                "booking_id": facts.get("booking_id")}
+        blocks.append({"id": uuid.uuid4().hex[:10], "kind": "download", "title": "Letter draft", "pinnable": False,
+                       "booking_ids": [facts["booking_id"]] if facts.get("booking_id") else [],
+                       "spec": {"text": "Word draft, also saved in your e-banking documents.",
+                                "files": [{"label": "Download Word letter", "endpoint": "/api/letter", "body": body}],
+                                "note": "Draft — please check and sign. Figures, dates and addresses come from your documents and bookings."}})
+    guard = {"ok": True, "blocked_numbers": []}
+    store.add_message(conv, "assistant", reply, blocks=blocks, guard=guard, model="rule", cid=cid)
+    return {"reply": reply, "conversation_id": conv, "blocks": blocks, "guard": guard,
+            "guardrail": {k: decision[k] for k in ("action", "rule", "reason", "lang")}, "refine": False,
+            "model": "rule", "seconds": round(time.time() - t0, 1)}
+
+
 def distress_answer(led, lang: str, conv: int, cid: str, decision: dict, t0: float) -> dict | None:
     """«ich bi am anschlag», «I'm stressed about money», «sono al limite», «je suis à bout»: always the gentle answer —
     the forecast until the next salary, the open / scheduled bills (with the reminder and any instalment offer written on
@@ -1128,6 +1188,12 @@ async def chat_turn(req: ChatRequest) -> dict:
         advisor_context = await authorized_ledger(token, req.context) if decision["rule"].startswith("advice:mortgage") else identity
         return guardrail_answer(advisor_context, cid, conv, decision, last_user, t0)
 
+    if not req.refine_block_id and decision.get("action") == "allow":
+        try:
+            if (ans := await letter_answer(token, req.context, cid, conv, last_user, lang, decision, t0)):
+                return ans
+        except Exception as exc:
+            print(f"letter path error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
     if not req.context.get("attachments") and not req.refine_block_id and DISTRESS.search(last_user):
         try:
             if (ans := distress_answer(await authorized_ledger(token, req.context), lang, conv, cid, decision, t0)):

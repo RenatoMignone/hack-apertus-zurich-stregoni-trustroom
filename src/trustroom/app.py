@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from .assistant import chat
 from .assistant.model import LLM_BASE_URL, LLM_NAME
 from .documents import uploads
-from .tax import export
+from .tax import export, letters, table_export
 from .web import feedback, privacy, reminders, support, widgets
 
 
@@ -22,6 +22,8 @@ app = FastAPI(title="TrustRoom Stregoni")
 if (STATIC / "fixtures").is_dir():
     app.mount("/fixtures", StaticFiles(directory=STATIC / "fixtures"), name="fixtures")
 app.include_router(export.router)
+app.include_router(table_export.router)
+app.include_router(letters.router)
 app.include_router(uploads.router)
 app.include_router(chat.router)
 app.include_router(widgets.router)
