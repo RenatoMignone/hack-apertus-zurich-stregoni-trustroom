@@ -29,6 +29,7 @@ from collections import defaultdict
 
 from trustroom.banking import analytics as A
 from trustroom.banking.ledger import Ledger
+from trustroom.tools.household_budget import LEFT_BEFORE_SALARY_Q
 
 from . import periods
 
@@ -607,7 +608,7 @@ def is_query_question(text: str, spec: dict) -> bool:
     if spec.get("merchants"):   # «Erstell mir ein Widget: Bäckerei Steiner pro Monat»: a named payee's figures are a query
         t = re.sub(r"\b(widgets?|dashboards?)\b", " ", t)
     t_ex = re.sub(r"\bbudget\w*\b", " ", t) if spec.get("merchants") and (HOW_MUCH.search(t) or SPEND_VERB.search(t)) else t
-    if EXCLUDE.search(t_ex) or RENT_CHECK.search(t) or SALARY_ARRIVED.search(t):
+    if EXCLUDE.search(t_ex) or RENT_CHECK.search(t) or SALARY_ARRIVED.search(t) or LEFT_BEFORE_SALARY_Q.search(text):
         return False
     if "child_support" in spec["slots"] and PUNCTUAL.search(t) and not HOW_MUCH.search(t):
         return False   # «has the child support arrived / been on time»: child_support_status

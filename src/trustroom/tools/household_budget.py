@@ -1137,6 +1137,35 @@ def taxes_paid(led: Ledger, a: dict):
             "scheduled": [{"date": u["due_date"], "amount": u.get("amount_chf") or u["amount"], "what": u.get("description")} for u in sched]}, blocks
 
 
+# «How much is usually left before my salary?» (the proactive hint's question): a fact from the past, never advice
+LEFT_BEFORE_SALARY_Q = re.compile(
+    r"(usually|normally|typically|on average|average|normalerweise|üblicherweise|gewöhnlich|meistens|durchschnittlich|im (durch)?schnitt|"
+    r"di solito|solitamente|normalmente|in media|mediamente|d'habitude|habituellement|en moyenne|généralement)"
+    r".{0,60}\b(before|vor|prima|avant)\b.{0,25}(salary|pay ?day|paycheck|lohn|gehalt|salär|zahltag|stipendio|salaire|paie)|"
+    r"\bday before (the |my )?(salary|pay ?day)|\btag vor dem (lohn|zahltag|gehalt)|giorno prima dello stipendio|veille (du|de mon) salaire", re.I)
+
+
+def left_before_salary(led: Ledger, a: dict):
+    """Balance of the everyday account at the end of the day before each salary of the last 6 months, and the average.
+    A neutral fact: no investment, product or saving advice."""
+    b = A.balance_before_salary(led, 6)
+    if not b:
+        return {"verdict": "I found too few salary payments on your account in the last 6 months to say what is usually left before the salary."}, []
+    rows = [{"salary_date": r["salary_date"], "day_before": r["day_before"], "balance": r["balance"],
+             "_booking_ids": [r["balance_booking_id"], r["salary_id"]]} for r in reversed(b["rows"])]
+    verdict = (f"On average CHF {fmt(b['average'])} was still on your {b['account_name']} the day before the salary "
+               f"(last {b['months']} salaries, {dmy(b['rows'][0]['salary_date'])} to {dmy(b['rows'][-1]['salary_date'])}); "
+               f"the lowest was CHF {fmt(b['minimum'])}.")
+    res = {"verdict": verdict, "account": b["account_name"], "average_balance_day_before_salary": b["average"],
+           "lowest": b["minimum"], "per_salary": [{k: v for k, v in r.items()} for r in rows],
+           "note": "State these facts only. No investment advice, no product, no suggestion what to do with the money."}
+    tbl = _table(f"{b['account_name']}: balance the day before the salary",
+                 [{"key": "salary_date", "label": "Salary", "format": "date"}, {"key": "day_before", "label": "Day before", "format": "date"},
+                  {"key": "balance", "label": "Balance that evening", "format": "currency"}],
+                 rows, subtitle=f"Average CHF {fmt(b['average'])}, last {b['months']} salaries")
+    return res, [tbl]
+
+
 # ================================================================================================ plugin
 TOOL_DEFS = {
     "spending_since_job_start": _p("«How has my spending changed since I started working / since my first job?» Finds the first job salary itself; monthly spending before vs. since, by category, chart.",
@@ -1167,6 +1196,7 @@ TOOL_DEFS = {
                                {"year": {"type": "integer"}}),
     "taxes_paid": _p("«How much tax have I paid this year / in 2025?» Tax bills actually paid (tax office payments in the bookings) in a period, and those still scheduled. No tax calculation.",
                      {"date_from": {"type": "string", "description": "YYYY-MM-DD"}, "date_to": {"type": "string", "description": "YYYY-MM-DD"}}),
+    "left_before_salary": _p("«How much is usually left before my salary?» Balance of the everyday account the day before each salary (last 6 months) and the average. A fact from the past, not a forecast.", {}),
     "fixed_costs_vs_income": _p("«Show me my fixed costs compared to my income (as a chart)»: shows the bar chart itself (no widget needed), with the share of income.", {"months": {"type": "integer"}}),
 }
 
@@ -1175,7 +1205,7 @@ _FUN = {"spending_since_job_start": spending_since_job_start, "eating_out_per_mo
         "subscriptions_overview": subscriptions_overview, "family_loan_payoff": family_loan_payoff,
         "left_until_next_salary": left_until_next_salary, "child_support_status": child_support_status, "bills_due_soon": bills_due_soon,
         "saving_candidates": saving_candidates, "emergency_fund_usage": emergency_fund_usage, "fixed_costs_vs_income": fixed_costs_vs_income,
-        "taxes_paid": taxes_paid}
+        "taxes_paid": taxes_paid, "left_before_salary": left_before_salary}
 
 
 def run(led: Ledger, name: str, args: dict):
