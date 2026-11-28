@@ -564,3 +564,27 @@ def strip_instruction_leaks(reply: str, instructions: list[str], keep: list[str]
             continue
         out_lines.append(" ".join(kept))
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip()
+
+
+ISO_DATE = re.compile(r"\b(20\d\d)-(\d\d)-(\d\d)\b")
+TOTAL_LEAD = re.compile(r"\bTOTAL\s+(«[^»]{1,60}»)\s+(?:for|für|fuer|vom|from|per|pour|du|dal|del)\s+")
+
+
+def customer_verdict(v: str) -> str:
+    """A tool verdict shown to the customer: the notes meant for the model («Give the TOTAL; …») are dropped, the
+    upper-case «TOTAL «X» for» lead becomes «X:», ISO dates become dd.mm.yyyy. Figures are unchanged."""
+    if not isinstance(v, str) or not v:
+        return v
+    v = strip_meta_rules(v)
+    v = TOTAL_LEAD.sub(lambda m: f"{m.group(1)}, ", v)
+    v = re.sub(r"\b(\d\d\.\d\d\.20\d\d|20\d\d-\d\d-\d\d) to (\d\d\.\d\d\.20\d\d|20\d\d-\d\d-\d\d)\b", r"\1–\2", v)
+    v = ISO_DATE.sub(lambda m: f"{m.group(3)}.{m.group(2)}.{m.group(1)}", v)
+    return v.strip()
+
+
+def tidy_reply(reply: str) -> str:
+    """The final reply: a copied tool lead («TOTAL «Denner» für 2026-11-01 bis …») is written for the customer."""
+    if not reply or not (TOTAL_LEAD.search(reply) or ISO_DATE.search(reply)):
+        return reply
+    r = TOTAL_LEAD.sub(lambda m: f"{m.group(1)}, ", reply)
+    return ISO_DATE.sub(lambda m: f"{m.group(3)}.{m.group(2)}.{m.group(1)}", r)
