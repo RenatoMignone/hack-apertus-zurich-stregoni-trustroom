@@ -98,3 +98,19 @@ def text_calls(text: str) -> list[dict]:
                     "add_months" if "n" in args else "end_of_month")
                 out.append({"name": name, "args": {k: v for k, v in args.items() if k != "name"}})
     return out[:8]
+
+
+_ACC_LIST = re.compile(r"\s*\((?:z\.\s?B\.|e\.g\.|ad es\.|p\.\s?ex\.|zum Beispiel|for example|par exemple|per esempio)?\s*ACC-[A-Z0-9_-]+(?:\s*(?:,|und|and|e|et|oder|or|o|ou)\s*ACC-[A-Z0-9_-]+)*\s*\)")
+_ACC_ID = re.compile(r"\bACC-[A-Z0-9_-]+\b")
+
+
+def strip_account_ids(text: str) -> str:
+    """Internal account IDs (ACC-PRIV, ACC-SAV, ACC-KID) are bank-internal keys, never customer wording."""
+    if not text or "ACC-" not in text:
+        return text
+    t = _ACC_LIST.sub("", text)
+    t = _ACC_ID.sub("", t)
+    t = re.sub(r"\(\s*[,;]?\s*\)", "", t)
+    t = re.sub(r"\s+([,.;:!?])", r"\1", t)
+    t = re.sub(r"([,;])\s*(?:[,;]\s*)+", r"\1 ", t)
+    return re.sub(r"[ \t]{2,}", " ", t).strip()

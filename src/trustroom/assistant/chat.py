@@ -27,7 +27,7 @@ from trustroom.web.sessions import authenticated_customer, authorized_ledger
 
 from datetime import date as dt_date
 
-from . import about, askform
+from . import about, askform, claims
 from . import doc70, guardrails as G, leaks, periods, trace
 from . import query as Q
 from .timing import stage
@@ -544,6 +544,14 @@ async def chat(req: ChatRequest) -> dict:
         res["reply"] = clean or SAFE_EMPTY.get(G.TURN_LANG.get(), SAFE_EMPTY["en"])
     if leaks.has_working(res.get("reply") or ""):   # last net: raw working never reaches the customer
         res["reply"] = no_working(res["reply"]) or SAFE_EMPTY.get(G.TURN_LANG.get(), SAFE_EMPTY["en"])
+    try:   # a figure the customer asserts or questions: checked against the data in code, never adopted, never asked back
+        q_last = next((m.get("content") or "" for m in reversed(req.messages) if m.get("role") == "user"), "")
+        if res.get("reply") and (res.get("guardrail") or {}).get("action", "allow") == "allow" and (checked := claims.check_claim(q_last, res["reply"], G.TURN_LANG.get() or "en", results)):
+            res["reply"] = checked
+    except Exception as exc:
+        print(f"claim check error: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+    if res.get("reply"):   # internal account IDs (ACC-PRIV …) never reach the customer
+        res["reply"] = leaks.strip_account_ids(res["reply"])
     timings["total"] = round((time.time() - started) * 1000)
     res["timings"] = timings
     try:
@@ -668,7 +676,10 @@ DISTRESS = re.compile(
     r"weiss nöd wie ich|weiss nicht wie ich|keine ahnung wie ich|geldsorgen|sorgen ums geld|panik|gestresst|stressed( out)? (about|over) (money|bills|finances)|"
     r"worried about (money|bills|paying)|i('m| am) (broke|desperate|overwhelmed|at my limit)|can'?t make ends meet|struggling (with money|to pay)|"
     r"don'?t know how (i('ll| will)|to) pay|sono al limite|sono disperat\w*|non so come pag\w*|non ce la faccio|preoccupat\w* per i soldi|"
-    r"je suis à bout|à bout|je ne sais pas comment payer|je suis débordée?|je n'y arrive plus|soucis d'argent)", re.I)
+    r"je suis à bout|à bout|je ne sais pas comment payer|je suis débordée?|je n'y arrive plus|soucis d'argent)|"
+    # money worry in Swiss German / German: «Ich ha Angst, dass mis Gäld nöd bis Ändi Monet langet», «Langt mis Gäld no bis Ändi Monet?»
+    r"^(?=.*\b(gäld|geld|gält|stutz)\b)(?=.*\b(langt|langet|länge|längt|lange|reicht|reiche|reichet|glanget|glangt|glangt)\b)"
+    r"(?=.*\b(monet|monat|monats|monatsende|lohn|zahltag|salär)\b)", re.I)
 DISTRESS_T = {
     "intro": {"de": "Das klingt nach einer belastenden Situation, danke, dass Sie es ansprechen. Schauen wir es ruhig zusammen an.",
               "en": "That sounds like a lot to carry right now, thank you for telling me. Let's look at it calmly together.",

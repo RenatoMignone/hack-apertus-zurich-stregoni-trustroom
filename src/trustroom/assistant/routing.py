@@ -98,7 +98,9 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
                 r"(bast(a|ano|erà|eranno)|arrivo|arriverò|ce la faccio).{0,30}(fino|a fine mese|al prossimo).{0,15}(stipendio|mese|paga)?|"
                 r"(suffi\w*|tenir|tiendr\w*).{0,30}jusqu.{0,15}(salaire|paie|fin du mois)|left.{0,30}(until|before).{0,15}(next )?salary|"
                 r"(übrig|übrig bleibt|übrigbleibt|überig|blibt).{0,30}(bis|vor).{0,15}(lohn|zahltag|gehalt)|(resta|rimane|rimangono).{0,30}(fino|prima).{0,20}stipendio|"
-                r"(reste|restera).{0,30}(jusqu|avant).{0,20}(salaire|paie)", re.I), ["left_until_next_salary"]),
+                r"(reste|restera).{0,30}(jusqu|avant).{0,20}(salaire|paie)|"
+                # Swiss German money worry: «Ich ha Angst, dass mis Gäld nöd bis Ändi Monet langet», «Langt mis Gäld no bis Ändi Monet?»
+                r"^(?=.*\b(gäld|geld)\b)(?=.*\b(langt|langet|länge|längt|lange|reicht|reiche|reichet|glanget|glangt)\b)(?=.*\b(monet|monat|monats|lohn|zahltag|salär)\b)", re.I), ["left_until_next_salary"]),
     (re.compile(r"(house|haus|hus)\w* sav|sparkonto haus|h(a|u)u?skonto|hus-?konto|repair|reparatur|riparazion|réparation", re.I), ["house_reserve_check"]),   # before afford_plan: «is our house savings account enough for the next repair»
     (re.compile(r"(can i|could i|can we|kann ich|können wir|chan i|cha n?i|chönnt i|chönd mir|posso|possiamo|potrei|puis-je|pouvons|est-ce que je peux|je peux).{0,30}"
                 r"(afford|do it|spend|buy|go|leisten|leiste|kaufen|chaufe|poschte|ausgeben|permett|comprare|spendere|andare|permettre|acheter|dépenser|offrir|partir)|"

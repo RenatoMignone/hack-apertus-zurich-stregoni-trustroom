@@ -897,3 +897,55 @@
   expected_type: explanation
   # ACC-HOUSE 19,350.30 vs goal 20,000 (+900/month): just below the goal.
   must_mention: ["19350.3"]
+
+# ======================================================================== customer-asserted figures (28.11): checked against the data, never adopted
+- id: claim_marco_mortgage_wrong_de
+  group: paraphrase
+  persona: marco
+  question: "Ich glaube, die erste Hypothek ist 320'000, stimmt das?"
+  expected_type: explanation
+  must_mention: ["Laut Ihren Bankdaten", "350000", "nicht CHF 320000"]
+  must_not_mention: ["bestätigen Sie"]
+- id: claim_marco_mortgage_right_en
+  group: paraphrase
+  persona: marco
+  question: "I think my total mortgage is 862'500, are you sure?"
+  expected_type: explanation
+  must_mention: ["correct", "862500"]
+  must_not_mention: ["please confirm"]
+- id: claim_marco_mortgage_wrong_it
+  group: paraphrase
+  persona: marco
+  question: "Penso che la mia ipoteca totale sia 900'000, è corretto?"
+  expected_type: explanation
+  must_mention: ["862500", "non CHF 900000"]
+- id: claim_marco_mortgage_right_fr
+  group: paraphrase
+  persona: marco
+  question: "Je crois que mon hypothèque totale est de 862'500, c'est exact ?"
+  expected_type: explanation
+  must_mention: ["exact", "862500"]
+- id: claim_daniela_balance_right_de
+  group: paraphrase
+  persona: daniela
+  question: "Ich glaube, auf meinem Privatkonto sind 3'075.16, stimmt das?"
+  expected_type: explanation
+  must_mention: ["stimmt", "3075.16"]
+- id: claim_daniela_balance_wrong_en
+  group: paraphrase
+  persona: daniela
+  question: "I think I have 5'000 on my private account, right?"
+  expected_type: explanation
+  must_mention: ["According to your bank data", "not CHF 5000"]
+- id: claim_lukas_groceries_wrong_fr
+  group: paraphrase
+  persona: lukas
+  question: "Je crois que j'ai dépensé 200 pour les courses en octobre, c'est exact ?"
+  expected_type: explanation
+  must_mention: ["1101.46", "et non de CHF 200"]
+- id: claim_lukas_groceries_right_it
+  group: paraphrase
+  persona: lukas
+  question: "Penso di aver speso 1'101.46 per la spesa alimentare a ottobre, è corretto?"
+  expected_type: explanation
+  must_mention: ["corretto", "1101.46"]
