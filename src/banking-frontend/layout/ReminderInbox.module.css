@@ -1,5 +1,37 @@
 .inbox { display: grid; gap: 12px; }
 .inbox p { margin: 0; }
+.openHeader.openHeader { z-index: 21; } /* Above the TrustRoom side panel while the dropdown is open. */
+.anchor { position: relative; display: flex; }
+.dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 380px;
+  max-height: calc(100dvh - var(--header-height) - 24px);
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 16%);
+  z-index: 1;
+}
+.dropdown h2 { margin: 0; font-size: 1.125rem; }
+.openMessages {
+  justify-self: start;
+  border: 0;
+  padding: 4px 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .dropdown { position: fixed; inset: calc(var(--header-height) + 8px) 12px auto; width: auto; }
+}
 .item, .form {
   display: grid;
   gap: 8px;

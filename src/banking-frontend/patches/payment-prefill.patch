@@ -1,0 +1,51 @@
+--- a/src/pages/NewPaymentPage.tsx
++++ b/src/pages/NewPaymentPage.tsx
+@@ -25,11 +25,16 @@
+ export function NewPaymentPage() {
+   const accounts = useAccounts();
+   const system = useSystemInfo();
++  const [params] = useSearchParams();
+   return (
+     <>
+       <PageHeader title="New payment" />
+       <QueryState query={accounts}>
+-        {(acc) => <QueryState query={system}>{(sys) => <Flow accounts={acc.items} today={sys.today} />}</QueryState>}
++        {(acc) => (
++          <QueryState query={system}>
++            {(sys) => <Flow key={params.toString()} params={params} accounts={acc.items} today={sys.today} />}
++          </QueryState>
++        )}
+       </QueryState>
+     </>
+   );
+@@ -38,15 +43,17 @@
+ function initialValues(params: URLSearchParams, accounts: Account[], today: string): PaymentFormValues {
+   const account = accounts.find((a) => a.account_id === params.get("account")) ?? accounts[0];
+   const currency = params.get("currency")?.toUpperCase();
++  const iban = params.get("iban") ?? "";
++  const country = iban.trim().toUpperCase().match(/^([A-Z]{2})\d{2}/)?.[1] ?? "CH";
+   return {
+-    payment_type: "domestic",
++    payment_type: country === "CH" || country === "LI" ? "domestic" : "international",
+     debit_account_id: account?.account_id ?? "",
+     payee_name: params.get("name") ?? "",
+-    payee_iban: params.get("iban") ?? "",
++    payee_iban: iban,
+     street: "",
+     zip: "",
+     city: "",
+-    country: "CH",
++    country,
+     amount: params.get("amount") ?? "",
+     currency: (["CHF", "EUR", "USD", "GBP"].includes(currency ?? "")
+       ? currency
+@@ -61,8 +68,7 @@
+
+ const PREFILL_KEYS = ["iban", "name", "amount", "currency", "date", "message"];
+
+-function Flow({ accounts, today }: { accounts: Account[]; today: string }) {
+-  const [params] = useSearchParams();
++function Flow({ accounts, today, params }: { accounts: Account[]; today: string; params: URLSearchParams }) {
+   const navigate = useNavigate();
+   const [values, setValues] = useState(() => initialValues(params, accounts, today));
+   const [step, setStep] = useState<Step>(PREFILL_KEYS.some((k) => params.has(k)) ? "form" : "select");

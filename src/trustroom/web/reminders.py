@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import date
 from typing import Literal
@@ -12,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from trustroom.assistant.reminders import prioritize
 from trustroom.banking.ledger import bank_today
-from trustroom.banking.reminders import Candidate, candidates_for
+from trustroom.banking.reminders import Candidate, PAYMENT_NOTICE_ID, candidates_for, payment_notice_exists, payment_notices_for
 from trustroom.persistence import store
 
 from .sessions import authenticated_customer
@@ -67,20 +68,31 @@ async def inbox(response: Response, authorization: str = Header(default="")) -> 
     token, customer_id = await _session(authorization)
     today = await _today()
     response.headers["Cache-Control"] = "no-store"
-    try:
-        candidates = await candidates_for(token, today)
-    except httpx.HTTPError:
-        candidates = None
     states = store.reminder_suggestion_states(customer_id)
-    selected = await prioritize([candidate for candidate in candidates or [] if not states.get(candidate.id)], today)
-    # Read fresh state in case another tab dismissed an item during the model call.
+
+    async def suggestions() -> tuple[list[Candidate], bool]:
+        try:
+            candidates = await candidates_for(token, today)
+        except httpx.HTTPError:
+            return [], False
+        return await prioritize([candidate for candidate in candidates if not states.get(candidate.id)], today), True
+
+    async def payments() -> list[dict] | None:
+        try:
+            return await payment_notices_for(token)
+        except httpx.HTTPError:
+            return None
+
+    (selected, suggestions_available), notices = await asyncio.gather(suggestions(), payments())
+    # Read fresh state in case another tab dismissed an item during the upstream calls.
     states = store.reminder_suggestion_states(customer_id)
     manual = [{"id": f"manual-{row['id']}", "source": "manual", "title": row["title"],
                "due_date": row["due_date"], "due": row["due_date"] <= today.isoformat(), "read": row["read_at"] is not None}
               for row in store.list_reminders(customer_id)]
-    items = [_suggestion(c, c.id in states) for c in selected if not states.get(c.id)] + manual
+    items = [{**notice, "read": notice["id"] in states} for notice in notices or [] if not states.get(notice["id"])]
+    items += [_suggestion(c, c.id in states) for c in selected if not states.get(c.id)] + manual
     return {"today": today, "items": items, "unread": sum(item["due"] and not item["read"] for item in items),
-            "suggestions_available": candidates is not None}
+            "suggestions_available": suggestions_available, "payment_notices_available": notices is not None}
 
 
 @router.post("", status_code=201)
@@ -102,7 +114,14 @@ async def update_item(item_id: str, req: InboxAction, authorization: str = Heade
         changed = (store.remove_reminder if req.action == "dismiss" else store.mark_reminder_read)(customer_id, reminder_id)
         if changed:
             return Response(status_code=204)
-    if match := re.fullmatch(r"suggested-([0-9a-f]{32})", item_id):
+    if match := PAYMENT_NOTICE_ID.fullmatch(item_id):
+        try:
+            if await payment_notice_exists(token, match.group(1), item_id):
+                store.mark_reminder_suggestion(customer_id, item_id, dismiss=req.action == "dismiss")
+                return Response(status_code=204)
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, "Banking data unavailable.") from exc
+    elif match := re.fullmatch(r"suggested-([0-9a-f]{32})", item_id):
         suggestion_id = match.group(1)
         try:
             available = await candidates_for(token, await _today())
