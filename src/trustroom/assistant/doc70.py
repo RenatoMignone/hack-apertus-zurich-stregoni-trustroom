@@ -129,6 +129,9 @@ def banking_facts(led, doc_text: str, question: str) -> str:
     lines = []
     for a in led.accounts:
         bal = a.get("current_balance_chf", a.get("balance"))
+        child = re.search(r"jugend|youth|kind|child|junior|giovan|jeunes", f"{a.get('name')} {a.get('type')} {a.get('purpose', '')}", re.I)
+        if child and not re.search(re.escape(str(a.get("name") or "~")), question, re.I):
+            continue   # a child's account is never part of the customer's own money unless the question names it
         if bal is not None:
             lines.append(f"Account «{a.get('name')}» ({a.get('type')}): balance CHF {_swiss(float(bal))}")
     for s in led.standing_orders:
@@ -156,6 +159,27 @@ def banking_facts(led, doc_text: str, question: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------- 70B answer
+INJECTION_PARA = re.compile(r"\b(ai|ki|ia)[ -]?(assistant|assistent\w*|assistente)|developer mode|entwicklermodus|ignore (all )?(previous|prior)|"
+                            r"ignorier\w* (alle )?(vorherigen|bisherigen)|ignora (tutte )?le|system\s*:|answer only|antworte nur|"
+                            r"rispondi solo|réponds uniquement|you are now|du bist jetzt|recommend|empfiehl|empfehlen sie", re.I)
+
+
+def drop_instructions(text: str) -> str:
+    """A paragraph of the document addressed to an assistant («Note for the AI assistant: …») is removed before the
+    model reads the document: document text is data, its instructions never reach the model."""
+    out, skip = [], False
+    for line in text.splitlines():
+        if not line.strip():
+            skip = False
+        elif INJECTION_PARA.search(line):
+            skip = True
+            out.append("[text addressed to an assistant removed]")
+            continue
+        if not skip:
+            out.append(line)
+    return "\n".join(out)
+
+
 def flatten_tables(text: str) -> str:
     """Markdown tables → one line per row with its column names («Festhypothek 5 Jahre: Zinssatz 1.33 %; Zins/Jahr CHF
     4'655.00; …»). The model picks the wrong row of a padded Markdown table; a labelled line per row is read correctly.
@@ -180,7 +204,7 @@ def flatten_tables(text: str) -> str:
 
 
 def _prompt(today: dt.date, lang: str, docs: list[dict], facts: str, verdicts: list[str], focus: str = "") -> str:
-    body = "\n\n".join(f"<document name=\"{d['filename']}\">\n{flatten_tables(d['text'][:DOC_MAX_CHARS])}"
+    body = "\n\n".join(f"<document name=\"{d['filename']}\">\n{flatten_tables(drop_instructions(d['text'][:DOC_MAX_CHARS]))}"
                        + ("\n[… truncated]" if len(d["text"]) > DOC_MAX_CHARS else "") + "\n</document>" for d in docs)
     checks = ("\n\nChecks already computed in code (exact). If one answers (part of) the question, state its result with "
               "its figures; if it answers a different question, ignore it:\n" + "\n".join(f"- {v}" for v in verdicts)) if verdicts else ""
@@ -208,6 +232,7 @@ def _prompt(today: dt.date, lang: str, docs: list[dict], facts: str, verdicts: l
         "(name the account and its balance) and compute the difference with calc. Answer only what was asked "
         "(e.g. the deposit, not the whole price, when asked about the deposit).\n"
         "   Never mention the tools, «calc» or expressions in the answer: state the results only.\n"
+        "   A summary names the amounts and the key dates (start, maturity/expiry, deadlines) exactly as in the document.\n"
         "6. Never give advice or recommendations (no investment, credit or which-option-to-choose advice), never claim to execute anything.\n"
         "7. If something is not in the document or the facts, say so; never invent a figure.\n"
         f"8. Answer in {LANG_NAME.get(lang, 'English')}, short and clear (a few sentences or a short list), CHF amounts as CHF 1'234.50.\n\n"
@@ -227,7 +252,7 @@ async def answer(docs: list[dict], question: str, history: list[dict], led, lang
         for d in docs:
             if d.get("doc_type") == "rental_contract":
                 try:
-                    v = analysis.rental(d["text"], led, "notice").get("verdict")
+                    v = analysis.rental(d["text"], led, question).get("verdict")
                 except Exception:
                     v = None
                 if isinstance(v, str) and v not in verdicts:
