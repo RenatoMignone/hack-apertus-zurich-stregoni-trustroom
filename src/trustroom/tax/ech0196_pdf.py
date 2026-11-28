@@ -377,7 +377,9 @@ def build_ech0196_pdf(xml_bytes: bytes, meta: dict | None = None) -> tuple[bytes
             for p in x["payments"]:
                 rows.append([P(_de(p["date"])), P("Ertrag: " + p["name"]), P(""), P(""), P(""),
                              P(_chf(p["a"]), cell_r), P(_chf(p["b"]), cell_r), P(_chf(p["vst"]), cell_r)])
-        rows.append([P(""), P("Total Wertschriften", bold), P(""), P(""), P(_chf(d["sec_total"]), cell_r),
+        n_missing = sum(1 for x in d["securities"] if x["value"] is None)
+        tot_lab = "Total Wertschriften" + (f" (ohne {n_missing} Position(en) ohne Kurs per Stichtag)" if n_missing else "")
+        rows.append([P(""), P(tot_lab, bold), P(""), P(""), P(_chf(d["sec_total"]), cell_r),
                      P(_chf(d["sec_a"]), cell_r), P(_chf(d["sec_b"]), cell_r), P(_chf(d["sec_vst"]), cell_r)])
         wt = Table(rows, colWidths=[20 * mm, 68 * mm, 22 * mm, 30 * mm, 28 * mm, 28 * mm, 28 * mm, 25 * mm], repeatRows=1, hAlign="LEFT")
         wt.setStyle(grid)
