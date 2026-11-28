@@ -95,7 +95,8 @@ function Frame({ mode, visible, onClose }: Props) {
       className={styles.frame}
       title="TrustRoom"
       src={src}
-      allow="microphone; clipboard-read; clipboard-write"
+      allow="microphone; clipboard-read; clipboard-write; fullscreen"
+      allowFullScreen
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
     />
   );

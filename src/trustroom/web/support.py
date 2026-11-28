@@ -151,8 +151,8 @@ _LG_IDX = {"en": 0, "de": 1, "it": 2, "fr": 3}
 
 
 def _date(iso: str, lg: str) -> str:
-    """ISO in English (as before), dd.mm.yyyy in German, Italian and French."""
-    if lg == "en" or not iso:
+    """dd.mm.yyyy in every language (Swiss bank customers read dates this way, also in English)."""
+    if not iso or len(iso) < 10 or iso[4] != "-":
         return iso
     y, m, d = iso[:10].split("-")
     return f"{d}.{m}.{y}"
