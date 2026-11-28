@@ -88,6 +88,7 @@ class ExportRequest(BaseModel):
     year: int | None = None
     format: str | None = None   # ech0196 only: "json" = metadata + download_url of the XML; "pdf" = PDF with barcodes
     canton: str | None = None   # optional override (testing / customer correction); default from the address
+    conversation_id: int | None = None   # the chat that produced the file: shown in the e-banking archive (Messages)
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -182,6 +183,22 @@ def _checks(led: Ledger, year: int):
         return store.tax_checks(store._cid(led), year)
     except Exception:  # noqa: BLE001 — store disabled or not initialised: no confirmations
         return None
+
+
+def _archive(led: Ledger, stored: dict, doc_type: str, title: str, year: int, size: int, conversation_id: int | None,
+             content_type: str) -> None:
+    """List the stored file in the customer's e-banking archive (Messages → Documents from TrustRoom). Only the bank's
+    document ID and metadata are kept; the file itself stays in the bank. A file kept in memory («tmp-…») is not listed."""
+    if not stored.get("stored_in_ebanking"):
+        return
+    try:
+        from trustroom.persistence import store
+        store.add_generated_document(store._cid(led), stored["document_id"], title,
+                                     {"type": doc_type, "year": year, "filename": stored.get("filename"),
+                                      "size_bytes": stored.get("size_bytes") or size, "content_type": content_type},
+                                     conversation_id)
+    except Exception as e:  # noqa: BLE001 — the download never fails because of the archive
+        print(f"archive: not recorded ({type(e).__name__})", flush=True)
 
 
 # ------------------------------------------------------------------------------------------------ PDF
@@ -331,6 +348,7 @@ async def tax_pdf(req: ExportRequest):
     filename = f"Steuerdossier_{year}_{canton}_{led.customer.get('last_name', 'Kunde')}.pdf".replace(" ", "_")
     stored = await _store(token, data, filename, "application/pdf",
                           f"Steuern: Steuerdossier {year} ({canton}), erstellt von TrustRoom – keine Steuerberechnung")
+    _archive(led, stored, "tax_dossier", f"Tax dossier {year} ({canton})", year, len(data), req.conversation_id, "application/pdf")
     return {**stored, "download_url": f"/api/tax/pdf/{stored['document_id']}", "year": year, "canton": canton,
             "size_bytes": stored.get("size_bytes") or len(data), "controls": dossier["controls"]["totals_match"]}
 
@@ -581,11 +599,13 @@ async def tax_ech0196(req: ExportRequest):
     data, info = await build_ech0196(token, led, year)
     fmt = (req.format or "").lower()
     if fmt == "pdf":   # only the PDF is stored (it carries the XML in its barcodes)
-        return await _ech0196_pdf(token, led, year, data, info)
+        return await _ech0196_pdf(token, led, year, data, info, req.conversation_id)
     filename = (f"eSteuerauszug_{year}_{led.customer.get('last_name', 'Kunde')}_Vorschau_Entwurf_kein_offizieller_Steuerauszug_der_Bank"
                 f"{'_provisorisch' if info['preliminary'] else ''}.xml")
     stored = await _store(token, data, filename, "application/xml",
                           f"Steuern: E-Steuerauszug eCH-0196 {year} – {PREVIEW_NOTE}" + (" (provisorisch)" if info["preliminary"] else ""))
+    _archive(led, stored, "ech0196_xml", f"E-tax statement {year} (eCH-0196 XML, preview)", year, len(data),
+             req.conversation_id, "application/xml")
     if fmt == "json":
         return {**info, **stored, "download_url": f"/api/tax/file/{stored['document_id']}"}
     headers = {"Content-Disposition": f'attachment; filename="{filename}"', "X-Document-Id": stored["document_id"],
@@ -596,7 +616,7 @@ async def tax_ech0196(req: ExportRequest):
     return Response(content=data, media_type="application/xml", headers=headers)
 
 
-async def _ech0196_pdf(token: str, led: Ledger, year: int, xml: bytes, info: dict) -> dict:
+async def _ech0196_pdf(token: str, led: Ledger, year: int, xml: bytes, info: dict, conversation_id: int | None = None) -> dict:
     cust = led.customer
     addr = cust.get("address") or {}
     meta = {"customer_name": f"{cust.get('first_name', '')} {cust.get('last_name', '')}".strip(),
@@ -608,6 +628,8 @@ async def _ech0196_pdf(token: str, led: Ledger, year: int, xml: bytes, info: dic
     stored = await _store(token, pdf, filename, "application/pdf",
                           f"Steuern: E-Steuerauszug eCH-0196 {year} (PDF mit Barcodes) – {PREVIEW_NOTE}"
                           + (" (provisorisch)" if info["preliminary"] else ""))
+    _archive(led, stored, "ech0196_pdf", f"E-tax statement {year} (eCH-0196 PDF, preview)", year, len(pdf),
+             conversation_id, "application/pdf")
     return {**info, **stored, "download_url": f"/api/tax/pdf/{stored['document_id']}", "official": False,
             "note": PREVIEW_NOTE, "barcodes": binfo["barcodes"], "barcode_sheets": binfo["sheets"],
             "pages": binfo["pages"], "statement_id": binfo["file_name"], "validation": info["validation"],

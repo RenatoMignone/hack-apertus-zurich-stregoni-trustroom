@@ -1425,7 +1425,7 @@ function drawDownload(spec) {
       btn.disabled = true; status.textContent = "Preparing the file…";
       try {
         const ctx = currentContext();
-        const r = await fetch(f.endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: ctx, format: "json", ...(f.body || {}) }) });
+        const r = await fetch(f.endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ context: ctx, format: "json", conversation_id: window.__trConv || null, ...(f.body || {}) }) });
         const b = await r.json().catch(() => ({}));
         if (!r.ok || !b.download_url) throw new Error(typeof b.detail === "string" ? b.detail : "The file could not be created.");
         if (!safePath(b.download_url)) throw new Error("Invalid download link.");
@@ -3311,7 +3311,7 @@ const PRIV_T = {
   en: { title: "Your data", lead: "What TrustRoom stores about you. Only your own data is shown.", loading: "Loading…",
     conversations: "Conversations", messages: "Messages", documents: "Documents (read text and QR-bill data)", goals: "Savings goals",
     preferences: "Settings and choices (category fixes, reply language, reminders, tax checks)", feedback: "Answer ratings",
-    logs: "Log entries (answer log, tool calls, sync marker)", widget_records: "Records of widgets you pinned",
+    logs: "Log entries (answer log, tool calls, sync marker)", widget_records: "Records of widgets you pinned", generated_documents: "Archive entries of files TrustRoom made for you (the files stay in your e-banking documents)",
     last: "last", qr: "with QR bill", where: "Where it is stored", notStored: "What is not stored", retention: "How long it is kept",
     training: "Training", widgets: "Widgets TrustRoom created on your dashboard", noWidgets: "None.", widgetsUnknown: "The e-banking could not be reached, so they cannot be listed right now.",
     std: "standard", forget: "Forget my data", close: "Close", confirmTitle: "Delete your TrustRoom data?",
@@ -3324,7 +3324,7 @@ const PRIV_T = {
   de: { title: "Ihre Daten", lead: "Was TrustRoom über Sie speichert. Angezeigt werden nur Ihre eigenen Daten.", loading: "Wird geladen…",
     conversations: "Gespräche", messages: "Nachrichten", documents: "Dokumente (gelesener Text und QR-Rechnungsdaten)", goals: "Sparziele",
     preferences: "Einstellungen und Entscheide (Kategorien, Antwortsprache, Erinnerungen, Steuer-Prüfungen)", feedback: "Bewertungen von Antworten",
-    logs: "Protokolleinträge (Antwortprotokoll, Werkzeugaufrufe, Sync-Marke)", widget_records: "Einträge zu angehefteten Widgets",
+    logs: "Protokolleinträge (Antwortprotokoll, Werkzeugaufrufe, Sync-Marke)", widget_records: "Einträge zu angehefteten Widgets", generated_documents: "Archiveinträge der Dateien, die TrustRoom für Sie erstellt hat (die Dateien bleiben in Ihren E-Banking-Dokumenten)",
     last: "zuletzt", qr: "mit QR-Rechnung", where: "Wo es gespeichert ist", notStored: "Was nicht gespeichert wird", retention: "Wie lange es aufbewahrt wird",
     training: "Training", widgets: "Widgets von TrustRoom auf Ihrem Dashboard", noWidgets: "Keine.", widgetsUnknown: "Das E-Banking ist gerade nicht erreichbar; die Widgets können nicht aufgelistet werden.",
     std: "Standard", forget: "Meine Daten vergessen", close: "Schliessen", confirmTitle: "TrustRoom-Daten löschen?",
@@ -3337,7 +3337,7 @@ const PRIV_T = {
   it: { title: "I tuoi dati", lead: "Che cosa TrustRoom conserva su di te. Sono mostrati solo i tuoi dati.", loading: "Caricamento…",
     conversations: "Conversazioni", messages: "Messaggi", documents: "Documenti (testo letto e dati della fattura QR)", goals: "Obiettivi di risparmio",
     preferences: "Impostazioni e scelte (categorie, lingua delle risposte, promemoria, verifiche fiscali)", feedback: "Valutazioni delle risposte",
-    logs: "Voci di registro (registro risposte, chiamate agli strumenti, marcatore di sincronizzazione)", widget_records: "Record dei widget fissati",
+    logs: "Voci di registro (registro risposte, chiamate agli strumenti, marcatore di sincronizzazione)", widget_records: "Record dei widget fissati", generated_documents: "Voci d'archivio dei file creati da TrustRoom per te (i file restano nei tuoi documenti e-banking)",
     last: "ultimo", qr: "con fattura QR", where: "Dove sono conservati", notStored: "Che cosa non viene conservato", retention: "Per quanto tempo",
     training: "Addestramento", widgets: "Widget creati da TrustRoom sulla tua dashboard", noWidgets: "Nessuno.", widgetsUnknown: "L'e-banking non è raggiungibile: i widget non possono essere elencati ora.",
     std: "standard", forget: "Dimentica i miei dati", close: "Chiudi", confirmTitle: "Eliminare i tuoi dati TrustRoom?",
@@ -3350,7 +3350,7 @@ const PRIV_T = {
   fr: { title: "Vos données", lead: "Ce que TrustRoom conserve à votre sujet. Seules vos propres données sont affichées.", loading: "Chargement…",
     conversations: "Conversations", messages: "Messages", documents: "Documents (texte lu et données de facture QR)", goals: "Objectifs d'épargne",
     preferences: "Réglages et choix (catégories, langue des réponses, rappels, contrôles fiscaux)", feedback: "Évaluations des réponses",
-    logs: "Entrées de journal (journal des réponses, appels d'outils, marqueur de synchronisation)", widget_records: "Enregistrements des widgets épinglés",
+    logs: "Entrées de journal (journal des réponses, appels d'outils, marqueur de synchronisation)", widget_records: "Enregistrements des widgets épinglés", generated_documents: "Entrées d'archive des fichiers créés par TrustRoom pour vous (les fichiers restent dans vos documents e-banking)",
     last: "dernier", qr: "avec facture QR", where: "Où elles sont conservées", notStored: "Ce qui n'est pas conservé", retention: "Durée de conservation",
     training: "Entraînement", widgets: "Widgets créés par TrustRoom sur votre tableau de bord", noWidgets: "Aucun.", widgetsUnknown: "L'e-banking est injoignable : les widgets ne peuvent pas être listés pour l'instant.",
     std: "standard", forget: "Oublier mes données", close: "Fermer", confirmTitle: "Supprimer vos données TrustRoom ?",
@@ -3442,7 +3442,8 @@ function privRender() {
     h("ul", { class: "priv-list", "aria-label": T.title },
       row("conversations", last("conversations")), row("messages", last("messages")), row("documents", docSub),
       row("goals", (c.goals?.names || []).join(", ")), row("preferences"), row("feedback", last("feedback")),
-      row("logs", last("logs")), row("widget_records")),
+      row("logs", last("logs")), row("widget_records"),
+      row("generated_documents", (c.generated_documents?.titles || []).slice(0, 4).join(", ") + ((c.generated_documents?.titles || []).length > 4 ? " …" : ""))),
     h("h3", { text: T.widgets }),
     widgets == null ? h("p", { class: "priv-t priv-sub", text: T.widgetsUnknown })
       : !widgets.length ? h("p", { class: "priv-t", text: T.noWidgets })
