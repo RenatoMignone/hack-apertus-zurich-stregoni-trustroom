@@ -1224,6 +1224,12 @@ async def chat_turn(req: ChatRequest) -> dict:
                                     keep=bank_verdicts + [r_.get("must_mention") or "" for r_ in bank_notes]
                                     + [str(document_result.get(k) or "") for k in ("verdict", "must_mention")]) \
         or " ".join(list(dict.fromkeys(bank_verdicts))[:2]) or reply
+    if not att and (etax_ := next((r_.get("etax_statement") for n_, r_ in (trace.TURN.get() or [])
+                                   if n_ == "tax_dossier" and isinstance(r_, dict) and r_.get("etax_statement")), None)):
+        # the E-Steuerauszug also lists debts and debt interest: one sentence in code, figures from the same computation
+        from ..tax import holdings as tax_holdings
+        if (s_ := tax_holdings.etax_sentence(etax_, lang)) and s_ not in reply:
+            reply = reply.rstrip() + "\n\n" + s_
     text, bad = guard(reply, sources)
     draft_removed: list = []
     if bad and bank_verdicts and not att:   # a document answer keeps its own figures (the document check runs separately)
