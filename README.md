@@ -42,7 +42,7 @@ Docker Compose runs the app alongside ti&m’s services. The TrustRoom backend h
 | `whisper` | Local speech-to-text (Whisper large-v3-turbo) for the optional voice input. |
 | `mcp-server` | ti&m’s reference MCP service on `8001`. The shipped assistant reads banking data directly through REST. |
 
-[Architecture diagram](docs/architecture.md) · [Compose overlay](src/compose.trustroom.yml) · [Banking, OCR and embedding contracts](docs/STARTER.md) · [Optional model adapter](src/finetune/README.md)
+[Architecture diagram](docs/architecture.md) · [Compose overlay](src/compose.trustroom.yml) · [Banking, OCR and embedding contracts](docs/STARTER.md)
 
 ## Results
 
