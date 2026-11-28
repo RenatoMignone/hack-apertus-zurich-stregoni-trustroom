@@ -37,3 +37,25 @@ def test_tool_summary_is_compact():
     rows = [{"date": f"2026-0{i}-01", "amount": i, "booking_ids": ["x"]} for i in range(1, 9)]
     s = CR.tool_summary([("find_bookings", {"verdict": "v", "items": rows})])
     assert "find_bookings" in s and "booking_ids" not in s and len(s) < 2400
+
+
+def test_never_second_guess_credit_or_private_refusals(monkeypatch):
+    monkeypatch.setenv("CRITIC_OFF", "0")
+    monkeypatch.setattr(CR, "CRITIC_OFF", False)
+    for rule in ("semantic:credit", "semantic:private", "semantic:unsafe", "semantic:advisor"):
+        assert not CR.should_check({"reply": "No.", "model": "guardrail (no LLM)", "guardrail": {"rule": rule}}, "q", [])
+
+
+def test_date_facts_latest_past_date():
+    rows = {"payments": [{"date": "2026-01-20"}, {"date": "2026-09-30"}, {"date": "2026-12-28"}]}
+    f = CR.date_facts([("taxes_paid", rows)], "2026-11-27")
+    assert "LATEST 30.09.2026" in f and "earliest 20.01.2026" in f
+
+
+def test_latest_mismatch_in_code():
+    res = [("taxes_paid", {"payments": [{"date": "2026-01-20"}, {"date": "2026-09-30"}]})]
+    bad = "Liste: 20.01.2026 CHF 1'850.00; 30.09.2026 CHF 6'500.00.\n\nSie haben das letzte Mal Steuern am 20. Januar 2026 bezahlt."
+    assert CR.latest_mismatch("wann hab ich das letzte mal steuern bezahlt?", bad, res, "2026-11-27")
+    good = "Zuletzt am 30.09.2026 (CHF 6'500.00)."
+    assert CR.latest_mismatch("wann hab ich das letzte mal steuern bezahlt?", good, res, "2026-11-27") is None
+    assert CR.latest_mismatch("wie viel steuern?", bad, res, "2026-11-27") is None

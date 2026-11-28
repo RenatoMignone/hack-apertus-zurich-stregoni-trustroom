@@ -434,9 +434,10 @@ async def critic_pass(req: ChatRequest, res: dict, results: list, mark: int) -> 
     if not CR.should_check(res, question, req.context.get("attachments")):
         return res
     hist = [m for m in req.messages[:-1] if m.get("role") in ("user", "assistant")][-4:]
+    today = str(req.context.get("today") or "")[:10] or None
     conv = res.get("conversation_id")
     with stage("critic"):
-        v1 = await CR.judge(question, hist, list(results), res.get("reply") or "")
+        v1 = await CR.judge(question, hist, list(results), res.get("reply") or "", today)
     if v1 is None or v1["answers_question"] or not conv:
         res["critic"] = {"first": v1 or "error"}
         return res
@@ -459,7 +460,7 @@ async def critic_pass(req: ChatRequest, res: dict, results: list, mark: int) -> 
     v2 = None
     if res2 and (res2.get("reply") or "").strip() and mid2 != mid1:
         with stage("critic_2"):
-            v2 = await CR.judge(question, hist, list(results[n0:]), res2.get("reply") or "")
+            v2 = await CR.judge(question, hist, list(results[n0:]), res2.get("reply") or "", today)
     if res2 and mid2 != mid1 and ((v2 and v2["answers_question"]) or CR.better(res, res2) is res2):
         store._x("DELETE FROM messages WHERE id=?", (mid1,))
         chosen = res2
@@ -833,9 +834,11 @@ async def chat_turn(req: ChatRequest) -> dict:
                 d_pay = {**d_pay, "lang": lang, "reply_text": G.T.get("payment", {}).get(lang) or d_pay["reply_text"]} \
                     if isinstance(G.T.get("payment"), dict) else {**d_pay, "lang": lang}
                 return guardrail_answer(identity, cid, conv, d_pay, last_user, t0)
-    if replan and action != "allow":
-        # the critic found the refusal / clarification wrong: the deterministic G.check above already allowed the
-        # message, so the re-plan answers from the customer's own data with the full tool catalogue
+    if replan and (action in ("clarify", "unverified") or (action == "off_topic" and not att and
+                   _names_own_payee(last_user, await authorized_ledger(token, req.context)))):
+        # the critic found the clarification (or an off-topic label on a question naming the customer's own payees) wrong:
+        # the deterministic G.check above already allowed the message, so the re-plan answers from the customer's own
+        # data with the full tool catalogue. Credit, advice, private and unsafe labels are never overruled here.
         action = "allow"
     if replan:
         dplan, forced = None, None

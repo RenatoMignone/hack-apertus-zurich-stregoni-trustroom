@@ -38,7 +38,8 @@ Refusing investment advice, product recommendations, credit or other people's da
 Checks you must do:
 1. If the question asks when something happened LAST / most recently (letzte, zuletzt, last, ultima, dernière): find the
    LATEST matching date anywhere in the tool rows or in the answer's own list. If the answer calls an earlier date
-   "the last one" -> wrong_latest_or_order, even if the full list is also shown.
+   "the last one" -> wrong_latest_or_order, even if the full list is also shown. The line "Booking dates in the tool
+   rows ... LATEST dd.mm.yyyy" gives that latest date: if the answer's "last" date is earlier, it is wrong.
 2. If the question asks about a depot / portfolio / securities / Wertschriften: the answer must give the depot's value
    or change. Cash flow, "left over per month", savings transfers or account totals do NOT answer it -> wrong_measure.
 3. If the question asks for a cost per month / per year, the answer must state that amount from the bookings.
@@ -102,6 +103,76 @@ def tool_summary(results: list, limit: int = 2400) -> str:
     return s[:limit]
 
 
+DATE_ISO = re.compile(r"\b(20\d\d)-(\d\d)-(\d\d)\b")
+
+
+def date_facts(results: list, today: str | None = None) -> str:
+    """Latest and earliest booking dates (not in the future) in the tool rows: the critic compares «last» claims to them."""
+    found = []
+
+    def walk(x, depth=0):
+        if depth > 4:
+            return
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in ("date", "booking_date", "value_date", "paid_on") and isinstance(v, str) and DATE_ISO.match(v):
+                    found.append(v[:10])
+                elif isinstance(v, (dict, list)):
+                    walk(v, depth + 1)
+        elif isinstance(x, list):
+            for v in x[:400]:
+                walk(v, depth + 1)
+    for _n, res in results or []:
+        walk(res)
+    today = today or time.strftime("%Y-%m-%d")
+    past = sorted(d for d in found if d <= today)
+    if not past:
+        return ""
+    fmt = lambda d: f"{d[8:10]}.{d[5:7]}.{d[:4]}"
+    return f"Booking dates in the tool rows (not in the future): earliest {fmt(past[0])}, LATEST {fmt(past[-1])} ({len(past)} rows)."
+
+
+MONTHS = {m: i + 1 for i, names in enumerate([
+    "januar january gennaio janvier jan", "februar february febbraio février feb", "märz march marzo mars mar",
+    "april aprile avril apr", "mai may maggio", "juni june giugno juin jun", "juli july luglio juillet jul",
+    "august agosto août aug", "september settembre septembre sep sept", "oktober october ottobre octobre okt oct",
+    "november novembre nov", "dezember december dicembre décembre dez dec"]) for m in names.split()}
+LAST_Q = re.compile(r"\b(letzt\w*|zuletzt|last|latest|most recent|ultim\w*|derni\w*)\b", re.I)
+DATE_ANY = re.compile(r"\b(\d{1,2})\.\s?(\d{1,2})\.(20\d\d)\b|\b(\d{1,2})\.?\s+([A-Za-zäéû]+)\s+(20\d\d)\b|\b(20\d\d)-(\d\d)-(\d\d)\b")
+
+
+def _dates(text: str) -> list[str]:
+    out = []
+    for m in DATE_ANY.finditer(text or ""):
+        if m.group(1):
+            d, mo, y = int(m.group(1)), int(m.group(2)), m.group(3)
+        elif m.group(4) and (mo := MONTHS.get(m.group(5).lower())):
+            d, y = int(m.group(4)), m.group(6)
+        elif m.group(7):
+            y, mo, d = m.group(7), int(m.group(8)), int(m.group(9))
+        else:
+            continue
+        out.append(f"{y}-{mo:02d}-{d:02d}")
+    return out
+
+
+def latest_mismatch(question: str, answer: str, results: list, today: str | None) -> str | None:
+    """«when did I last …?»: a sentence of the answer that calls a date «last» while the tool rows hold a later past date."""
+    if not LAST_Q.search(question or ""):
+        return None
+    facts = date_facts(results, today)
+    m = re.search(r"LATEST (\d\d)\.(\d\d)\.(\d{4})", facts)
+    if not m:
+        return None
+    latest = f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
+    for sent in re.split(r"(?<=\D[.!?])\s+(?=[A-ZÄÖÜ])|\n", answer or ""):
+        if LAST_Q.search(sent):
+            ds = [d for d in _dates(sent) if d <= (today or "9999")]
+            if ds and max(ds) < latest:
+                return f"The question asks for the most recent one: the latest date in the bookings is {m.group(1)}.{m.group(2)}.{m.group(3)}, the answer calls an earlier date the last one."
+    return None
+
+
 def _parse(text: str) -> dict | None:
     m = re.search(r"\{.*\}", text or "", re.S)
     if not m:
@@ -117,12 +188,14 @@ def _parse(text: str) -> dict | None:
             "fix_hint": str(d.get("fix_hint") or "")[:400]}
 
 
-async def judge(question: str, history: list[dict], results: list, answer: str) -> dict | None:
+async def judge(question: str, history: list[dict], results: list, answer: str, today: str | None = None) -> dict | None:
     """One critic call. None on any error or timeout (the caller keeps the answer)."""
     prev = [f"{m['role']}: {str(m.get('content') or '')[:400]}" for m in (history or [])[-4:]]
     user = ("PREVIOUS TURNS:\n" + ("\n".join(prev) if prev else "(none)") + f"\n\nQUESTION: {question[:800]}"
-            f"\n\nTOOLS:\n{tool_summary(results)}\n\nDRAFT ANSWER:\n{(answer or '')[:1800]}\n\nVerdict JSON:")
+            f"\n\nTOOLS:\n{tool_summary(results)}\n{date_facts(results, today)}\n\nDRAFT ANSWER:\n{(answer or '')[:1800]}\n\nVerdict JSON:")
     t0 = time.time()
+    if (hint := latest_mismatch(question, answer, results, today)):
+        return {"answers_question": False, "problem": "wrong_latest_or_order", "fix_hint": hint, "ms": 0, "by": "code"}
     try:
         r = await asyncio.wait_for(llm.chat.completions.create(
             model=CRITIC_MODEL, temperature=0, max_tokens=200,
@@ -137,6 +210,9 @@ async def judge(question: str, history: list[dict], results: list, answer: str) 
 
 
 DOC_BLOCK = ("document", "doc", "passage")
+# router labels the critic may question: a clarification, an off-topic label or «to whom and how much?»; refusals of
+# credit, advice, other people's data and unsafe requests are never second-guessed
+CHECKED_SEMANTIC = {"semantic:off_topic", "semantic:clarify", "semantic:unverified", "semantic:payment"}
 MEASURE_WORDS = re.compile(
     r"\b(wann|when|quando|quand|letzt\w*|last|latest|ultim\w*|derni\w*|noch offen|open|remaining|rest\w*|restant\w*|wie ?viele|how many|"
     r"quant[ie]\b|combien de|pro monat|im monat|per month|al mese|par mois|monatlich|entwickel\w*|develop\w*|andament\w*|évolu\w*|"
@@ -155,7 +231,7 @@ def should_check(res: dict, question: str, attachments) -> bool:
     if model.startswith("guardrail"):
         # fixed texts of the deterministic G.check (advice, other customers, injection, payment proposals …) are final;
         # only the semantic router's labels (off-topic / clarify / payment details) are second opinions worth checking
-        return rule.startswith("semantic:")
+        return rule in CHECKED_SEMANTIC
     if model == "rule":
         return False
     if model == "query":
