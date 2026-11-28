@@ -152,7 +152,8 @@ def savings_goal_rings(led: Ledger, a: dict):
     spec = {"type": "table", "title": title, "currency": "CHF",
             "columns": [{"key": "goal", "label": "Goal"}, {"key": "pct", "label": "Saved", "format": "percent"},
                         {"key": "balance", "label": "Now", "format": "currency"}, {"key": "when", "label": ""}],
-            "rows": rows, "footnote": "Goals as set on your accounts. Pace: net change of the account over the last 6 full months."}
+            "rows": rows, "footnote": "Goals as set on your accounts. Pace: net change of the account over the last 6 full months.",
+            "today": led.today.isoformat()}   # the what-if slider on the dashboard tile counts months from here
     block = {"kind": "table", "view": "goals", "title": title, "pinnable": True,
              "booking_ids": (blocks[0].get("booking_ids") if blocks else []) or [], "spec": spec}
     verdict = ("; ".join(f"{r['goal']}: {r['pct']} % saved (CHF {fmt(r['balance'])} of {fmt(r['target'])}), {r['when']}" for r in rows) + "."
