@@ -120,7 +120,8 @@ def check_claim(question: str, reply: str, lang: str, results=None, prev: str = 
         figs = [(abs(v), m) for v, m in ((_val(m.group(1)), m) for m in _CHF.finditer(src)) if v is not None]
     known = {round(v, 2) for v, _ in figs} | _result_numbers(results)
     y = claims[0]
-    body = _ASK_CONFIRM.sub("", reply or "").strip()
+    # the answer had no figure: its text is a non-answer, the check against the previous answer replaces it
+    body = "" if (prev and src is prev) else _ASK_CONFIRM.sub("", reply or "").strip()
     if not figs:
         return T["none"][lang].format(y=chf(y))
     # the figure meant: one equal to the claim, else the closest one written in the answer's first sentence with figures
