@@ -63,6 +63,16 @@ FLOWS = [
     ("afford_japan_it", "lukas", "library:" + JAPAN, [
         ("Posso andare in Giappone con il budget che ho?", "text", {"must": r"9'055\.00.*2'716\.50.*6'338\.50.*04\.03\.2027.*\bSì\b.*Sparkonto Rücklagen", "linked": True}),
         ("e se annulliamo 20 giorni prima?", "text", {"must": r"^Se annulla.*60 %.*5'433\.00", "linked": True})]),
+    # clarification forms: the question back carries an «ask_form» card; its button sends the filled template as a message
+    ("askform_afford_paris", "daniela", None, [
+        ("Can I afford a weekend in Paris?", "ask_form", {"must": r"^How much would it cost"}),
+        ("It costs CHF 600 and I need the money by January 2027. Can I afford it?", "text", {"must": r"600\.00"})]),
+    ("askform_payment", "lukas", None, [
+        ("Pay Lina", "ask_form", {"must": r"^Who should the payment go to"}),
+        ("Pay CHF 1'200 to Lina Meier, on 15.12.2026", "proposal")]),
+    ("askform_period_de", "lukas", None, [
+        ("Wie viel habe ich sit Augstä für Lebensmittel ausgegeben?", "ask_form", {"must": r"Ab wann genau"}),
+        ("Wie viel habe ich letzten Monat für Lebensmittel ausgegeben?", "text", {"must": r"01\.10\.2026.31\.10\.2026"})]),
 ]
 
 
@@ -71,6 +81,8 @@ def matches(blocks: list[dict], want: str) -> bool:
         return True
     if want == "block":
         return bool(blocks)
+    if want == "ask_form":
+        return any(b.get("type") == "ask_form" and b.get("fields") for b in blocks)
     for b in blocks:
         kind, ctype = b.get("kind"), str((b.get("spec") or {}).get("type") or "")
         if want == "histogram" and b.get("view") == "histogram":
