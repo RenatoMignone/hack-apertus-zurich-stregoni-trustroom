@@ -203,6 +203,19 @@ def flatten_tables(text: str) -> str:
     return "\n".join(out)
 
 
+def partial_notes(state: dict) -> str:
+    """What the 70B understood before its time budget ran out, for the 8B: computed results and its last draft."""
+    parts = []
+    if state.get("verdicts"):
+        parts.append("Computed in code: " + " ".join(state["verdicts"]))
+    if state.get("results"):
+        parts.append("Calculations already done by the document reader (exact): " + "; ".join(state["results"][-8:]))
+    if state.get("drafts"):
+        parts.append("Draft of the document reader (may be incomplete; use only figures that are in the document, the facts "
+                     "or the calculations): " + state["drafts"][-1])
+    return "\n".join(parts)
+
+
 def _prompt(today: dt.date, lang: str, docs: list[dict], facts: str, verdicts: list[str], focus: str = "") -> str:
     body = "\n\n".join(f"<document name=\"{d['filename']}\">\n{flatten_tables(drop_instructions(d['text'][:DOC_MAX_CHARS]))}"
                        + ("\n[… truncated]" if len(d["text"]) > DOC_MAX_CHARS else "") + "\n</document>" for d in docs)
@@ -240,8 +253,12 @@ def _prompt(today: dt.date, lang: str, docs: list[dict], facts: str, verdicts: l
         + (f"Passages that match the question's words (the full documents follow, read them all):\n{focus}\n\n" if focus else "") + body)
 
 
-async def answer(docs: list[dict], question: str, history: list[dict], led, lang: str, verdicts: list[str]) -> dict | None:
-    """Returns {"reply", "sources"} or None when the 70B path failed (the normal document path answers instead)."""
+async def answer(docs: list[dict], question: str, history: list[dict], led, lang: str, verdicts: list[str],
+                 state: dict | None = None) -> dict | None:
+    """Returns {"reply", "sources"} or None when the 70B path failed (the normal document path answers instead).
+    `state` is filled while it works (facts, calculator results, drafts), so a caller that stops waiting after a time
+    budget can still hand what the 70B understood so far to the 8B."""
+    state = state if state is not None else {}
     if not docs:
         return None
     verdicts = list(verdicts)
@@ -261,6 +278,7 @@ async def answer(docs: list[dict], question: str, history: list[dict], led, lang
                     verdicts.append(v)
                     code_dates.append(v)
     facts = banking_facts(led, " ".join(d["text"][:DOC_MAX_CHARS] for d in docs), question)
+    state.update(facts=facts, verdicts=list(verdicts), results=[], drafts=[])
     focus = ""
     if os.getenv("DOC70_DEBUG"):
         print("doc70 facts " + " | ".join(x for x in facts.splitlines() if re.search(r"miet|rent", x, re.I))[:600], flush=True)
@@ -268,7 +286,7 @@ async def answer(docs: list[dict], question: str, history: list[dict], led, lang
             *[{"role": m["role"], "content": m["content"]} for m in history[-4:]],
             {"role": "user", "content": question + (("\n\n[Computed in code from the document and today's date, exact: "
                                                        + " ".join(verdicts) + "]") if verdicts else "")}]
-    results: list[str] = []
+    results: list[str] = state["results"]
     retried = nudged = False
     for rnd in range(MAX_ROUNDS):
         try:
@@ -279,6 +297,8 @@ async def answer(docs: list[dict], question: str, history: list[dict], led, lang
             print(f"doc70 error: {type(exc).__name__}: {str(exc)[:300]!r}", flush=True)
             return None
         m = resp.choices[0].message
+        if (m.content or "").strip():
+            state["drafts"].append((m.content or "").strip()[:1500])
         if not m.tool_calls:
             reply = (m.content or "").strip()
             if os.getenv("DOC70_DEBUG"):
@@ -324,6 +344,6 @@ async def answer(docs: list[dict], question: str, history: list[dict], led, lang
             if os.getenv("DOC70_DEBUG"):
                 print(f"doc70 tool {c.function.name} {str(args)[:120]} -> {out[:120]}", flush=True)
             if not out.startswith("error"):
-                results.append(out)
+                results.append(f"{c.function.name}({json.dumps(args, ensure_ascii=False)[:120]}) = {out}")
             msgs.append({"role": "tool", "tool_call_id": c.id, "content": out})
     return None

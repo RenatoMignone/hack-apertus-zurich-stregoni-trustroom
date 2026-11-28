@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import asyncio
+import os
 import re
 import time
 import uuid
@@ -173,6 +175,8 @@ EXISTING_CREDIT = re.compile(r"mortgage|hypothek|tranche|renewal|verlängerung|i
                              r"your (existing|current) (loan|contract)|instalment contract|ratenvertrag", re.I)
 UPLOAD_REF = re.compile(r"\b(i|we) (have )?(uploaded|attached|sent)\b|\b(uploaded|attached) (document|file|pdf|bill|reminder|letter)|"
                         r"hochgeladen|angehängt|ho caricato|caricato|allegato|j'ai (téléchargé|joint|envoyé)|téléversé", re.I)
+DOC70_BUDGET_S = float(os.getenv("DOC70_BUDGET_S") or 12)
+CRITIC_REPLAN_BUDGET_S = float(os.getenv("CRITIC_REPLAN_BUDGET_S") or 12)
 LOAN_ASK = re.compile(r"\b(loan|credit|kredit|darlehen|prestito|finanziamento|prêt|crédit)\b", re.I)
 # «would I save anything if I pay it off now?» with a contract attached: a question about the contract, not a payment order
 PAYOFF_Q = re.compile(r"\bpay(?:ing)?\s+(?:it|this|that|them|the (?:rest|loan|credit|contract|balance))?\s*off\b|\bpay-?off\b|abzahl\w*|abbezahl\w*|abl[ö]s\w*|"
@@ -451,7 +455,9 @@ async def critic_pass(req: ChatRequest, res: dict, results: list, mark: int) -> 
     res2 = None
     try:
         with stage("critic_replan"):
-            res2 = await chat_turn(req2)
+            res2 = await asyncio.wait_for(chat_turn(req2), timeout=CRITIC_REPLAN_BUDGET_S)
+    except asyncio.TimeoutError:
+        print(f"critic replan over {CRITIC_REPLAN_BUDGET_S}s: first answer kept", flush=True)
     except Exception as exc:
         print(f"critic replan error: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
     finally:
@@ -1034,11 +1040,21 @@ async def chat_turn(req: ChatRequest) -> dict:
             ddocs = [d for a in att if (d := uploads.get(cid, a, exact=True))]
             ddocs += [d for r in uploads.list_docs(cid, 20) if r.get("conversation_id") == conv and r["doc_id"] not in att
                       and (d := uploads.get(cid, r["doc_id"], exact=True))]
-            d70 = await doc70.answer(ddocs[:4], last_user, history, led, lang,
-                                     [document_result["verdict"]] if isinstance(document_result.get("verdict"), str) else [])
+            d70_state: dict = {}
+            try:
+                # the 70B gets a time budget; when it is used up, what it understood so far (calculations, draft) goes to the 8B
+                d70 = await asyncio.wait_for(doc70.answer(ddocs[:4], last_user, history, led, lang,
+                                                          [document_result["verdict"]] if isinstance(document_result.get("verdict"), str) else [],
+                                                          state=d70_state), timeout=DOC70_BUDGET_S)
+            except asyncio.TimeoutError:
+                d70 = None
+                print(f"doc70 budget {DOC70_BUDGET_S}s used up: partial notes to the 8B", flush=True)
             if d70:
                 doc_reply, reply, tools = d70["reply"], d70["reply"], []
                 sources += d70["sources"]   # calculator results of this turn and the banking facts count as verified
+            elif (notes := doc70.partial_notes(d70_state)):
+                msgs[0]["content"] += "\n\n" + notes
+                sources += [d70_state.get("facts") or "", *d70_state.get("results", [])]
     for rnd in range(0 if doc_reply else MAX_ROUNDS):
         try:
             extra = {"tool_choice": {"type": "function", "function": {"name": forced}}} if (forced and rnd == 0) else {}
