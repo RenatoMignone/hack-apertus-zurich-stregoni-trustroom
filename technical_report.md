@@ -13,7 +13,7 @@ A deeper write-up than the README: what we built, how it works, and what the num
 
 TrustRoom is a private AI space inside ti&m's e-banking. Customers ask about their own money in German, Swiss German, English, French or Italian, by text or voice. They get a figure, a comparison, a chart, a table or a dashboard widget, and they refine it in their own words («as a bar chart», «only restaurants», «and last year?»). **Code computes, Apertus understands and explains.** Every figure is computed in Python from the authenticated customer's banking records, or read from a document the customer attached. Apertus routes the question, fills structured queries, reads documents, words the answer and checks it. Each CHF figure in the text links to the bookings and card purchases behind it. Payments are only proposed as a prefilled e-banking form, and a widget is saved only after a separate customer click.
 
-**Measured on 28.11.2026 on current `main`:** reference set 91/91, demo flows 31/31 (32/32 with the archive flow), attacks blocked 40/40, false refusals 0/35, `unseen3` 23/25. On never-seen jury questions the score is lower. In the final benchmark of the release (`eafebcd`, 98 turns), jury 5 (49 turns) went from 68.4 % with the 8B alone in the morning to **73.5 %**, and jury 6 (49 new turns) from 34.7 % to **57.1 %**. Overall the score is **65.3 %**. The score counts a correct turn as 1 and a partial one as ½. The system fails safe: it never invents a figure or executes a payment, and it gives no investment, credit or mortgage advice. The main open problem is **wrong-scope answers**: a correct, traceable figure for a different period or filter than the one asked.
+**Measured on 28.11.2026 on current `main`:** reference set 91/91, demo flows 36/36, attacks blocked 40/40, false refusals 0/35, `unseen3` 23/25. On never-seen jury questions the score is lower. In the final benchmark of the release (`eafebcd`, 98 turns), jury 5 (49 turns) went from 68.4 % with the 8B alone in the morning to **73.5 %**, and jury 6 (49 new turns) from 34.7 % to **57.1 %**. Overall the score is **65.3 %**. The score counts a correct turn as 1 and a partial one as ½. The system fails safe: it never invents a figure or executes a payment, and it gives no investment, credit or mortgage advice. The main open problem is **wrong-scope answers**: a correct, traceable figure for a different period or filter than the one asked.
 
 ## 2. Architecture and data flow
 
@@ -60,7 +60,7 @@ All services are containers in ti&m's Compose network (`src/compose.trustroom.ym
   - `nginx.conf` + `Dockerfile`: proxy for `/api/reminders`.
 - **Two edits in `starter/banking-frontend`:**
   - the TrustRoom page frame uses the full screen height (`TrustRoomPage.module.css`; the page title stays for screen readers in `TrustRoomPage.tsx`);
-  - the iframe may go full screen (`allow="…; fullscreen"` and `allowFullScreen` in `TrustRoomFrame.tsx`).
+  - the iframe may go full screen (`allow="…; fullscreen"` and `allowFullScreen` in `TrustRoomFrame.tsx`); where a browser cannot (iPhone/iPad), an `expand` message lets the host page cover the window (`protocol.ts`, `TrustRoomFrame.tsx`).
 - ti&m's banking API and data are unchanged.
 
 ### Guardrails and context restriction
@@ -84,7 +84,8 @@ All services are containers in ti&m's Compose network (`src/compose.trustroom.ym
 - **Claims are checked:** when the customer asserts or questions a figure («I think it is 320'000, are you sure?»), the answer states the figure from the data and whether the claim matches; a customer's figure is never adopted.
 - **Tax:** a dossier of bookings mapped to form lines (ZH 2026 / BE 2025) and an **eCH-0196 e-tax statement preview** with debts and securities. Its PDF417 barcodes decode back byte-identical (`src/scripts/verify_ech0196_pdf.py`). TrustRoom never calculates a tax amount.
 - **Proactive hints and inbox:** a missing regular payment, a card payment in an unusual country, money left before the salary, reminders, cross-border payment notices, and the **«Documents from TrustRoom»** archive in Messages.
-- **Privacy panel** («Your data» / «Forget my data»), and **Barry**, the assistant persona, who introduces himself in code.
+- **What-if scenarios:** «Should I work in Spain for 500 a month and pay 2000 rent?» → the customer's assumptions, their usual spending from their own data, the monthly gap (CHF 8'519) and how long free savings would last; the decision stays theirs.
+- **Privacy panel** («Your data» / «Forget my data» / JSON export), and **Barry**, the assistant persona, who introduces himself in code.
 
 ## 4. Models
 
@@ -131,15 +132,7 @@ The data are ti&m's four synthetic personas (Lukas, Jana, Daniela, Marco): accou
 ## 7. Limitations
 
 - **Generalisation:** intent detection uses hand-written rules plus tools oriented to the four personas. Free phrasings, unknown merchants, Swiss German and multi-part follow-ups break most often. Wrong scope is the main open problem.
-- **Remaining failure types in the final benchmark:**
-  - a document is quoted, or the wrong row is read, instead of answered;
-  - the sign or measure of a query is wrong (a refund counted as spending, an all-time total instead of the open instalments);
-  - a payee named in the customer's own words is not found;
-  - some Swiss German questions are wrongly refused;
-  - trip totals are incomplete;
-  - one part of a multi-part question is dropped;
-  - a payment request occasionally gets no form;
-  - internal text occasionally reaches the customer.
+- **Failure types in the final benchmark** (`eafebcd`). Fixed in code afterwards and re-checked on the failing turns, but the 98 turns were not re-graded: a document quoted instead of answered (offer, tranche and payslip arithmetic now computed in code); a refund counted as spending; an all-time total instead of the open instalments; payees in the customer's own words (car charging, Ricardo sales, a child's courses); wrongly refused Swiss German questions; a dropped part of a multi-part question; a payment request without a form; tool text reaching the customer. **Still open:** trip totals when the place is not in the booking data (Sardinia, Paris), food shares within a trip, and some follow-ups.
 - **Known wrong answers from the audit (28.11.2026):**
   - «groceries in October» includes Amazon.de and a kiosk;
   - Marco's «total mortgage» question says no mortgage is listed;
@@ -168,7 +161,7 @@ What a bank would still need before adoption, in the order we would do it:
 | **Quality** | 91 reference cases, demo flows, independent juries (65 % on 98 free-form turns) | Release gate on a growing golden set from consented real questions; human review of flagged answers; fix the known gaps (long documents asynchronously, payee synonyms from the bank's merchant data, trip clustering across bookings) |
 | **Performance** | Median ≈ 4 s with the 70B check | Streaming answers, cached ledgers, dedicated 70B throughput; target p90 < 3 s |
 | **Security & compliance** | Guardrails, number guard, proposals only, audit-light logs | Penetration test and red-teaming, model-risk management, DPIA under the revised FADP, FINMA operational-resilience and outsourcing requirements, log retention policy, monitoring and incident response |
-| **Customer control** | «Your data / Forget my data», confirmation before saving widgets | Consent screens for proactive hints and document storage, export of one's own data, accessibility review, advisor hand-over inside e-banking |
+| **Customer control** | «Your data», JSON export, «Forget my data», confirmation before saving widgets | Consent screens for proactive hints and document storage, accessibility review, advisor hand-over inside e-banking |
 | **Models** | Base 8B in production; LoRA measured, not shipped | Domain fine-tunes only where an end-to-end gain is measured; versioned model registry with rollback |
 
 ## 9. Reproducibility
