@@ -56,4 +56,5 @@ def index() -> FileResponse:
     f = STATIC / "index.html"
     if not f.exists():
         f = Path(__file__).resolve().parents[2] / "starter" / "example-trustroom" / "index.html"
-    return FileResponse(f)
+    # the page changes with every `git pull`: the browser revalidates it each time instead of showing a cached old version
+    return FileResponse(f, headers={"Cache-Control": "no-cache"})
