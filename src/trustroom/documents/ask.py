@@ -10,6 +10,7 @@ document is made out to the customer, and a payment proposal built from a bill's
 from __future__ import annotations
 
 import math
+import datetime as dt
 import re
 import unicodedata
 
@@ -470,6 +471,10 @@ QR_TXT = {
     "iban": {"en": ", IBAN {}", "de": ", IBAN {}", "it": ", IBAN {}", "fr": ", IBAN {}"},
     "ref": {"en": ", reference {}", "de": ", Referenz {}", "it": ", riferimento {}", "fr": ", référence {}"},
     "msg": {"en": " («{}»)", "de": " («{}»)", "it": " («{}»)", "fr": " («{}»)"},
+    "addressed": {"en": "Note: this bill is addressed to {who}, not to you; please make sure you want to pay it from your account.",
+                  "de": "Hinweis: Diese Rechnung ist an {who} adressiert, nicht an Sie; bitte prüfen Sie, ob Sie sie von Ihrem Konto bezahlen möchten.",
+                  "it": "Nota: questa fattura è intestata a {who}, non a lei; verifichi di volerla pagare dal suo conto.",
+                  "fr": "Remarque : cette facture est adressée à {who}, pas à vous ; vérifiez que vous souhaitez la payer depuis votre compte."},
     "due": {"en": ", payable by {}", "de": ", zahlbar bis {}", "it": ", da pagare entro il {}", "fr": ", payable jusqu'au {}"},
     "no_amount": {"en": "The QR code has no amount: how much do you want to pay? Tell me the amount and I prepare the payment.",
                   "de": "Der QR-Code enthält keinen Betrag: Wie viel möchten Sie zahlen? Nennen Sie mir den Betrag, dann bereite ich die Zahlung vor.",
@@ -538,6 +543,39 @@ def _iso(d: str | None) -> str | None:
     return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else None
 
 
+def s1_terms(billing: str | None) -> dict:
+    """Swico S1 billing information of a QR bill (//S1/10/<invoice no>/11/<YYMMDD invoice date>/40/<days>:<…>): the invoice
+    number and, only when both the invoice date and the payment terms are there, the due date (date + net days). The QR
+    standard has no due-date field: without S1 there is no due date (never guessed)."""
+    out: dict = {}
+    if not billing or not billing.startswith("//S1/"):
+        return out
+    tags, cur = {}, None
+    for part in billing[5:].split("/"):
+        if cur is None and re.fullmatch(r"\d{2}", part):
+            cur = part
+        elif cur is not None:
+            tags[cur] = part
+            cur = None
+    if tags.get("10"):
+        out["invoice_no"] = tags["10"][:35]
+    try:
+        d = tags.get("11", "")[:6]
+        inv = dt.date(2000 + int(d[:2]), int(d[2:4]), int(d[4:6])) if re.fullmatch(r"\d{6}", d) else None
+        days = None
+        for cond in (tags.get("40") or "").split(";"):
+            m = re.fullmatch(r"\s*0(?:\.0+)?:(\d{1,3})\s*", cond)   # 0 % discount : N days = net
+            if m:
+                days = int(m.group(1))
+        if inv:
+            out["invoice_date"] = inv.strftime("%d.%m.%Y")
+        if inv and days is not None:
+            out["due"] = (inv + dt.timedelta(days=days)).strftime("%d.%m.%Y")
+    except (ValueError, TypeError):
+        pass
+    return out
+
+
 def qr_answer(qr: dict, doc: dict, led, lang: str, money: dict | None, amount: float | None = None) -> tuple[str, list[dict], str]:
     """(reply, blocks, rule) for an attached Swiss QR bill. money = affordability.spendable(led) (or None).
     amount = an amount the customer gave for a QR bill without one."""
@@ -562,7 +600,8 @@ def qr_answer(qr: dict, doc: dict, led, lang: str, money: dict | None, amount: f
     if not own["own"]:
         return T("other", who=own.get("named") or debtor or "?"), [], "payment:qr-not-own"
     terms = bill_proposal(text) or {}
-    due = terms.get("due")
+    s1 = s1_terms(qr.get("billing_info"))
+    due = terms.get("due") or s1.get("due")
     amt = qr.get("amount") or amount
     ref = fmt_ref(qr["reference_type"], qr["reference"]) if qr.get("reference") else None
     reply = T("head", doc=T("doc").format(doc.get("filename", "")),
@@ -570,6 +609,9 @@ def qr_answer(qr: dict, doc: dict, led, lang: str, money: dict | None, amount: f
               amount=_chf(amt) if amt else "", payee=", ".join(x for x in (cred.get("text") or payee,) if x) + T("iban").format(fmt_iban(qr["iban"])),
               ref=T("ref").format(ref) if ref else "", msg=T("msg").format(qr["message"]) if qr.get("message") else "",
               due=T("due").format(due) if due else "")
+    own_n = _own_names(led)
+    if debtor and own_n and not any(re.search(r"\b" + re.escape(n) + r"\b", fold(debtor)) for n in own_n):
+        reply += " " + T("addressed", who=debtor)   # e.g. a company's bill uploaded by a private customer
     if not amt:
         return reply + " " + T("no_amount"), [], "payment:qr-ask-amount"
     if money and qr["currency"] == "CHF":
@@ -598,7 +640,8 @@ def qr_answer(qr: dict, doc: dict, led, lang: str, money: dict | None, amount: f
     if qr.get("reference"):
         q["reference"] = qr["reference"]
     # the bank's form has no reference field: the reference goes into the message so the payment can be matched
-    msg_ = " · ".join(x for x in ((f"Ref. {ref}" if ref else ""), (qr.get("message") or "")) if x)
+    msg_ = " · ".join(x for x in ((f"Ref. {ref}" if ref else ""), (f"Inv. {s1['invoice_no']}" if s1.get("invoice_no") else ""),
+                                   (qr.get("message") or "")) if x)
     if msg_:
         q["message"] = msg_[:140]
     block = {"kind": "proposal", "title": "Payment proposal (QR bill)", "pinnable": False, "booking_ids": [],
