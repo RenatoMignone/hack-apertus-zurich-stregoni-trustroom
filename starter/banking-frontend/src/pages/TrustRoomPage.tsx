@@ -1,4 +1,3 @@
-import { PageHeader } from "../components/PageHeader";
 import { config } from "../config";
 import { TrustRoomFrame } from "../trustroom/TrustRoomFrame";
 import { TrustRoomPlaceholder } from "../trustroom/TrustRoomPlaceholder";
@@ -8,7 +7,7 @@ import styles from "./TrustRoomPage.module.css";
 export function TrustRoomPage() {
   return (
     <>
-      <PageHeader title="TrustRoom" />
+      <h1 className={styles.srOnly}>TrustRoom</h1>
       <div className={styles.frame}>
         {config.trustroomUrl ? <TrustRoomFrame mode="fullpage" visible /> : <TrustRoomPlaceholder />}
       </div>
