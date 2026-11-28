@@ -1218,6 +1218,11 @@ async def chat_turn(req: ChatRequest) -> dict:
                                     keep=bank_verdicts + [r_.get("must_mention") or "" for r_ in bank_notes]
                                     + [str(document_result.get(k) or "") for k in ("verdict", "must_mention")]) \
         or " ".join(list(dict.fromkeys(bank_verdicts))[:2]) or reply
+    if not att and (tax_brief := next((r_ for n_, r_ in (trace.TURN.get() or []) if n_ == "tax_dossier" and isinstance(r_, dict) and "error" not in r_), None)):
+        # a tax dossier is worded in code from the same computed dossier as the table (items, form references, CHF
+        # with two decimals); the 8B never words its figures
+        from ..tax import answer as tax_answer
+        reply, code_text = tax_answer.answer_text(tax_brief, lang), True
     text, bad = guard(reply, sources)
     draft_removed: list = []
     if bad and bank_verdicts and not att:   # a document answer keeps its own figures (the document check runs separately)

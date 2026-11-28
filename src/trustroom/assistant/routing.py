@@ -112,6 +112,14 @@ ROUTE_HINTS = [  # deterministic hints for words the router tends to miss (en / 
                 r"\bsupport\b.{0,30}\b(arrived|come in|received|paid|landed)|(arrived|received).{0,30}\bsupport\b|"
                 r"(pa(y|id|ys)|sent|arrived?).{0,25}\bmaintenance\b|\bmaintenance (payment|money)|\b(ihre?|ihrem|sein\w*|his|her)\s+(vater|vatter|father|papa|dad)\b.{0,60}\b(zahlt|zahlen|bezahlt|gezahlt|paid|pays|überwiesen|punktlich|pünktlich)|\w+'s (father|dad)\b.{0,40}\b(paid|pay|pays|on time)", re.I), ["child_support_status"]),
     (re.compile(r"\b(tag für tag|day by day|giorno per giorno|jour par jour|daily|täglich|tagesgenau|jede[nm] tag|jede tag|giornalier\w*|ogni giorno|quotidien\w*|chaque jour)", re.I), ["daily_balance"]),
+    # «can you do my taxes / my tax return?»: the tax dossier, forced (same computed answer as the table; not the yearly
+    # set-aside or the taxes already paid)
+    (re.compile(r"^(?!.*\b(set aside|put aside|zur(ü|ue)ck\w*|beiseite|accanton\w*|mettre de côté|de côté|per month|pro monat|al mese|par mois|"
+                r"paid|bezahlt|gezahlt|pagat\w*|versat\w*|payé\w*|versé\w*)\b)"
+                r".*(tax return|tax dossier|tax declaration|\b(do|prepare|fill( in| out)?|file|complete|help( me)? with) (my |the |our )?tax(es)?\b|"
+                r"steuererkl(ä|ae)rung|steuerdossier|steuerunterlagen|\b(mach|ausfüll|erledig)\w*\b.{0,30}\bsteuern\b|\bsteuern\b.{0,30}\b(mach|ausfüll|erledig)\w*|"
+                r"dichiarazione (dei redditi|d'impost[ae]|fiscale)|dossier fiscale|\b(fare|compilare|preparare)\b.{0,20}\b(le )?(mie )?tasse\b|"
+                r"déclaration (d'imp[ôo]ts?|fiscale)|dossier fiscal|\b(faire|remplir|préparer)\b.{0,20}\b(mes )?imp[ôo]ts\b)", re.I | re.S), ["tax_dossier"]),
     (re.compile(r"steuer|\btax(es|ation)?\b|tax return|\b(le|delle|sulle|di|per le|alle) tasse\b|\bimpost[ae]\b|dichiarazione dei redditi|impôts?|déclaration d'impôt", re.I), ["tax_dossier", "tax_set_aside"]),
     (re.compile(r"hypothek|mortgage|ipoteca|ipoteche|hypothèque|saron", re.I), ["mortgage_interest_paid", "mortgage_maturities", "saron_scenario", "saron_rate_history"]),
     # single, unambiguous intents (found failing in the final reference run) → forced

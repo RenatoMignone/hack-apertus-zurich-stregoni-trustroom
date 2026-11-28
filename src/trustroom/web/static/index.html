@@ -1873,7 +1873,7 @@ function renderTurn(t, i) {
     group.append(grid);
     $("results").append(group);
     const lede = heroLede(t.reply);
-    blocks.forEach((b, k) => renderBlock(b, grid, k === 0 ? { hero: true, lede: b.kind === "kpi" ? null : lede } : {}));
+    blocks.forEach((b, k) => renderBlock(b, grid, k === 0 ? { hero: true, lede: b.kind === "kpi" ? null : ("lede" in b ? b.lede : lede) } : {}));
     el.append(h("div", { class: "see-results" }, h("button", { class: "link", type: "button", text: `${blocks.length} result${blocks.length === 1 ? "" : "s"} on the right →`, onclick: () => {
       if (document.body.classList.contains("results-collapsed")) { setResultsCollapsed(false); return; }   // folded: open the results first
       group.scrollIntoView({ behavior: "smooth", block: "start" });
