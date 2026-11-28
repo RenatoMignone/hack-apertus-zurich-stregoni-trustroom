@@ -1229,6 +1229,12 @@ async def chat_turn(req: ChatRequest) -> dict:
         # with two decimals); the 8B never words its figures
         from ..tax import answer as tax_answer
         reply, code_text = tax_answer.answer_text(tax_brief, lang), True
+    if not att and (etax_ := next((r_.get("etax_statement") for n_, r_ in (trace.TURN.get() or [])
+                                   if n_ == "tax_dossier" and isinstance(r_, dict) and r_.get("etax_statement")), None)):
+        # the E-Steuerauszug also lists debts and debt interest: one sentence in code, figures from the same computation
+        from ..tax import holdings as tax_holdings
+        if (s_ := tax_holdings.etax_sentence(etax_, lang)) and s_ not in reply:
+            reply = reply.rstrip() + "\n\n" + s_
     text, bad = guard(reply, sources)
     draft_removed: list = []
     if bad and bank_verdicts and not att:   # a document answer keeps its own figures (the document check runs separately)

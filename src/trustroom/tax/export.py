@@ -41,6 +41,7 @@ from pydantic import BaseModel
 
 from . import dossier as tax
 from trustroom.banking.analytics import _c, _chf
+from . import holdings as H
 from .ech0196_pdf import build_ech0196_pdf, statement_id
 from trustroom.banking.ledger import BANKING_API_URL, Ledger, customer_for, ledger_for
 
@@ -423,53 +424,72 @@ async def build_ech0196(token: str, led: Ledger, year: int) -> tuple[bytes, dict
         tot_a, tot_b, tot_claim = tot_a + acc_a, tot_b + acc_b, tot_claim + acc_claim
         acc_nodes.append(node)
 
-    # ---- liabilities: balance at ref_day = balance after the last movement up to ref_day; debt interest paid in the year
+    # ---- liabilities (the bank's own mortgages/loans): balance at ref_day, debt interest paid in the period, each
+    # payment matched to the customer's booking (holdings.liabilities). Listed separately: never netted with assets.
     liab_nodes, l_val, l_int = [], 0, 0
-    for ln in loans:
-        txs = sorted((t for t in ltx if t["loan_id"] == ln["loan_id"]), key=lambda t: (t["value_date"], t["type"] == "amortisation"))
-        upto = [t for t in txs if t["value_date"] <= ref_day.isoformat()]
-        if ln.get("start_date") and ln["start_date"] > ref_day.isoformat():
-            continue
-        bal = float(upto[-1]["balance_after"]) if upto else float(ln.get("balance") or 0) + sum(
-            float(t["amount"]) for t in txs if t["type"] == "amortisation" and t["value_date"] > ref_day.isoformat())
-        ints = [t for t in txs if t["type"] == "interest" and t["value_date"][:4] == str(year) and t["value_date"] <= ref_day.isoformat()]
-        ic = sum(_c(float(t["amount"])) for t in ints)
-        node = E("liabilityAccount", bankAccountNumber=str(ln.get("number") or ln["loan_id"])[:32],
-                 bankAccountName=f"{ln.get('product') or 'Kredit'} {ln.get('number') or ''}".strip()[:40],
-                 bankAccountCountry="CH", bankAccountCurrency=ln.get("currency") or "CHF",
-                 totalTaxValue=_dec(bal), totalGrossRevenueB=_dec(_chf(ic)))
-        if ln.get("start_date"):
-            node.set("openingDate", ln["start_date"])
-        etree.SubElement(node, f"{{{ECH_NS}}}taxValue", referenceDate=ref_day.isoformat(),
-                         name="Schuld per " + de_date(ref_day), balanceCurrency=ln.get("currency") or "CHF",
-                         balance=_dec(bal), value=_dec(bal))
-        for t in ints:
-            p = etree.SubElement(node, f"{{{ECH_NS}}}payment", paymentDate=t["value_date"],
-                                 name=f"Schuldzins {t.get('period_from') or ''} – {t.get('period_to') or ''}".strip()[:200],
-                                 amountCurrency="CHF", amount=_dec(float(t["amount"])), grossRevenueB=_dec(float(t["amount"])))
+    libs = H.liabilities(loans, ltx, led.entries, ref_day, year)
+    for lb in libs:
+        cur = lb["currency"]
+        node = E("liabilityAccount", bankAccountNumber=str(lb["number"])[:32], bankAccountName=lb["name"][:40],
+                 bankAccountCountry="CH", bankAccountCurrency=cur,
+                 totalTaxValue=_dec(lb["balance"]), totalGrossRevenueB=_dec(lb["interest_total"]))
+        if lb.get("start_date"):
+            node.set("openingDate", lb["start_date"])
+        tv = etree.SubElement(node, f"{{{ECH_NS}}}taxValue", referenceDate=ref_day.isoformat(),
+                              name="Schuld per " + de_date(ref_day) + (" (provisorisch)" if preliminary else ""),
+                              balanceCurrency=cur, balance=_dec(lb["balance"]), value=_dec(lb["balance"]))
+        if preliminary:
+            tv.set(f"{{{EXT_NS}}}preliminary", "true")
+        if lb["amortisation_total"]:
+            node.set(f"{{{EXT_NS}}}amortisationInPeriod", _dec(lb["amortisation_total"]))
+        for t in lb["interest"]:
+            per = (f" {de_date(t['period_from'])} – {de_date(t['period_to'])}" if t.get("period_from") and t.get("period_to") else "")
+            p = etree.SubElement(node, f"{{{ECH_NS}}}payment", paymentDate=t["date"], name=f"Schuldzins{per}"[:200],
+                                 amountCurrency=cur, amount=_dec(t["amount"]), grossRevenueB=_dec(t["amount"]))
             if t.get("booking_id"):
                 p.set(f"{{{EXT_NS}}}bookingId", t["booking_id"])
-        l_val, l_int = l_val + _c(bal), l_int + ic
+            if not t.get("matched"):
+                p.set(f"{{{EXT_NS}}}bookingMatched", "false")
+        l_val, l_int = l_val + _c(lb["balance"]), l_int + _c(lb["interest_total"])
         liab_nodes.append(node)
 
-    # ---- securities: quantity at ref_day from the depot transactions; tax value left to the ESTV Kursliste
-    depots = {}
-    for pos in positions:
-        q = sum(float(t["quantity"]) * (-1 if t["side"] in ("sell", "transfer_out") else 1)
-                for t in ptx if t["isin"] == pos["isin"] and t["trade_date"] <= ref_day.isoformat())
-        if q <= 0:
-            continue
-        cat = "BOND" if "oblig" in (pos.get("asset_class") or "").lower() else "FUND"
-        depots.setdefault(pos["depot_id"], []).append((pos, round(q, 4), cat))
-    sec_nodes, n_sec = [], 0
-    for dep_id, items in depots.items():
-        dep = E("depot", depotNumber=(items[0][0].get("depot_name") or dep_id).replace("Depot ", "")[:32])
-        for i, (pos, q, cat) in enumerate(items, 1):
-            sec = etree.SubElement(dep, f"{{{ECH_NS}}}security", positionId=str(i), isin=pos["isin"], country=pos["isin"][:2],
-                                   currency=pos.get("currency") or "CHF", quotationType="PIECE", securityCategory=cat,
-                                   securityName=pos["name"][:60])
-            etree.SubElement(sec, f"{{{ECH_NS}}}taxValue", referenceDate=ref_day.isoformat(), quotationType="PIECE",
-                             quantity=f"{q:g}", balanceCurrency=pos.get("currency") or "CHF")
+    # ---- securities: quantity at ref_day from the depot transactions; tax value = last close <= ref_day x FX of the
+    # API (value of the API itself when the quantity is the same); no close near ref_day -> undefined="1", no value.
+    # Income: dividends/distributions from the bookings (gross from the booking text, VSt = gross - net credited).
+    secs = H.securities(positions, ptx, led.entries, ref_day, year)
+    depots: dict = {}
+    for sx in secs:
+        depots.setdefault(sx["depot"] or sx["depot_id"] or "Depot", []).append(sx)
+    sec_nodes, n_sec, s_val, s_a, s_claim, s_missing = [], 0, 0, 0, 0, 0
+    for dep_name, items in depots.items():
+        dep = E("depot", depotNumber=str(dep_name)[:32])
+        for i, sx in enumerate(items, 1):
+            sec = etree.SubElement(dep, f"{{{ECH_NS}}}security", positionId=str(i), isin=sx["isin"], country=sx["isin"][:2],
+                                   currency=sx["currency"], quotationType="PIECE", securityCategory=sx["category"],
+                                   securityName=sx["name"][:60])
+            tv = etree.SubElement(sec, f"{{{ECH_NS}}}taxValue", referenceDate=ref_day.isoformat(), quotationType="PIECE",
+                                  quantity=H.fmt_qty(sx["quantity"]), balanceCurrency=sx["currency"])
+            if sx["value"] is not None:
+                tv.set("unitPrice", f"{sx['unit_price']:.4f}".rstrip("0").rstrip("."))
+                if sx["fx_rate"]:
+                    tv.set("exchangeRate", f"{sx['fx_rate']:.6f}".rstrip("0").rstrip("."))
+                tv.set("value", _dec(sx["value"]))
+                tv.set(f"{{{EXT_NS}}}priceDate", str(sx["price_date"])[:10])
+                s_val += _c(sx["value"])
+            else:
+                tv.set("undefined", "1")
+                tv.set(f"{{{EXT_NS}}}note", sx["missing"])
+                s_missing += 1
+            for d in sx["payments"]:
+                pe = etree.SubElement(sec, f"{{{ECH_NS}}}payment", paymentDate=d["date"], name=d["text"][:200],
+                                      quotationType="PIECE", quantity=H.fmt_qty(d["quantity"] or sx["quantity"]),
+                                      amountCurrency="CHF", amount=_dec(d["gross"]), grossRevenueA=_dec(d["gross"]),
+                                      grossRevenueB="0.00", withHoldingTaxClaim=_dec(d["vst"]))
+                if d.get("per_unit"):
+                    pe.set("amountPerUnit", f"{d['per_unit']:.4f}".rstrip("0").rstrip("."))
+                pe.set(f"{{{EXT_NS}}}bookingId", d["booking_id"])
+                pe.set(f"{{{EXT_NS}}}netCredited", _dec(d["net"]))
+            s_a, s_claim = s_a + _c(sx["gross_a"]), s_claim + _c(sx["vst"])
             n_sec += 1
         sec_nodes.append(dep)
 
@@ -479,9 +499,12 @@ async def build_ech0196(token: str, led: Ledger, year: int) -> tuple[bytes, dict
     root.set("minorVersion", str(ECH_MINOR_VERSION))
     totals = {"totalTaxValue": _dec(_chf(tot_val)), "totalGrossRevenueA": _dec(_chf(tot_a)),
               "totalGrossRevenueB": _dec(_chf(tot_b)), "totalWithHoldingTaxClaim": _dec(_chf(tot_claim))}
+    # taxStatement totals = assets: bank accounts + securities (eCH-0196); debts stay in listOfLiabilities, not netted
+    root_totals = {"totalTaxValue": _dec(_chf(tot_val + s_val)), "totalGrossRevenueA": _dec(_chf(tot_a + s_a)),
+                   "totalGrossRevenueB": totals["totalGrossRevenueB"], "totalWithHoldingTaxClaim": _dec(_chf(tot_claim + s_claim))}
     for k, v in {"id": sid, "creationDate": now.isoformat(), "taxPeriod": str(year),
                  "periodFrom": f"{year}-01-01", "periodTo": ref_day.isoformat(), "country": "CH",
-                 "canton": canton if canton in _CANTONS else "ZH", **totals}.items():
+                 "canton": canton if canton in _CANTONS else "ZH", **root_totals}.items():
         root.set(k, v)
     if preliminary:
         root.set(f"{{{EXT_NS}}}preliminary", "true")
@@ -508,11 +531,13 @@ async def build_ech0196(token: str, led: Ledger, year: int) -> tuple[bytes, dict
         root.append(lol)
     if sec_nodes:
         z = "0.00"
-        los = E("listOfSecurities", totalTaxValue=z, totalGrossRevenueA=z, totalGrossRevenueB=z, totalWithHoldingTaxClaim=z,
-                totalLumpSumTaxCredit=z, totalNonRecoverableTax=z, totalAdditionalWithHoldingTaxUSA=z,
-                totalGrossRevenueIUP=z, totalGrossRevenueConversion=z)
-        los.append(etree.Comment(" Stückzahlen per Stichtag aus den Depottransaktionen; Steuerwert und Erträge gemäss ESTV-Kursliste "
-                                 "(von der Steuersoftware ermittelt). Thesaurierende ETF: keine Ausschüttungen gebucht. "))
+        los = E("listOfSecurities", totalTaxValue=_dec(_chf(s_val)), totalGrossRevenueA=_dec(_chf(s_a)), totalGrossRevenueB=z,
+                totalWithHoldingTaxClaim=_dec(_chf(s_claim)), totalLumpSumTaxCredit=z, totalNonRecoverableTax=z,
+                totalAdditionalWithHoldingTaxUSA=z, totalGrossRevenueIUP=z, totalGrossRevenueConversion=z)
+        los.append(etree.Comment(" Stückzahlen per Stichtag aus den Depottransaktionen; Steuerwert = letzter Schlusskurs bis zum "
+                                 "Stichtag x Devisenkurs aus der Banking-API (tr:priceDate). Ohne Kurs nahe am Stichtag: "
+                                 "undefined=1, kein Wert. Erträge aus den Buchungen (brutto, VSt = brutto - netto gutgeschrieben). "
+                                 "Massgebend ist die ESTV-Kursliste. "))
         for n in sec_nodes:
             los.append(n)
         root.append(los)
@@ -520,7 +545,9 @@ async def build_ech0196(token: str, led: Ledger, year: int) -> tuple[bytes, dict
     data = b'<?xml version="1.0" encoding="UTF-8"?>\n' + etree.tostring(root, encoding="UTF-8", pretty_print=True)
     info = {"tax_period": year, "canton": canton, "preliminary": preliminary, "reference_date": ref_day.isoformat(),
             "accounts": len(acc_nodes), "liabilities": len(liab_nodes), "debt_total": _chf(l_val),
-            "debt_interest": _chf(l_int), "securities": n_sec, "excluded_pillar3a": excluded, "total_tax_value": float(totals["totalTaxValue"]),
+            "debt_interest": _chf(l_int), "debt_interest_bookings": [t["booking_id"] for lb in libs for t in lb["interest"]],
+            "securities": n_sec, "securities_value": _chf(s_val), "securities_without_price": s_missing,
+            "securities_income_a": _chf(s_a), "bank_accounts_value": _chf(tot_val), "excluded_pillar3a": excluded, "total_tax_value": float(root_totals["totalTaxValue"]),
             "interest_booked": _chf(tot_a + tot_b), "schema": f"eCH-0196 v2 (minorVersion {ECH_MINOR_VERSION})",
             "validation": validate_ech0196(data), "official": False, "note": PREVIEW_NOTE,
             "title": f"E-Steuerauszug {year} – {PREVIEW_NOTE}"}

@@ -513,5 +513,24 @@ def _run_tool(led: Ledger, name: str, a: dict) -> tuple[dict, list[dict]]:
                  "items": [{**{k: i.get(k) for k in ("item_key", "total", "total_to_confirm", "count", "count_to_confirm", "status")},
                             "item": TAX_LABEL.get(i["item_key"], i["item_key"].replace("_", " ")), "where": short_line(i)} for i in items],
                  "controls_ok": (r.get("controls") or {}).get("status", (r.get("controls") or {}).get("ok"))}
+        # the e-tax statement also lists the bank's own mortgages/loans and the debt interest paid: the chat answer says
+        # so in one sentence (chat.py), figures linked to the interest (and amortisation) bookings
+        try:
+            from trustroom.tax import holdings as H
+            et = H.etax_summary(led, int(r.get("year") or today.year))
+        except Exception:  # noqa: BLE001 — the dossier answer never fails because of the e-tax summary
+            et = None
+        if et and et.get("loans"):
+            loan_ids = list(dict.fromkeys(et["debt_interest_bookings"]
+                                          + [i for e in led.entries if e.type == "loan_amortisation" and e.date[:4] == str(et["year"])
+                                             and e.date <= et["reference_date"] for i in e.link_ids]))
+            brief["etax_statement"] = {
+                "year": et["year"], "reference_date": et["reference_date"], "loans": et["loans"],
+                "debt_total": et["debt_total"], "debt_interest": et["debt_interest"],
+                "debt_interest_bookings": et["debt_interest_bookings"],
+                "evidence": [{"label": "Schulden (Hypotheken/Kredite)", "debt_total": et["debt_total"], "booking_ids": loan_ids},
+                             {"label": "Schuldzinsen", "debt_interest": et["debt_interest"], "booking_ids": et["debt_interest_bookings"]}]
+                + [{"label": x["name"], "balance": x["balance"], "interest_paid": x["interest_paid"], "booking_ids": x["booking_ids"]}
+                   for x in et["debts"] if x["booking_ids"]]}
         return brief, blocks
     return {"error": f"unknown tool {name}"}, blocks
